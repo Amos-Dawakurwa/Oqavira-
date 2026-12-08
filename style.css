@@ -1,0 +1,4772 @@
+
+/* =====================================
+   OQAVIRA - MAIN DESIGN SYSTEM
+===================================== */
+
+:root {
+    --navy: #0b1f3a;
+    --navy-light: #142e50;
+    --navy-soft: #203c60;
+    --gold: #d4a017;
+    --gold-light: #edbd45;
+    --white: #ffffff;
+    --background: #f5f7fb;
+    --text: #18263a;
+    --muted: #718096;
+    --border: #e1e7ef;
+    --success: #168653;
+    --danger: #d83b3b;
+    --shadow: 0 12px 35px rgba(11, 31, 58, 0.08);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 90px;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: var(--background);
+    color: var(--text);
+    line-height: 1.6;
+}
+
+button,
+input {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+a {
+    text-decoration: none;
+    color: inherit;
+}
+
+.hidden {
+    display: none !important;
+}
+
+
+/* =====================================
+   HEADER
+===================================== */
+
+.header {
+    width: 100%;
+    min-height: 78px;
+    padding: 14px 6%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 25px;
+    background: var(--white);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    box-shadow: 0 3px 15px rgba(0, 0, 0, 0.04);
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: var(--navy);
+}
+
+.logo-symbol {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    background: var(--navy);
+    color: var(--gold-light);
+    font-size: 23px;
+    font-weight: 800;
+}
+
+.nav {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+}
+
+.nav a {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--navy);
+    transition: 0.3s;
+}
+
+.nav a:hover {
+    color: var(--gold);
+}
+
+.header-actions {
+    display: flex;
+    gap: 10px;
+}
+
+
+/* =====================================
+   OQAVIRA — MESSAGE BUBBLE UPGRADE
+===================================== */
+
+/* MESSAGE ROW */
+.oq-message-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    margin-bottom: 8px;
+    gap: 4px;
+}
+
+/* INCOMING AND OUTGOING BUBBLES */
+.oq-message-bubble {
+    display: block;
+    width: fit-content;
+    max-width: 82%;
+    padding: 10px 14px;
+    font-size: 15px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.07);
+}
+
+/* RECEIVED MESSAGE */
+.oq-message-incoming {
+    align-self: flex-start;
+    background: #ffffff;
+    color: #26364b;
+    border-radius: 16px 16px 16px 4px;
+}
+
+/* SENT MESSAGE */
+.oq-message-outgoing {
+    align-self: flex-end;
+    background: #0b1f3a;
+    color: #ffffff;
+    border-radius: 16px 16px 4px 16px;
+}
+
+/* ALIGN SENT MESSAGE ROW TO THE RIGHT */
+.oq-message-item:has(.oq-message-outgoing) {
+    align-items: flex-end;
+}
+
+/* MESSAGE TIME */
+.oq-message-time {
+    display: inline-block;
+    font-size: 10px;
+    color: #788493;
+    margin: 0 5px;
+}
+
+/* READ RECEIPTS */
+.oq-message-item [data-read-for] {
+    display: inline-block;
+    font-size: 12px;
+    margin-left: 5px;
+}
+
+/* MOBILE */
+@media (max-width: 700px) {
+    .oq-message-bubble {
+        max-width: 88%;
+        padding: 9px 12px;
+        font-size: 14px;
+    }
+
+    .oq-message-item {
+        margin-bottom: 6px;
+    }
+}
+
+
+/* =====================================
+   OQAVIRA COMMUNITY COMPOSER
+===================================== */
+
+.community-page {
+    width: 100%;
+    max-width: 760px;
+    min-height: 100vh;
+    margin: 0 auto;
+    padding-bottom: 40px;
+    background: #f5f7fb;
+}
+
+.community-topbar {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 16px 20px;
+    background: #ffffff;
+    border-bottom: 1px solid #e1e7ef;
+}
+
+.community-topbar h2 {
+    color: #0b1f3a;
+    font-size: 20px;
+}
+
+.community-back-btn {
+    border: none;
+    background: transparent;
+    color: #0b1f3a;
+    font-size: 28px;
+    font-weight: bold;
+}
+
+.community-brand {
+    margin-left: auto;
+    color: #d4a017;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.community-composer {
+    margin: 18px;
+    padding: 22px;
+    background: #ffffff;
+    border: 1px solid #e1e7ef;
+    border-radius: 15px;
+    box-shadow: 0 8px 25px rgba(11,31,58,0.06);
+}
+
+.community-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.community-user img {
+    width: 55px;
+    height: 55px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #d4a017;
+}
+
+.community-user div {
+    display: flex;
+    flex-direction: column;
+}
+
+.community-user strong {
+    color: #0b1f3a;
+    font-size: 16px;
+}
+
+.community-user small {
+    color: #718096;
+    font-size: 12px;
+}
+
+#communityPostContent {
+    width: 100%;
+    min-height: 150px;
+    padding: 15px 0;
+    border: none;
+    outline: none;
+    resize: vertical;
+    background: #ffffff;
+    color: #18263a;
+    font-family: inherit;
+    font-size: 19px;
+}
+
+#communityPostContent::placeholder {
+    color: #8993a2;
+}
+
+.community-attachment-box {
+    margin-top: 15px;
+    padding: 15px;
+    border: 1px solid #e1e7ef;
+    border-radius: 12px;
+}
+
+.community-attachment-box strong {
+    display: block;
+    color: #0b1f3a;
+    margin-bottom: 12px;
+}
+
+.community-attachment {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    background: #f5f7fb;
+    border-radius: 9px;
+    color: #168653;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.community-attachment span:first-child {
+    font-size: 24px;
+}
+
+.community-image-preview {
+    margin-top: 12px;
+}
+
+.community-image-preview img {
+    display: block;
+    width: 100%;
+    max-height: 350px;
+    object-fit: contain;
+    border-radius: 10px;
+    background: #f1f3f6;
+}
+
+.community-remove-image {
+    margin-top: 8px;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 7px;
+    background: #fff0f0;
+    color: #d83b3b;
+    font-weight: 600;
+}
+
+.community-publish-btn {
+    width: 100%;
+    margin-top: 18px;
+    min-height: 50px;
+    font-size: 16px;
+}
+
+.community-feed-heading {
+    padding: 10px 20px;
+}
+
+.community-feed-heading h3 {
+    color: #0b1f3a;
+}
+
+.community-feed-heading p {
+    color: #718096;
+    font-size: 13px;
+}
+
+#communityMessage {
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+@media (max-width: 600px) {
+    .community-composer {
+        margin: 10px;
+        padding: 17px;
+    }
+
+    .community-topbar {
+        padding: 14px;
+    }
+
+    #communityPostContent {
+        font-size: 17px;
+    }
+}
+
+
+
+/* =====================================
+   BUTTONS
+===================================== */
+
+.btn {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 12px 21px;
+    font-weight: 700;
+    font-size: 14px;
+    transition: 0.25s ease;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+.btn-gold {
+    background: var(--gold);
+    color: var(--navy);
+}
+
+.btn-gold:hover {
+    background: var(--gold-light);
+    transform: translateY(-2px);
+}
+
+.btn-outline {
+    background: transparent;
+    border-color: var(--navy);
+    color: var(--navy);
+}
+
+.btn-outline:hover {
+    background: var(--navy);
+    color: var(--white);
+}
+
+.btn-full {
+    width: 100%;
+    padding: 15px;
+    margin-top: 10px;
+}
+
+
+/* =====================================
+   HERO SECTION
+===================================== */
+
+.hero {
+    min-height: 570px;
+    padding: 100px 8%;
+    display: flex;
+    align-items: center;
+    background:
+        radial-gradient(
+            circle at 85% 25%,
+            rgba(212, 160, 23, 0.20),
+            transparent 30%
+        ),
+        linear-gradient(
+            120deg,
+            #0b1f3a,
+            #142e50
+        );
+    color: var(--white);
+}
+
+.hero-content {
+    max-width: 760px;
+}
+
+.eyebrow {
+    display: inline-block;
+    color: var(--gold);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    margin-bottom: 15px;
+}
+
+.hero h1 {
+    font-size: clamp(36px, 6vw, 65px);
+    line-height: 1.15;
+    margin-bottom: 22px;
+    letter-spacing: -1.5px;
+}
+
+.hero h1 span {
+    color: var(--gold-light);
+}
+
+.hero p {
+    max-width: 610px;
+    color: #d5deea;
+    font-size: 17px;
+    line-height: 1.8;
+}
+
+.hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 32px;
+}
+
+.hero .btn-outline {
+    border-color: rgba(255, 255, 255, 0.6);
+    color: var(--white);
+}
+
+.hero .btn-outline:hover {
+    background: var(--white);
+    color: var(--navy);
+}
+
+
+/* =====================================
+   PLATFORM DIVISIONS
+===================================== */
+
+.divisions {
+    padding: 90px 7%;
+}
+
+.section-heading {
+    max-width: 680px;
+    margin: 0 auto 45px;
+    text-align: center;
+}
+
+.section-heading h2 {
+    color: var(--navy);
+    font-size: clamp(26px, 4vw, 38px);
+    margin-bottom: 13px;
+}
+
+.section-heading p {
+    color: var(--muted);
+    font-size: 15px;
+}
+
+.division-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 25px;
+    max-width: 1150px;
+    margin: auto;
+}
+
+.division-card {
+    background: var(--white);
+    padding: 35px 28px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    transition: 0.3s ease;
+}
+
+.division-card:hover {
+    transform: translateY(-7px);
+    border-color: var(--gold);
+}
+
+.division-icon {
+    width: 58px;
+    height: 58px;
+    display: grid;
+    place-items: center;
+    background: #f8f1dd;
+    border-radius: 13px;
+    font-size: 27px;
+    margin-bottom: 22px;
+}
+
+.division-card h3,
+.dashboard-card h3 {
+    color: var(--navy);
+    font-size: 21px;
+    margin-bottom: 12px;
+}
+
+.division-card p,
+.dashboard-card p {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 24px;
+    line-height: 1.8;
+}
+
+.division-btn {
+    background: transparent;
+    border: none;
+    color: #a77a08;
+    font-weight: 800;
+    font-size: 14px;
+}
+
+.division-btn:hover {
+    color: var(--navy);
+}
+
+
+/* =====================================
+   AUTHENTICATION SECTION
+===================================== */
+
+.auth-section {
+    padding: 85px 20px;
+    background: #eaf0f7;
+    scroll-margin-top: 80px;
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 510px;
+    margin: auto;
+}
+
+.auth-card {
+    background: var(--white);
+    padding: 38px;
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+}
+
+.auth-heading {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.auth-heading h2 {
+    font-size: 29px;
+    color: var(--navy);
+    margin-bottom: 8px;
+}
+
+.auth-heading p {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 19px;
+}
+
+.form-group label {
+    color: var(--navy);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.form-group input {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid var(--border);
+    background: #fbfcfe;
+    border-radius: 8px;
+    outline: none;
+    font-size: 14px;
+    color: var(--text);
+    transition: 0.2s;
+}
+
+.form-group input:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(212, 160, 23, 0.12);
+}
+
+.form-group input::placeholder {
+    color: #a0aaba;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    margin: 8px 0 18px;
+}
+
+.checkbox-label input {
+    margin-top: 4px;
+    accent-color: var(--gold);
+}
+
+.auth-switch {
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 20px;
+}
+
+.auth-switch button {
+    border: none;
+    background: transparent;
+    color: #a77a08;
+    font-weight: 800;
+    cursor: pointer;
+    margin-left: 4px;
+}
+
+.auth-switch button:hover {
+    text-decoration: underline;
+}
+
+
+/* =====================================
+   AUTHENTICATION MESSAGES
+===================================== */
+
+.message {
+    padding: 15px;
+    margin-top: 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    text-align: center;
+    background: #e8f5ed;
+    color: var(--success);
+    border: 1px solid #c8e7d2;
+}
+
+.message.error {
+    background: #fff0f0;
+    color: var(--danger);
+    border-color: #f2cccc;
+}
+
+
+/* =====================================
+   USER DASHBOARD
+===================================== */
+
+.dashboard {
+    min-height: 70vh;
+    padding: 65px 7%;
+}
+
+.dashboard-welcome {
+    margin-bottom: 40px;
+}
+
+.dashboard-welcome h1 {
+    color: var(--navy);
+    font-size: clamp(28px, 5vw, 42px);
+}
+
+.dashboard-welcome p {
+    color: var(--muted);
+}
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+    margin-bottom: 35px;
+}
+
+.dashboard-card {
+    background: var(--white);
+    padding: 28px;
+    border-radius: 13px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+}
+
+.dashboard-card .btn {
+    width: 100%;
+}
+
+
+
+
+
+
+/* NEW PASSWORD RESET CARD */
+
+#newPasswordCard {
+    width: 100%;
+    max-width: 450px;
+    margin: 0 auto;
+}
+
+#newPasswordCard .auth-heading {
+    margin-bottom: 25px;
+}
+
+#newPasswordCard .form-group {
+    margin-bottom: 18px;
+}
+
+#newPasswordCard input {
+    width: 100%;
+}
+
+#newPasswordCard button[type="submit"] {
+    margin-top: 10px;
+}
+
+
+
+
+
+
+
+/* OQAVIRA PROFILE */
+
+.profile-button,
+#saveProfileBtn {
+    background: #d4a017;
+    color: #071d38;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.profile-panel {
+    max-width: 500px;
+    margin: 25px auto;
+    padding: 25px;
+    background: #ffffff;
+    color: #071d38;
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+}
+
+.profile-panel h2 {
+    margin-bottom: 8px;
+}
+
+.profile-panel label {
+    display: block;
+    margin-top: 18px;
+    font-weight: 600;
+}
+
+.profile-panel input {
+    width: 100%;
+    padding: 12px;
+    margin-top: 7px;
+    border: 1px solid #ddd;
+    border-radius: 7px;
+    box-sizing: border-box;
+}
+
+#closeProfileBtn {
+    margin-left: 8px;
+    padding: 12px 18px;
+    border: 1px solid #071d38;
+    border-radius: 8px;
+    background: white;
+    cursor: pointer;
+}
+
+#profileMessage {
+    margin-top: 15px;
+}
+
+
+
+
+
+
+
+
+
+/* OQAVIRA PROFILE */
+
+.profile-button,
+#saveProfileBtn {
+    background: #d4a017;
+    color: #071d38;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.profile-panel {
+    max-width: 500px;
+    margin: 25px auto;
+    padding: 25px;
+    background: #ffffff;
+    color: #071d38;
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+}
+
+.profile-panel h2 {
+    margin-bottom: 8px;
+}
+
+.profile-panel label {
+    display: block;
+    margin-top: 18px;
+    font-weight: 600;
+}
+
+.profile-panel input {
+    width: 100%;
+    padding: 12px;
+    margin-top: 7px;
+    border: 1px solid #ddd;
+    border-radius: 7px;
+    box-sizing: border-box;
+}
+
+#closeProfileBtn {
+    margin-left: 8px;
+    padding: 12px 18px;
+    border: 1px solid #071d38;
+    border-radius: 8px;
+    background: white;
+    cursor: pointer;
+}
+
+#profileMessage {
+    margin-top: 15px;
+}
+
+
+
+
+
+
+
+
+
+/* OQAVIRA PROFILE PICTURE */
+
+.profile-picture-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 25px 0;
+}
+
+#profileImage {
+    width: 130px;
+    height: 130px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 4px solid #d4a017;
+    background: #f1f1f1;
+}
+
+.upload-photo-btn {
+    margin-top: 12px;
+    padding: 10px 18px;
+    background: #071d38;
+    color: white;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.upload-photo-btn:hover {
+    background: #0b2f5f;
+}
+
+.profile-panel {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.profile-panel input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#saveProfileBtn {
+    margin-top: 20px;
+}
+
+#profileMessage {
+    font-size: 14px;
+}
+
+
+
+
+
+/* =====================================
+   OQAVIRA ADMIN OVERVIEW REDESIGN
+===================================== */
+
+.admin-dashboard {
+    --admin-navy: #0b1f3a;
+    --admin-gold: #d4a017;
+    background: #f4f6fa;
+    min-height: 100vh;
+    color: #18263a;
+    margin: 0;
+    padding: 0;
+}
+
+/* TOP HEADER */
+
+.admin-topbar {
+    background: var(--admin-navy);
+    color: white;
+    padding: 18px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.12);
+}
+
+.admin-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.admin-brand h2 {
+    font-size: 19px;
+    letter-spacing: 2px;
+}
+
+.admin-brand small {
+    color: #d4a017;
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+.admin-logo {
+    width: 42px;
+    height: 42px;
+    background: var(--admin-gold);
+    color: var(--admin-navy);
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    font-size: 25px;
+    font-weight: 900;
+}
+
+.admin-back-btn {
+    background: transparent;
+    border: 1px solid #ffffff80;
+    color: white;
+    padding: 10px 15px;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+/* MAIN CONTENT */
+
+.admin-content {
+    max-width: 1400px;
+    margin: auto;
+    padding: 40px 5%;
+}
+
+.admin-welcome {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-bottom: 35px;
+}
+
+.admin-eyebrow {
+    color: #b8860b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+
+.admin-welcome h1 {
+    color: #0b1f3a;
+    font-size: clamp(26px, 4vw, 36px);
+    margin: 8px 0;
+}
+
+.admin-welcome p {
+    color: #718096;
+    font-size: 14px;
+}
+
+.admin-status {
+    background: white;
+    padding: 10px 16px;
+    border: 1px solid #e1e7ef;
+    border-radius: 30px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.status-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    background: #20a464;
+    border-radius: 50%;
+    margin-right: 7px;
+}
+
+/* STATISTICS */
+
+.admin-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-bottom: 45px;
+}
+
+.admin-stat-card {
+    background: white;
+    padding: 22px;
+    border: 1px solid #e5eaf1;
+    border-radius: 13px;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    box-shadow: 0 5px 20px rgba(11,31,58,0.04);
+    min-width: 0;
+}
+
+.admin-stat-icon {
+    width: 45px;
+    height: 45px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    font-size: 21px;
+}
+
+.gold-icon {
+    background: #fff4d7;
+}
+
+.blue-icon {
+    background: #e5efff;
+}
+
+.green-icon {
+    background: #e2f7ec;
+}
+
+.purple-icon {
+    background: #f0e9ff;
+}
+
+.admin-stat-card p {
+    color: #718096;
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.admin-stat-card h2 {
+    color: #0b1f3a;
+    font-size: 22px;
+    margin-bottom: 4px;
+    overflow-wrap: anywhere;
+}
+
+.admin-stat-card small {
+    color: #8a96a8;
+    font-size: 11px;
+}
+
+/* SERVICE APPROVAL SECTION */
+
+.admin-section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.admin-section-heading h2 {
+    color: #0b1f3a;
+    font-size: 21px;
+}
+
+.admin-section-heading p {
+    color: #718096;
+    font-size: 13px;
+}
+
+.admin-section-label,
+.pending-badge {
+    background: #fff4d7;
+    color: #926900;
+    padding: 7px 12px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.admin-panel {
+    background: white;
+    padding: 24px;
+    border: 1px solid #e5eaf1;
+    border-radius: 14px;
+    box-shadow: 0 5px 20px rgba(11,31,58,0.04);
+}
+
+.admin-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.admin-panel-header h3 {
+    color: #0b1f3a;
+    font-size: 17px;
+}
+
+.admin-panel-header p {
+    color: #718096;
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+.admin-message {
+    margin-bottom: 15px;
+    font-size: 13px;
+}
+
+/* SERVICE CARDS */
+
+.pending-service-card {
+    border: 1px solid #e5eaf1;
+    padding: 20px;
+    border-radius: 11px;
+    margin-bottom: 15px;
+    background: #fbfcfe;
+}
+
+.pending-service-card h3 {
+    color: #0b1f3a;
+    margin-bottom: 10px;
+}
+
+.pending-service-card p {
+    font-size: 13px;
+    color: #64748b;
+    margin-bottom: 8px;
+}
+
+.pending-service-card button {
+    margin: 10px 8px 0 0;
+}
+
+.pending-service-card button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* FOOTER */
+
+.admin-footer {
+    border-top: 1px solid #e1e7ef;
+    margin-top: 45px;
+    padding-top: 20px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: #8a96a8;
+    font-size: 11px;
+}
+
+/* TABLET */
+
+@media (max-width: 950px) {
+    .admin-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+
+    .admin-topbar {
+        padding: 15px 4%;
+    }
+
+    .admin-brand h2 {
+        font-size: 16px;
+    }
+
+    .admin-back-btn {
+        padding: 9px;
+        font-size: 11px;
+    }
+
+    .admin-content {
+        padding: 28px 4%;
+    }
+
+    .admin-welcome {
+        align-items: flex-start;
+    }
+
+    .admin-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .admin-stat-card {
+        padding: 14px 10px;
+        gap: 9px;
+        flex-direction: column;
+    }
+
+    .admin-stat-card h2 {
+        font-size: 18px;
+    }
+
+    .admin-stat-card small {
+        font-size: 10px;
+    }
+
+    .admin-section-heading h2 {
+        font-size: 18px;
+    }
+
+    .admin-panel {
+        padding: 15px;
+    }
+
+    .admin-panel-header {
+        align-items: flex-start;
+    }
+
+    .admin-footer {
+        flex-direction: column;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* DASHBOARD PROFILE */
+
+.dashboard-profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    font-weight: 600;
+}
+
+#dashboardProfileImage {
+    width: 65px;
+    height: 65px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid #d4a017;
+}
+/* GENERAL IMAGE FIX */
+img {
+    max-width: 100%;
+    height: auto;
+    object-fit: cover;
+}
+
+/* DASHBOARD CARD IMAGES */
+.dashboard-card > img {
+    width: 100%;
+    height: 160px;
+    border-radius: 10px;
+    margin: 10px 0;
+    object-fit: cover;
+}
+
+
+
+
+
+/* ==============================
+   OQAVIRA ROLE SELECTION
+============================== */
+
+.role-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 25px 0 15px;
+}
+
+.role-option {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 15px;
+    border: 1px solid #dce2ea;
+    border-radius: 12px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.role-option:hover {
+    border-color: #d4a017;
+    background: #fffaf0;
+}
+
+.role-option:has(input:checked) {
+    border: 2px solid #d4a017;
+    background: #fffaf0;
+}
+
+.role-option input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #d4a017;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.role-icon {
+    font-size: 25px;
+    width: 35px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.role-details {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.role-details strong {
+    color: #0b1f3a;
+    font-size: 15px;
+}
+
+.role-details small {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.role-selection-message {
+    color: #64748b;
+    font-size: 13px;
+    margin: 12px 0 20px;
+}
+
+#roleCard {
+    width: 100%;
+}
+
+#roleCard .btn-full {
+    width: 100%;
+}
+
+@media (max-width: 480px) {
+    .role-option {
+        padding: 13px 10px;
+        gap: 10px;
+    }
+
+    .role-icon {
+        font-size: 22px;
+        width: 30px;
+    }
+
+    .role-details strong {
+        font-size: 14px;
+    }
+
+    .role-details small {
+        font-size: 11px;
+    }
+}
+
+
+
+
+
+
+
+/* =================================
+   OQAVIRA SERVICES MARKETPLACE
+================================= */
+
+.marketplace-section {
+    margin-top: 35px;
+    padding: 20px;
+    background: var(--card-bg, #ffffff);
+    border-radius: 16px;
+}
+
+.marketplace-header {
+    margin-bottom: 25px;
+}
+
+.marketplace-header h2 {
+    color: var(--text-color, #0b2f5f);
+    margin-top: 20px;
+}
+
+.marketplace-header p,
+.service-provider-action p {
+    color: var(--muted-color, #777777);
+}
+
+.service-provider-action {
+    background: #0b2f5f;
+    color: white;
+    padding: 24px;
+    border-radius: 14px;
+    margin-bottom: 25px;
+}
+
+.service-provider-action p {
+    color: #eeeeee;
+}
+
+.service-search {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 25px;
+}
+
+.service-search input,
+.service-search select,
+.add-service-card input,
+.add-service-card select,
+.add-service-card textarea {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #d5dce5;
+    border-radius: 8px;
+    font-size: 15px;
+    box-sizing: border-box;
+    background: white;
+    color: #222222;
+}
+
+.add-service-card {
+    margin-top: 25px;
+    padding: 20px;
+    border: 1px solid #d5dce5;
+    border-radius: 14px;
+}
+
+.add-service-card h3 {
+    color: #0b2f5f;
+    margin-bottom: 20px;
+}
+
+.add-service-card label {
+    display: block;
+    margin-top: 15px;
+    margin-bottom: 7px;
+    font-weight: 600;
+}
+
+.add-service-card textarea {
+    min-height: 120px;
+    resize: vertical;
+}
+
+.add-service-card button {
+    margin-top: 15px;
+    width: 100%;
+}
+
+.services-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 18px;
+}
+
+.service-item {
+    padding: 18px;
+    border: 1px solid #e1e5eb;
+    border-radius: 12px;
+    background: var(--card-bg, #ffffff);
+}
+
+.service-item h3 {
+    color: #0b2f5f;
+}
+
+.service-item p {
+    color: #666666;
+    line-height: 1.6;
+}
+
+.service-item .service-price {
+    font-weight: bold;
+    color: #b8860b;
+}
+
+#serviceFormMessage {
+    margin-top: 15px;
+    font-weight: 600;
+}
+
+#serviceFormMessage.error {
+    color: #dc2626;
+}
+
+#serviceFormMessage.success {
+    color: #15803d;
+}
+
+.hidden {
+    display: none !important;
+}
+
+@media (max-width: 600px) {
+    .service-search {
+        grid-template-columns: 1fr;
+    }
+
+    .marketplace-section {
+        padding: 14px;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* =====================================
+   FOOTER
+===================================== */
+
+.footer {
+    background: var(--navy);
+    color: var(--white);
+    padding: 40px 7%;
+    text-align: center;
+}
+
+.footer .logo {
+    color: var(--white);
+    justify-content: center;
+    margin-bottom: 15px;
+}
+
+.footer .logo-symbol {
+    background: var(--gold);
+    color: var(--navy);
+}
+
+.footer p {
+    color: #c5d0df;
+    font-size: 13px;
+    margin-top: 10px;
+}
+
+.copyright {
+    border-top: 1px solid rgba(255,255,255,0.15);
+    padding-top: 20px;
+    margin-top: 25px !important;
+}
+
+
+/* =====================================
+   TABLET RESPONSIVENESS
+===================================== */
+
+@media (max-width: 900px) {
+
+    .header {
+        padding: 14px 4%;
+    }
+
+    .nav {
+        gap: 15px;
+    }
+
+    .division-grid,
+    .dashboard-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+}
+
+
+/* =====================================
+   MOBILE RESPONSIVENESS
+===================================== */
+
+@media (max-width: 650px) {
+
+    .header {
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 5%;
+    }
+
+    .logo {
+        font-size: 19px;
+    }
+
+    .nav {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
+        gap: 8px;
+        overflow-x: auto;
+    }
+
+    .nav a {
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .header-actions {
+        margin-left: auto;
+        gap: 6px;
+    }
+
+    .header-actions .btn {
+        padding: 9px 11px;
+        font-size: 11px;
+    }
+
+    .hero {
+        min-height: 490px;
+        padding: 75px 6%;
+    }
+
+    .hero h1 {
+        font-size: 39px;
+    }
+
+    .hero p {
+        font-size: 15px;
+    }
+
+    .divisions {
+        padding: 65px 5%;
+    }
+
+    .division-grid,
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .division-card {
+        padding: 28px 23px;
+    }
+
+    .auth-section {
+        padding: 55px 15px;
+    }
+
+    .auth-card {
+        padding: 25px 20px;
+    }
+
+    .form-row {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .auth-heading h2 {
+        font-size: 25px;
+    }
+
+    .dashboard {
+        padding: 45px 5%;
+    }
+
+    .hero-actions .btn {
+        width: 100%;
+    }
+
+}
+
+
+
+/* =================================
+   COMMUNITY COLOUR PICKER FIX
+================================= */
+
+.community-colour-picker {
+    width: 100%;
+    margin: 20px 0;
+}
+
+.community-colour-picker > strong {
+    display: block;
+    margin-bottom: 15px;
+    color: #0b1f3a;
+    font-size: 16px;
+}
+
+.community-colour-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+}
+
+.community-colour-options .community-colour {
+    display: block !important;
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px !important;
+    min-height: 48px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 2px solid #dce2ea !important;
+    border-radius: 50% !important;
+    box-sizing: border-box !important;
+    flex: 0 0 48px !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    cursor: pointer;
+}
+
+.community-colour-options .community-colour:focus {
+    outline: 3px solid #1877f2;
+    outline-offset: 3px;
+}
+
+.community-colour-options .community-colour.active {
+    border: 3px solid #1877f2 !important;
+}
+
+@media (max-width: 600px) {
+    .community-colour-options {
+        gap: 12px;
+    }
+
+    .community-colour-options .community-colour {
+        width: 42px !important;
+        height: 42px !important;
+        min-width: 42px !important;
+        min-height: 42px !important;
+        flex-basis: 42px !important;
+    }
+}
+
+/* =====================================
+   OQAVIRA PROVIDER VERIFICATION
+===================================== */
+
+#providerVerificationSection {
+    width: 92%;
+    max-width: 700px;
+    margin: 35px auto;
+    padding: 30px;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+}
+
+#providerVerificationSection .dashboard-header {
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+#providerVerificationSection .dashboard-header h2 {
+    color: var(--navy);
+    font-size: 26px;
+    margin-bottom: 8px;
+}
+
+#providerVerificationSection .dashboard-header p {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+#providerVerificationForm {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#providerVerificationForm label {
+    display: block;
+    margin-top: 12px;
+    color: var(--navy);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+#providerVerificationForm input:not([type="file"]),
+#providerVerificationForm select,
+#providerVerificationForm textarea {
+    width: 100%;
+    min-height: 48px;
+    padding: 13px 14px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: #fbfcfe;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 15px;
+    outline: none;
+}
+
+#providerVerificationForm textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+#providerVerificationForm input:focus,
+#providerVerificationForm select:focus,
+#providerVerificationForm textarea:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(212, 160, 23, 0.12);
+}
+
+#providerVerificationForm input[type="file"] {
+    width: 100%;
+    padding: 13px;
+    border: 1px dashed var(--gold);
+    border-radius: 9px;
+    background: #fffaf0;
+    color: var(--text);
+    font-size: 13px;
+}
+
+#providerVerificationForm button {
+    width: 100%;
+    margin-top: 12px;
+    min-height: 48px;
+}
+
+#providerVerificationMessage {
+    padding: 10px 0;
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.provider-verification-entry {
+    margin-top: 25px;
+    padding: 25px;
+    background: var(--navy);
+    color: white;
+    border-radius: 13px;
+}
+
+.provider-verification-entry h3 {
+    margin-bottom: 8px;
+    color: var(--gold-light);
+}
+
+.provider-verification-entry p {
+    margin-bottom: 18px;
+    color: #d5deea;
+    font-size: 14px;
+}
+
+@media (max-width: 600px) {
+
+    #providerVerificationSection {
+        width: 94%;
+        margin: 20px auto;
+        padding: 20px 16px;
+    }
+
+    #providerVerificationSection .dashboard-header h2 {
+        font-size: 22px;
+    }
+
+    #providerVerificationForm input,
+    #providerVerificationForm select,
+    #providerVerificationForm textarea {
+        font-size: 14px;
+    }
+
+    .provider-verification-entry {
+        padding: 20px;
+    }
+}
+
+/* ADMIN PROVIDER VERIFICATION CENTRE */
+
+#pendingProviderApplicationsList {
+    display: grid;
+    gap: 16px;
+    margin: 20px 0;
+}
+
+#pendingProviderApplicationsList > p {
+    color: var(--muted);
+    padding: 12px 0;
+}
+
+#refreshProviderApplicationsBtn {
+    margin-top: 10px;
+    min-height: 44px;
+}
+
+#providerVerificationAdminMessage {
+    margin: 12px 0;
+}
+
+#pendingProviderVerificationCount {
+    white-space: nowrap;
+}
+
+/* MOBILE RESPONSIVENESS */
+
+@media (max-width: 600px) {
+    #pendingProviderApplicationsList {
+        gap: 12px;
+    }
+
+    #refreshProviderApplicationsBtn {
+        width: 100%;
+    }
+}
+
+/* SERVICE LOCATION FILTER */
+
+.service-location-filter {
+    background: var(--white);
+    padding: 18px;
+    margin: 16px 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.service-location-filter h3 {
+    color: var(--navy);
+    margin-bottom: 14px;
+}
+
+.service-location-filter label {
+    display: block;
+    margin: 12px 0 6px;
+    font-weight: 600;
+}
+
+.service-location-filter input,
+.service-location-filter select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--white);
+    color: var(--text);
+}
+
+.service-location-filter button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 12px;
+    border: none;
+    border-radius: 8px;
+    background: var(--navy);
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#locationStatus {
+    color: var(--muted);
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+@media (max-width: 600px) {
+    .service-location-filter {
+        padding: 14px;
+    }
+}
+
+/* SERVICE DISTANCE */
+
+.service-distance {
+    color: #b8860b;
+    font-weight: 700;
+    font-size: 14px;
+    margin: 8px 0;
+}
+
+/* =================================
+   OQAVIRA MESSAGING LAYOUT FIX
+================================= */
+
+/* Hide dashboard controls while Messages is open */
+.dashboard.messages-open > :not(#messagesSection) {
+    display: none !important;
+}
+
+/* Main messaging screen */
+.oq-messaging {
+    width: 100%;
+    min-height: 75vh;
+    margin: 0;
+    background: #f4f6fa;
+    border: 1px solid #e1e7ef;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+/* Messaging header */
+.oq-message-topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    background: #0b1f3a;
+    color: white;
+}
+
+.oq-message-topbar button {
+    border: none;
+    background: transparent;
+    color: white;
+    font-size: 25px;
+}
+
+.oq-message-topbar h2 {
+    font-size: 19px;
+    margin: 0;
+}
+
+.oq-message-topbar p {
+    color: #cbd5e1;
+    font-size: 12px;
+}
+
+.oq-message-logo {
+    margin-left: auto;
+    color: #d4a017;
+    font-size: 25px;
+    font-weight: bold;
+}
+
+/* Inbox and chat layout */
+.oq-message-layout {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    min-height: 550px;
+}
+
+.oq-inbox {
+    background: white;
+    padding: 18px;
+    border-right: 1px solid #e1e7ef;
+}
+
+.oq-inbox-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 15px;
+}
+
+.oq-inbox-heading h3 {
+    color: #0b1f3a;
+}
+
+.oq-inbox-heading button {
+    background: #d4a017;
+    color: #0b1f3a;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-weight: bold;
+}
+
+.oq-inbox > input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #e1e7ef;
+    border-radius: 9px;
+    margin-bottom: 15px;
+}
+
+.conversation-item {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    margin-bottom: 8px;
+    background: white;
+    border: 1px solid #e1e7ef;
+    border-radius: 10px;
+    text-align: left;
+    color: #0b1f3a;
+}
+
+/* Chat area */
+.oq-chat-area {
+    display: flex;
+    min-width: 0;
+    min-height: 550px;
+    background: #f8fafc;
+}
+
+.oq-chat-empty {
+    margin: auto;
+    padding: 25px;
+    text-align: center;
+    color: #64748b;
+}
+
+.oq-chat-empty-icon {
+    font-size: 50px;
+}
+
+.oq-chat-empty h3 {
+    color: #0b1f3a;
+    margin: 12px 0;
+}
+
+/* Android layout */
+@media (max-width: 700px) {
+    .oq-messaging {
+        border-radius: 0;
+        border: none;
+        min-height: 75vh;
+    }
+
+    .oq-message-layout {
+        display: block;
+        min-height: 70vh;
+    }
+
+    .oq-inbox {
+        width: 100%;
+        min-height: 65vh;
+        box-sizing: border-box;
+        border-right: none;
+    }
+
+    .oq-chat-area {
+        display: none;
+    }
+}
+
+/* MOBILE CHAT VIEW */
+@media (max-width: 700px) {
+    .oq-message-layout.chat-open .oq-inbox {
+        display: none;
+    }
+
+    .oq-message-layout.chat-open .oq-chat-area {
+        display: flex;
+        min-height: 70vh;
+    }
+}
+/* =========================================
+   OQAVIRA - PROVIDER DASHBOARD REDESIGN
+   Design A: Professional Business Dashboard
+========================================= */
+
+#providerDashboard {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px;
+    background: var(--background);
+    min-height: 100vh;
+    box-sizing: border-box;
+}
+
+#providerDashboard .dashboard-header {
+    background: linear-gradient(
+        135deg,
+        var(--navy),
+        var(--navy-light)
+    );
+    color: var(--white);
+    padding: 28px;
+    border-radius: 16px;
+    margin-bottom: 24px;
+    box-shadow: var(--shadow);
+}
+
+#providerDashboard .dashboard-header h1,
+#providerDashboard .dashboard-header h2,
+#providerDashboard .dashboard-header p {
+    color: var(--white);
+}
+
+#providerBackToDashboard {
+    background: var(--gold);
+    color: var(--navy);
+    border: none;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: 18px;
+}
+
+
+/* PROVIDER STATISTICS */
+#providerDashboard .provider-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    margin: 25px 0;
+}
+
+#providerDashboard .provider-stat-card {
+    background: #ffffff;
+    padding: 20px;
+    border-radius: 14px;
+    border-top: 4px solid #d4a017;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+}
+
+/* BOOKING REQUEST CARD */
+.provider-booking-card {
+    background: #ffffff;
+    padding: 22px;
+    margin: 18px 0;
+    border-radius: 14px;
+    border: 1px solid #e5e7eb;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+}
+
+.provider-booking-card h4 {
+    color: #0b1f3a;
+    font-size: 20px;
+    margin-bottom: 15px;
+}
+
+.provider-booking-card p {
+    line-height: 1.6;
+    margin: 9px 0;
+}
+
+/* BOOKING BUTTONS */
+.provider-booking-card button {
+    margin-top: 15px;
+    margin-right: 8px;
+}
+
+/* MOBILE RESPONSIVENESS */
+@media (max-width: 600px) {
+    #providerDashboard .provider-stats {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+
+    .provider-booking-card {
+        padding: 16px;
+    }
+
+    .provider-booking-card button {
+        margin-bottom: 8px;
+    }
+}
+
+#providerBackToDashboard:hover {
+    background: var(--gold-light);
+   
+}
+
+/* =====================================
+   OQAVIRA PREMIUM SERVICE CARDS
+===================================== */
+
+.services-list {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(250px, 1fr)
+    );
+    gap: 20px;
+    margin-top: 25px;
+}
+
+.service-item {
+    position: relative;
+    padding: 22px;
+    background: #ffffff;
+    border: 1px solid #e1e7ef;
+    border-radius: 16px;
+    box-shadow: 0 6px 20px rgba(11, 31, 58, 0.06);
+    transition: transform 0.25s ease,
+                box-shadow 0.25s ease;
+    overflow: hidden;
+}
+
+.service-item:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 28px rgba(11, 31, 58, 0.12);
+    border-color: #d4a017;
+}
+
+.service-item h3 {
+    color: #0b1f3a;
+    font-size: 19px;
+    margin-bottom: 12px;
+    line-height: 1.4;
+}
+
+.service-item p {
+    color: #718096;
+    font-size: 14px;
+    line-height: 1.7;
+    margin-bottom: 9px;
+    overflow-wrap: anywhere;
+}
+
+.service-item .service-price {
+    color: #a77a08;
+    font-size: 18px;
+    font-weight: 800;
+    margin-top: 15px;
+    padding-top: 13px;
+    border-top: 1px solid #e1e7ef;
+}
+
+.service-item button {
+    width: 100%;
+    min-height: 46px;
+    margin-top: 15px;
+    padding: 12px;
+    border: none;
+    border-radius: 9px;
+    background: #0b1f3a;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.service-item button:hover {
+    background: #d4a017;
+    color: #0b1f3a;
+}
+
+@media (max-width: 600px) {
+    .services-list {
+        grid-template-columns: 1fr;
+        gap: 15px;
+    }
+
+    .service-item {
+        padding: 18px;
+    }
+}
+
+/* =========================================
+   OQAVIRA COMMUNITY — PROFESSIONAL REDESIGN
+========================================= */
+
+.community-page {
+    width: 100%;
+    max-width: 1100px;
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 0 0 50px;
+    background: #f4f6fa;
+    color: #18263a;
+}
+
+/* COMMUNITY HEADER */
+
+.community-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 17px 5%;
+    background: #0b1f3a;
+    border-bottom: 3px solid #d4a017;
+    box-shadow: 0 4px 15px rgba(11,31,58,0.12);
+}
+
+.community-topbar h2 {
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.community-back-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid #ffffff40;
+    background: #ffffff12;
+    color: #ffffff;
+    font-size: 23px;
+    cursor: pointer;
+}
+
+.community-brand {
+    margin-left: auto;
+    color: #edbd45;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 2px;
+}
+
+/* POST COMPOSER */
+
+.community-composer {
+    margin: 28px auto;
+    padding: 25px;
+    max-width: 850px;
+    background: #ffffff;
+    border: 1px solid #e1e7ef;
+    border-radius: 18px;
+    box-shadow: 0 8px 30px rgba(11,31,58,0.06);
+}
+
+.community-user {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.community-user img {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid #edbd45;
+}
+
+.community-user strong {
+    color: #0b1f3a;
+    font-size: 16px;
+}
+
+.community-user small {
+    display: block;
+    margin-top: 4px;
+    color: #718096;
+    font-size: 12px;
+}
+
+#communityPostContent {
+    width: 100%;
+    min-height: 130px;
+    padding: 17px;
+    border: 1px solid #e1e7ef;
+    border-radius: 12px;
+    background: #f8fafc;
+    color: #18263a;
+    font-size: 16px;
+    line-height: 1.7;
+    resize: vertical;
+    outline: none;
+}
+
+#communityPostContent:focus {
+    border-color: #d4a017;
+    background: #ffffff;
+}
+
+/* COLOUR OPTIONS */
+
+.community-colour-picker {
+    margin-top: 18px;
+}
+
+.community-colour-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.community-colour {
+    width: 30px;
+    height: 30px;
+    border: 2px solid #e1e7ef;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.community-colour.selected {
+    outline: 3px solid #d4a017;
+    outline-offset: 3px;
+    transform: scale(1.08);
+}
+
+/* ATTACHMENT AREA */
+
+.community-attachment-box {
+    margin-top: 20px;
+    padding: 18px;
+    border: 1px solid #e1e7ef;
+    border-radius: 13px;
+    background: #fbfcfe;
+}
+
+.community-attachment-box strong {
+    display: block;
+    margin-bottom: 12px;
+    color: #0b1f3a;
+}
+
+.community-attachment {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 15px;
+    border: 1px solid #dce4ed;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #0b1f3a;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* IMAGE PREVIEW */
+
+.community-image-preview {
+    margin-top: 18px;
+    padding: 12px;
+    border: 1px solid #e1e7ef;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.community-image-preview img {
+    display: block;
+    width: 100%;
+    max-height: 400px;
+    object-fit: contain;
+    border-radius: 10px;
+}
+
+/* FEED HEADING */
+
+.community-feed-heading {
+    max-width: 850px;
+    margin: 35px auto 18px;
+    padding: 0 10px;
+}
+
+.community-feed-heading h3 {
+    color: #0b1f3a;
+    font-size: 23px;
+    font-weight: 800;
+}
+
+.community-feed-heading p {
+    margin-top: 6px;
+    color: #718096;
+    font-size: 14px;
+}
+
+/* COMMUNITY POSTS */
+
+#communityPosts {
+    max-width: 850px;
+    margin: 0 auto;
+    padding: 0 10px;
+}
+
+.community-post-card {
+    margin-bottom: 20px;
+    padding: 22px;
+    background: #ffffff;
+    border: 1px solid #e1e7ef;
+    border-radius: 16px;
+    box-shadow: 0 5px 20px rgba(11,31,58,0.05);
+    overflow-wrap: anywhere;
+}
+
+.community-post-card p {
+    color: #26364b;
+    font-size: 15px;
+    line-height: 1.8;
+    margin-bottom: 14px;
+}
+
+.community-post-card img {
+    display: block;
+    width: 100%;
+    max-height: 480px;
+    margin: 14px 0;
+    object-fit: contain;
+    border-radius: 12px;
+    background: #f4f6fa;
+}
+
+.community-post-card small {
+    display: block;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #edf0f5;
+    color: #8993a2;
+    font-size: 12px;
+}
+
+/* MOBILE RESPONSIVENESS */
+
+@media (max-width: 600px) {
+
+    .community-topbar {
+        padding: 14px 4%;
+    }
+
+    .community-topbar h2 {
+        font-size: 17px;
+    }
+
+    .community-composer {
+        margin: 15px 12px;
+        padding: 18px;
+        border-radius: 14px;
+    }
+
+    #communityPostContent {
+        min-height: 115px;
+        font-size: 15px;
+    }
+
+    .community-feed-heading {
+        margin: 28px 12px 15px;
+    }
+
+    #communityPosts {
+        padding: 0 12px;
+    }
+
+    .community-post-card {
+        padding: 17px;
+    }
+}
+
+
+/* =========================================
+   OQAVIRA — MODERN CHAT APP REDESIGN
+========================================= */
+
+.oq-messaging {
+    width: 100%;
+    min-height: 85vh;
+    background: #f4f6fa;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid #e1e7ef;
+    box-shadow: 0 8px 30px rgba(11,31,58,0.08);
+}
+
+.oq-message-topbar {
+    background: #0b1f3a;
+    padding: 16px 22px;
+    border-bottom: 3px solid #d4a017;
+}
+
+.oq-message-layout {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    height: 75vh;
+    min-height: 550px;
+}
+
+/* CONVERSATION SIDEBAR */
+
+.oq-inbox {
+    background: #ffffff;
+    padding: 20px 14px;
+    border-right: 1px solid #e1e7ef;
+    overflow-y: auto;
+}
+
+.oq-inbox-heading {
+    margin-bottom: 20px;
+}
+
+.oq-inbox-heading h3 {
+    font-size: 21px;
+    font-weight: 800;
+}
+
+.oq-inbox-heading button {
+    background: #0b1f3a;
+    color: #ffffff;
+    border-radius: 9px;
+    padding: 10px 15px;
+    cursor: pointer;
+}
+
+.oq-inbox > input {
+    width: 100%;
+    padding: 13px 15px;
+    background: #f4f6fa;
+    border: 1px solid #e1e7ef;
+    border-radius: 25px;
+    outline: none;
+    margin-bottom: 15px;
+}
+
+/* CONVERSATION ITEMS */
+
+.conversation-item {
+    width: 100%;
+    padding: 17px 14px;
+    margin-bottom: 8px;
+    border: none;
+    border-radius: 12px;
+    background: #ffffff;
+    color: #0b1f3a;
+    text-align: left;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.conversation-item:hover {
+    background: #edf2f8;
+}
+
+.conversation-item:focus {
+    background: #edf2f8;
+    outline: 1px solid #d4a017;
+}
+
+/* CHAT WINDOW */
+
+.oq-chat-area {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    background-color: #edf2f7;
+    background-image:
+        radial-gradient(#dce4ed 0.7px, transparent 0.7px);
+    background-size: 20px 20px;
+}
+
+/* CHAT HEADER */
+
+.oq-demo-chat-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 65px;
+    padding: 12px 18px;
+    background: #ffffff;
+    border-bottom: 1px solid #e1e7ef;
+    box-shadow: 0 2px 8px rgba(11,31,58,0.04);
+}
+
+.oq-demo-chat-header button {
+    border: none;
+    border-radius: 8px;
+    padding: 9px 12px;
+    background: #edf2f8;
+    color: #0b1f3a;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.oq-demo-chat-header strong {
+    color: #0b1f3a;
+    font-size: 16px;
+}
+
+/* MESSAGE HISTORY */
+
+.oq-demo-message-list {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 22px;
+    gap: 13px;
+}
+
+/* MESSAGE BUBBLES */
+
+.oq-demo-message {
+    align-self: flex-start;
+    max-width: 75%;
+    padding: 12px 16px;
+    background: #ffffff;
+    color: #26364b;
+    border-radius: 15px 15px 15px 4px;
+    font-size: 14px;
+    line-height: 1.6;
+    box-shadow: 0 2px 6px rgba(11,31,58,0.06);
+    overflow-wrap: anywhere;
+}
+
+.oq-demo-message-me {
+    align-self: flex-end;
+    background: #0b1f3a;
+    color: #ffffff;
+    border-radius: 15px 15px 4px 15px;
+}
+
+/* PREVIEW NOTICE */
+
+.oq-demo-chat-notice {
+    padding: 8px 12px;
+    margin: 10px auto 0;
+    background: #fff4d7;
+    color: #806000;
+    border-radius: 20px;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* MESSAGE INPUT */
+
+.oq-demo-send-form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px;
+    background: #ffffff;
+    border-top: 1px solid #e1e7ef;
+}
+
+.oq-demo-send-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 14px 17px;
+    border: 1px solid #dce4ed;
+    border-radius: 25px;
+    outline: none;
+    background: #f5f7fb;
+    font-size: 14px;
+}
+
+.oq-demo-send-form input:focus {
+    border-color: #d4a017;
+    background: #ffffff;
+}
+
+.oq-demo-send-form button {
+    padding: 13px 20px;
+    border: none;
+    border-radius: 25px;
+    background: #0b1f3a;
+    color: #ffffff;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.oq-demo-send-form button:hover {
+    background: #d4a017;
+    color: #0b1f3a;
+}
+
+/* EMPTY CHAT */
+
+.oq-chat-empty {
+    margin: auto;
+    text-align: center;
+    padding: 25px;
+}
+
+.oq-chat-empty-icon {
+    font-size: 55px;
+}
+
+/* MOBILE CHAT */
+
+@media (max-width: 700px) {
+
+    .oq-messaging {
+        min-height: 85vh;
+        border-radius: 0;
+    }
+
+    .oq-message-layout {
+        display: block;
+        height: 75vh;
+        min-height: 500px;
+    }
+
+    .oq-inbox {
+        min-height: 75vh;
+        border: none;
+    }
+
+    .oq-chat-area {
+        display: none;
+        height: 75vh;
+    }
+
+    .oq-message-layout.chat-open .oq-inbox {
+        display: none;
+    }
+
+    .oq-message-layout.chat-open .oq-chat-area {
+        display: flex;
+    }
+
+    .oq-demo-message {
+        max-width: 85%;
+    }
+
+    .oq-demo-message-list {
+        padding: 16px 12px;
+    }
+
+    .oq-demo-send-form {
+        padding: 10px;
+    }
+
+    .oq-demo-send-form button {
+        padding: 12px 15px;
+    }
+}
+
+/* =================================
+   OQAVIRA PROFESSIONAL CHAT LIST
+================================= */
+
+#conversationsList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.conversation-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 75px;
+    padding: 14px;
+    margin: 0;
+    background: #ffffff;
+    border: 1px solid #edf0f5;
+    border-radius: 13px;
+    text-align: left;
+    color: #0b1f3a;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.conversation-item:hover {
+    background: #f5f8fc;
+    border-color: #d4a017;
+}
+
+.conversation-item:focus {
+    outline: 2px solid #d4a017;
+}
+
+@media (max-width: 700px) {
+    .conversation-item {
+        min-height: 72px;
+        padding: 12px;
+    }
+}
+/* OQAVIRA CONVERSATION DETAILS */
+
+.conversation-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.conversation-avatar {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 50%;
+    background: #0b1f3a;
+    color: #d4a017;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.conversation-details {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.conversation-name {
+    display: block;
+    color: #0b1f3a;
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.conversation-time {
+    display: block;
+    color: #718096;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+/* =====================================
+   OQAVIRA RECOVERY SCREEN LAYOUT
+===================================== */
+
+#recoveryPhrasePanel:not(.hidden) {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow-y: auto;
+    background: rgba(5, 15, 30, 0.96);
+}
+
+#recoveryPhrasePanel .recovery-card {
+    width: 100%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    margin: auto;
+    padding: 24px;
+    border-radius: 16px;
+    background: #ffffff;
+    color: #0b1f3a;
+    box-sizing: border-box;
+}
+
+#recoveryPhrasePanel .recovery-warning {
+    padding: 12px;
+    border-left: 4px solid #d4a017;
+    border-radius: 6px;
+    background: #fff8e5;
+    color: #664d00;
+}
+
+#recoveryWordsGrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 18px 0;
+}
+
+#recoveryWordsGrid .recovery-word {
+    padding: 9px 6px;
+    border: 1px solid #dce2e9;
+    border-radius: 7px;
+    background: #f5f7fa;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+    #recoveryPhrasePanel {
+        padding: 10px;
+    }
+
+    #recoveryPhrasePanel .recovery-card {
+        padding: 18px;
+    }
+
+    #recoveryWordsGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* =====================================
+   OQAVIRA RECOVERY VERIFICATION DESIGN
+===================================== */
+
+#recoveryVerificationPanel {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #e2e8f0;
+}
+
+#recoveryVerificationPanel h3 {
+    color: #0b1f3a;
+    font-size: 19px;
+    margin-bottom: 10px;
+}
+
+#recoveryVerificationPanel p {
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 18px;
+}
+
+#recoveryVerificationQuestions {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+#recoveryVerificationQuestions label {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    color: #0b1f3a;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#recoveryVerificationQuestions input {
+    width: 100%;
+    min-height: 46px;
+    padding: 12px;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #f8fafc;
+    color: #0b1f3a;
+    font-size: 15px;
+    outline: none;
+}
+
+#recoveryVerificationQuestions input:focus {
+    border-color: #d4a017;
+    box-shadow: 0 0 0 3px rgba(212,160,23,0.15);
+}
+
+#verifyRecoveryPhraseBtn {
+    width: 100%;
+    min-height: 48px;
+    border: none;
+    border-radius: 9px;
+    background: #0b1f3a;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#recoveryVerificationStatus {
+    margin-top: 14px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* =====================================
+   OQAVIRA MESSAGING — PREMIUM REDESIGN
+===================================== */
+
+.oq-messaging {
+    background: #f4f6fa;
+    padding: 18px;
+    border-radius: 18px;
+    color: #17243a;
+    box-sizing: border-box;
+}
+
+.oq-messaging * {
+    box-sizing: border-box;
+}
+
+.oq-message-topbar {
+    background: #0b1f3a;
+    color: #ffffff;
+    border-bottom: 3px solid #d4a017;
+    border-radius: 14px 14px 0 0;
+    padding: 18px 22px;
+}
+
+.oq-message-layout {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    height: 75vh;
+    min-height: 550px;
+    background: #ffffff;
+    border: 1px solid #e3e8f0;
+    border-radius: 0 0 14px 14px;
+    overflow: hidden;
+    box-shadow: 0 8px 28px rgba(11, 31, 58, 0.07);
+}
+
+.oq-inbox {
+    background: #ffffff;
+    padding: 18px;
+    border-right: 1px solid #e8edf4;
+    overflow-y: auto;
+}
+
+.oq-inbox-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.oq-inbox-heading h3 {
+    color: #0b1f3a;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.oq-inbox-heading button {
+    background: #0b1f3a;
+    color: #ffffff;
+    border: 0;
+    border-radius: 9px;
+    padding: 10px 14px;
+    font-weight: 600;
+}
+
+#messageUserSearch {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #dce3ed;
+    border-radius: 10px;
+    background: #f8fafd;
+    outline: none;
+    margin-bottom: 14px;
+}
+
+#messageUserSearch:focus {
+    border-color: #d4a017;
+    box-shadow: 0 0 0 3px rgba(212, 160, 23, 0.12);
+}
+
+.conversation-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px;
+    margin-bottom: 8px;
+    border: 1px solid #edf0f5;
+    border-radius: 12px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.conversation-item:hover {
+    background: #f7f9fc;
+    border-color: #d4a017;
+}
+
+.conversation-avatar {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 50%;
+    background: #0b1f3a;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+}
+
+.conversation-details {
+    min-width: 0;
+    flex: 1;
+}
+
+.conversation-name {
+    color: #0b1f3a;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.conversation-time {
+    color: #8792a3;
+    font-size: 11px;
+}
+
+.oq-chat-area {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: #f8fafd;
+}
+
+.oq-chat-empty {
+    margin: auto;
+    max-width: 340px;
+    padding: 30px;
+    text-align: center;
+    color: #718096;
+}
+
+.oq-chat-empty h3 {
+    color: #0b1f3a;
+    font-size: 21px;
+    margin-bottom: 10px;
+}
+
+/* Mobile layout */
+@media (max-width: 700px) {
+    .oq-messaging {
+        padding: 8px;
+    }
+
+    .oq-message-layout {
+        display: block;
+        height: 75vh;
+        min-height: 480px;
+        position: relative;
+    }
+
+    .oq-inbox {
+        width: 100%;
+        height: 100%;
+        border-right: 0;
+    }
+
+    .oq-chat-area {
+        display: none;
+        width: 100%;
+        height: 100%;
+    }
+
+    .oq-message-layout.chat-open .oq-inbox {
+        display: none;
+    }
+
+    .oq-message-layout.chat-open .oq-chat-area {
+        display: flex;
+    }
+}
+
+/* =========================================
+   OQAVIRA — PROFESSIONAL CHAT ENHANCEMENT
+   Stage 1: Conversation appearance
+========================================= */
+
+/* CHAT WINDOW */
+.oq-chat-area {
+    background-color: #f1f4f8;
+    background-image:
+        radial-gradient(
+            circle,
+            rgba(11, 31, 58, 0.045) 1px,
+            transparent 1px
+        );
+    background-size: 22px 22px;
+}
+
+/* CHAT HEADER */
+.oq-demo-chat-header {
+    min-height: 70px;
+    padding: 12px 16px;
+    gap: 12px;
+    background: #ffffff;
+    border-bottom: 1px solid #e5eaf0;
+    box-shadow: 0 2px 8px rgba(11, 31, 58, 0.06);
+    position: relative;
+    z-index: 2;
+}
+
+.oq-demo-chat-header img {
+    width: 45px;
+    height: 45px;
+    min-width: 45px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #d4a017;
+}
+
+.oq-demo-chat-header strong {
+    font-size: 17px;
+    font-weight: 700;
+    color: #0b1f3a;
+}
+
+.oq-demo-chat-header button {
+    background: transparent;
+    color: #0b1f3a;
+    font-size: 20px;
+    border-radius: 50%;
+    transition: background 0.2s ease;
+}
+
+.oq-demo-chat-header button:hover {
+    background: #f1f4f8;
+}
+
+/* MESSAGE HISTORY */
+.oq-demo-message-list {
+    padding: 18px 14px;
+    gap: 12px;
+    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+}
+
+/* MESSAGE BUBBLES */
+.oq-demo-message {
+    max-width: 82%;
+    padding: 11px 14px;
+    border-radius: 16px 16px 16px 4px;
+    background: #ffffff;
+    color: #26364b;
+    font-size: 15px;
+    line-height: 1.5;
+    box-shadow: 0 2px 5px rgba(11, 31, 58, 0.07);
+    overflow-wrap: anywhere;
+}
+
+/* SENT MESSAGES */
+.oq-demo-message-me {
+    background: #0b1f3a;
+    color: #ffffff;
+    border-radius: 16px 16px 4px 16px;
+    box-shadow: 0 2px 6px rgba(11, 31, 58, 0.14);
+}
+
+/* MESSAGE TIME */
+.oq-demo-message small {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: 10px;
+    opacity: 0.7;
+}
+
+/* MESSAGE COMPOSER */
+.oq-demo-send-form {
+    gap: 9px;
+    padding: 12px;
+    background: #ffffff;
+    border-top: 1px solid #e5eaf0;
+}
+
+.oq-demo-send-form input {
+    min-height: 46px;
+    padding: 12px 18px;
+    border: 1px solid #e1e7ef;
+    border-radius: 25px;
+    background: #f5f7fa;
+    font-size: 15px;
+}
+
+.oq-demo-send-form input:focus {
+    border-color: #d4a017;
+    box-shadow: 0 0 0 3px rgba(212, 160, 23, 0.10);
+}
+
+.oq-demo-send-form button {
+    min-height: 44px;
+    padding: 11px 18px;
+    border-radius: 25px;
+    background: #0b1f3a;
+    color: #ffffff;
+}
+
+/* MOBILE CHAT */
+@media (max-width: 700px) {
+
+    .oq-demo-chat-header {
+        min-height: 65px;
+        padding: 10px 12px;
+        gap: 10px;
+    }
+
+    .oq-demo-chat-header img {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+    }
+
+    .oq-demo-message-list {
+        padding: 14px 10px;
+        gap: 10px;
+    }
+
+    .oq-demo-message {
+        max-width: 88%;
+        padding: 10px 13px;
+        font-size: 15px;
+    }
+
+    .oq-demo-send-form {
+        padding: 9px;
+        gap: 7px;
+    }
+
+    .oq-demo-send-form input {
+        min-width: 0;
+        font-size: 15px;
+    }
+}
+
+
+/* =====================================
+   OQAVIRA CHAT — TARGETED CSS FIX
+   Matches actual app.js elements
+===================================== */
+
+/* CHAT HEADER */
+.oq-demo-chat-header {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    min-height: 72px;
+    padding: 12px 16px;
+    box-sizing: border-box;
+    background: #ffffff;
+    border-bottom: 1px solid #e5eaf0;
+}
+
+/* BACK BUTTON */
+.oq-demo-chat-header > button {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #0b1f3a;
+    font-size: 27px;
+}
+
+/* CONTACT PROFILE */
+.oq-chat-profile {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 12px;
+}
+
+/* AVATAR */
+.oq-chat-profile .conversation-avatar {
+    flex: 0 0 46px;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b1f3a;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 15px;
+}
+
+/* NAME AND STATUS */
+.oq-chat-profile > div:last-child {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    gap: 3px;
+}
+
+.oq-chat-profile strong {
+    display: block;
+    color: #0b1f3a;
+    font-size: 16px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.oq-chat-profile small {
+    display: block;
+    color: #7b8796;
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+/* MESSAGE HISTORY */
+.oq-demo-message-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 12px;
+    overflow-y: auto;
+    box-sizing: border-box;
+    background-color: #f1f4f8;
+}
+
+/* EACH MESSAGE */
+.oq-message-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    gap: 4px;
+}
+
+/* MESSAGE BUBBLE */
+.oq-message-bubble {
+    display: block;
+    width: fit-content;
+    max-width: 82%;
+    padding: 10px 13px;
+    border-radius: 15px;
+    font-size: 15px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+
+/* RECEIVED */
+.oq-message-bubble.oq-message-incoming {
+    align-self: flex-start;
+    background: #ffffff;
+    color: #26364b;
+    border-radius: 15px 15px 15px 4px;
+    box-shadow: 0 2px 4px rgba(11,31,58,0.07);
+}
+
+/* SENT */
+.oq-message-bubble.oq-message-outgoing {
+    align-self: flex-end;
+    background: #0b1f3a;
+    color: #ffffff;
+    border-radius: 15px 15px 4px 15px;
+}
+
+/* TIMESTAMP */
+.oq-message-time {
+    font-size: 10px;
+    color: #7b8796;
+    margin: 0 4px;
+}
+
+.oq-message-item:has(.oq-message-outgoing)
+.oq-message-time {
+    align-self: flex-end;
+}
+
+/* READ RECEIPT */
+.oq-message-item [data-read-for] {
+    align-self: flex-end;
+    font-size: 12px;
+    margin-right: 4px;
+}
+
+/* MESSAGE COMPOSER */
+.oq-demo-send-form {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px;
+    background: #ffffff;
+    border-top: 1px solid #e5eaf0;
+    box-sizing: border-box;
+}
+
+.oq-demo-send-form input {
+    flex: 1;
+    min-width: 0;
+    height: 46px;
+    padding: 0 16px;
+    border: 1px solid #e1e7ef;
+    border-radius: 25px;
+    background: #f5f7fa;
+    color: #26364b;
+    box-sizing: border-box;
+}
+
+.oq-demo-send-form button {
+    flex: 0 0 auto;
+    min-height: 46px;
+    padding: 0 20px;
+    border: none;
+    border-radius: 25px;
+    background: #0b1f3a;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* SECURITY STATUS */
+.oq-message-security-status {
+    margin: 0;
+    padding: 5px 12px;
+    background: #ffffff;
+    color: #788493;
+    font-size: 10px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+/* MOBILE */
+@media (max-width: 700px) {
+    .oq-demo-chat-header {
+        min-height: 65px;
+        padding: 9px 12px;
+        gap: 10px;
+    }
+
+    .oq-chat-profile {
+        gap: 9px;
+    }
+
+    .oq-chat-profile .conversation-avatar {
+        width: 42px;
+        height: 42px;
+        flex-basis: 42px;
+    }
+
+    .oq-message-bubble {
+        max-width: 88%;
+        font-size: 14px;
+    }
+
+    .oq-demo-message-list {
+        padding: 12px 9px;
+    }
+
+    .oq-demo-send-form {
+        gap: 7px;
+        padding: 8px;
+    }
+
+    .oq-demo-send-form button {
+        padding: 0 15px;
+    }
+}
+
+
+/* =====================================
+   OQAVIRA — MESSAGE BUBBLE UPGRADE
+===================================== */
+
+/* MESSAGE ROW */
+.oq-message-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    margin-bottom: 8px;
+    gap: 4px;
+}
+
+/* INCOMING AND OUTGOING BUBBLES */
+.oq-message-bubble {
+    display: block;
+    width: fit-content;
+    max-width: 82%;
+    padding: 10px 14px;
+    font-size: 15px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.07);
+}
+
+/* RECEIVED MESSAGE */
+.oq-message-incoming {
+    align-self: flex-start;
+    background: #ffffff;
+    color: #26364b;
+    border-radius: 16px 16px 16px 4px;
+}
+
+/* SENT MESSAGE */
+.oq-message-outgoing {
+    align-self: flex-end;
+    background: #0b1f3a;
+    color: #ffffff;
+    border-radius: 16px 16px 4px 16px;
+}
+
+/* ALIGN SENT MESSAGE ROW TO THE RIGHT */
+.oq-message-item:has(.oq-message-outgoing) {
+    align-items: flex-end;
+}
+
+/* MESSAGE TIME */
+.oq-message-time {
+    display: inline-block;
+    font-size: 10px;
+    color: #788493;
+    margin: 0 5px;
+}
+
+/* READ RECEIPTS */
+.oq-message-item [data-read-for] {
+    display: inline-block;
+    font-size: 12px;
+    margin-left: 5px;
+}
+
+/* MOBILE */
+@media (max-width: 700px) {
+    .oq-message-bubble {
+        max-width: 88%;
+        padding: 9px 12px;
+        font-size: 14px;
+    }
+
+    .oq-message-item {
+        margin-bottom: 6px;
+    }
+}
+
+
+
+/* OQAVIRA — COMPACT MESSAGE TIME & TICKS */
+
+.oq-message-item {
+    position: relative;
+    width: fit-content;
+    max-width: 88%;
+    padding-bottom: 23px;
+    gap: 0;
+}
+
+/* Keep incoming messages on the left */
+.oq-message-item:has(.oq-message-incoming) {
+    align-self: flex-start;
+}
+
+/* Keep outgoing messages on the right */
+.oq-message-item:has(.oq-message-outgoing) {
+    align-self: flex-end;
+}
+
+/* Message bubble */
+.oq-message-bubble {
+    max-width: 100%;
+}
+
+/* Timestamp */
+.oq-message-time {
+    position: absolute;
+    right: 30px;
+    bottom: 2px;
+    margin: 0;
+    font-size: 10px;
+    color: #788493;
+}
+
+/* Read ticks */
+.oq-message-item [data-read-for] {
+    position: absolute;
+    right: 5px;
+    bottom: 1px;
+    margin: 0;
+    color: #2196d2;
+    font-size: 13px;
+}
+
+/* =========================================
+   OQAVIRA — FULL SCREEN CHAT MODE
+========================================= */
+
+@media (max-width: 700px) {
+
+    /* Activate full-screen mode when a chat opens */
+    #messagesSection:has(.oq-message-layout.chat-open) {
+        position: fixed;
+        inset: 0;
+        z-index: 9998;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        background: #f1f4f8;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+
+    /* Hide the large Messages banner */
+    #messagesSection:has(.oq-message-layout.chat-open)
+    .oq-message-topbar {
+        display: none;
+    }
+
+    /* Use the entire available screen */
+    #messagesSection:has(.oq-message-layout.chat-open)
+    .oq-message-layout {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        margin: 0;
+    }
+
+    /* Full-height conversation */
+    #messagesSection:has(.oq-message-layout.chat-open)
+    .oq-chat-area {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        padding: 0;
+        border-radius: 0;
+        overflow: hidden;
+    }
+
+    /* Keep contact header at the top */
+    #messagesSection:has(.oq-message-layout.chat-open)
+    .oq-demo-chat-header {
+        flex-shrink: 0;
+        position: relative;
+        z-index: 2;
+    }
+
+    /* Let messages use the remaining space */
+    #messagesSection:has(.oq-message-layout.chat-open)
+    .oq-demo-message-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* Keep composer at the bottom */
+    #messagesSection:has(.oq-message-layout.chat-open)
+    .oq-demo-send-form {
+        flex-shrink: 0;
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+}
+
+
+
+
+
+/* =========================================
+   OQAVIRA — TRUE MOBILE CHAT SCREEN
+========================================= */
+
+@media (max-width: 700px) {
+
+    /* Hide main website navigation during chat */
+    body.oq-chat-screen-open {
+        overflow: hidden;
+    }
+
+    body.oq-chat-screen-open > .header {
+        display: none !important;
+    }
+
+    /* Make messaging cover the screen */
+    body.oq-chat-screen-open #messagesSection {
+        position: fixed;
+        inset: 0;
+        z-index: 3000;
+        display: block !important;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        overflow: hidden;
+        box-sizing: border-box;
+        background: #f1f4f8;
+    }
+
+    /* Hide the large Messages / Recovery banner */
+    body.oq-chat-screen-open .oq-message-topbar {
+        display: none !important;
+    }
+
+    /* Hide conversation list while chatting */
+    body.oq-chat-screen-open .oq-inbox {
+        display: none !important;
+    }
+
+    /* Full-height chat layout */
+    body.oq-chat-screen-open .oq-message-layout {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        margin: 0;
+    }
+
+    body.oq-chat-screen-open .oq-chat-area {
+        display: flex !important;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        border-radius: 0;
+        overflow: hidden;
+    }
+
+    /* Contact header */
+    body.oq-chat-screen-open .oq-demo-chat-header {
+        flex: 0 0 auto;
+    }
+
+    /* Scrollable messages */
+    body.oq-chat-screen-open .oq-demo-message-list {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* Composer stays at bottom */
+    body.oq-chat-screen-open .oq-demo-send-form {
+        flex: 0 0 auto;
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+
+    /* Compact security status */
+    body.oq-chat-screen-open .oq-message-security-status {
+        flex: 0 0 auto;
+        font-size: 10px;
+        padding: 3px 8px;
+    }
+}
+
+
+/* OQAVIRA — LEFT/RIGHT MESSAGE ALIGNMENT */
+
+/* Message list */
+#privateMessageList {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+/* Incoming messages */
+.oq-message-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    align-self: flex-start;
+    width: fit-content;
+    max-width: 88%;
+    margin: 0 0 12px 0;
+}
+
+/* Outgoing messages */
+.oq-message-item:has(
+    > .oq-message-bubble.oq-message-outgoing
+) {
+    align-items: flex-end;
+    align-self: flex-end;
+    margin-left: auto;
+    margin-right: 0;
+}
+
+/* Incoming bubble */
+.oq-message-bubble.oq-message-incoming {
+    align-self: flex-start;
+}
+
+/* Outgoing bubble */
+.oq-message-bubble.oq-message-outgoing {
+    align-self: flex-end;
+}
+
+/* Keep timestamps and receipts together */
+.oq-message-time,
+.oq-message-item [data-read-for] {
+    flex-shrink: 0;
+}
+
+
+
+/* OQAVIRA — RELIABLE MESSAGE ALIGNMENT */
+
+#privateMessageList {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+}
+
+/* Incoming messages stay left */
+#privateMessageList .oq-message-item.is-incoming {
+    align-self: flex-start;
+    align-items: flex-start;
+    margin-right: auto;
+    margin-left: 0;
+}
+
+/* Outgoing messages move right */
+#privateMessageList .oq-message-item.is-outgoing {
+    align-self: flex-end;
+    align-items: flex-end;
+    margin-left: auto;
+    margin-right: 0;
+}
+
+/* Keep bubbles within their wrapper */
+#privateMessageList .oq-message-item {
+    display: flex;
+    flex-direction: column;
+    width: fit-content;
+    max-width: 88%;
+}
+
+/* Keep outgoing bubbles right-aligned */
+#privateMessageList .is-outgoing .oq-message-bubble {
+    align-self: flex-end;
+}
+
+
+
+
+
+/* OQAVIRA — EXPANDING WHATSAPP COMPOSER */
+
+.oq-demo-send-form textarea {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    max-height: 120px;
+    padding: 13px 16px;
+    border: 1px solid #dce4ed;
+    border-radius: 25px;
+    background: #f5f7fb;
+    color: #26364b;
+    font: inherit;
+    line-height: 1.45;
+    box-sizing: border-box;
+    outline: none;
+}
+
+.oq-demo-send-form textarea:focus {
+    border-color: #d4a017;
+    background: #fff;
+}
+
+
+
+/* =====================================
+   OQAVIRA — WHATSAPP COMPOSER CONTROLS
+===================================== */
+
+.oq-demo-send-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 10px;
+    background: #ffffff;
+    box-sizing: border-box;
+}
+
+.oq-composer-main {
+    display: flex;
+    align-items: flex-end;
+    flex: 1;
+    min-width: 0;
+    gap: 5px;
+    padding: 5px;
+    border: 1px solid #dce4ed;
+    border-radius: 28px;
+    background: #f5f7fb;
+}
+
+.oq-composer-main textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 42px;
+    max-height: 120px;
+    padding: 11px 5px;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: #26364b;
+    font: inherit;
+    line-height: 1.45;
+    box-sizing: border-box;
+}
+
+.oq-composer-icon-btn {
+    flex-shrink: 0;
+    width: 36px;
+    height: 42px;
+    border: none;
+    background: transparent;
+    font-size: 21px;
+    cursor: pointer;
+}
+
+.oq-demo-send-form > button[type="submit"] {
+    flex-shrink: 0;
+    min-height: 48px;
+    padding: 0 20px;
+    border: none;
+    border-radius: 28px;
+    background: #0b1f3a;
+    color: white;
+    font-weight: 600;
+}
+
+.oq-emoji-tray {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    width: 100%;
+    padding: 10px;
+    border-top: 1px solid #e5e9ef;
+    box-sizing: border-box;
+}
+
+.oq-emoji-tray[hidden] {
+    display: none;
+}
+
+.oq-emoji-option {
+    width: 38px;
+    height: 38px;
+    border: none;
+    border-radius: 8px;
+    background: #f1f4f8;
+    font-size: 22px;
+}
+
+
+
+
+/* OQAVIRA — MOBILE COMPOSER SPACING FIX */
+
+.oq-demo-send-form {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+}
+
+.oq-composer-main {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    width: 0;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    box-sizing: border-box;
+}
+
+.oq-composer-main textarea {
+    display: block;
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 10px 4px;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+
+.oq-composer-icon-btn {
+    display: flex;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.oq-demo-send-form > button[type="submit"] {
+    flex: 0 0 auto;
+    padding: 0 15px;
+    min-width: 65px;
+}
+
+@media (max-width: 380px) {
+    .oq-composer-icon-btn {
+        flex-basis: 28px;
+        width: 28px;
+        font-size: 18px;
+    }
+
+    .oq-demo-send-form {
+        gap: 4px;
+        padding: 6px;
+    }
+
+    .oq-demo-send-form > button[type="submit"] {
+        padding: 0 12px;
+        min-width: 58px;
+    }
+}
+
+/* =================================
+   OQAVIRA PASSWORD SHOW/HIDE
+================================= */
+
+.password-group {
+    position: relative;
+    width: 100%;
+    margin-bottom: 18px;
+}
+
+.password-group label {
+    display: block;
+    margin-bottom: 8px;
+}
+
+.password-group input {
+    width: 100%;
+    padding: 12px 48px 12px 12px;
+    box-sizing: border-box;
+}
+
+.toggle-password {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+
+    border: none;
+    background: transparent;
+
+    cursor: pointer;
+    font-size: 19px;
+    padding: 5px;
+
+    z-index: 2;
+}
+
+.toggle-password:focus {
+    outline: 2px solid #d4af37;
+    border-radius: 5px;
+}
+
+.toggle-password:hover {
+    opacity: 0.7;
+}
+
+/* OQAVIRA PEOPLE SEARCH */
+
+.user-search-avatar {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #e8edf5;
+}
+
+.user-search-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 1;
+    text-align: left;
+}
+
+.user-search-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: inherit;
+}
+
+.user-search-username {
+    font-size: 13px;
+    color: #8b94a7;
+}
+
+.conversation-item:has(.user-search-info) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    text-align: left;
+    border-radius: 12px;
+}
+
+
+.user-search-avatar {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 50%;
+    background: #e8edf5;
+    color: #172b4d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    font-weight: 700;
+}
+
+.user-search-initials {
+    font-size: 15px;
+}
+
+.user-search-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.conversation-item:has(.user-search-info) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    text-align: left;
+    transition: background 0.2s, transform 0.15s;
+}
+
+.conversation-item:has(.user-search-info):active {
+    transform: scale(0.98);
+    background: #edf1f7;
+}
+
+/* ==========================================
+   OQAVIRA JOBS - PROFESSIONAL REDESIGN
+========================================== */
+
+:root {
+    --jobs-navy: #0b1f3a;
+    --jobs-gold: #d6a843;
+    --jobs-white: #ffffff;
+    --jobs-bg: #f4f6fa;
+    --jobs-text: #263449;
+    --jobs-muted: #718096;
+    --jobs-border: #e2e8f0;
+}
+
+/* JOBS MARKETPLACE */
+
+#jobsList {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(260px, 1fr)
+    );
+    gap: 20px;
+    margin-top: 24px;
+}
+
+/* JOB CARDS */
+
+#jobsList .job-card {
+    position: relative;
+    background: var(--jobs-white);
+    border: 1px solid var(--jobs-border);
+    border-radius: 16px;
+    padding: 23px;
+    box-shadow: 0 5px 18px rgba(11, 31, 58, 0.05);
+    transition: transform 0.2s ease,
+                box-shadow 0.2s ease,
+                border-color 0.2s ease;
+    overflow: hidden;
+}
+
+#jobsList .job-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--jobs-gold);
+    box-shadow: 0 12px 28px rgba(11, 31, 58, 0.10);
+}
+
+#jobsList .job-card h3 {
+    color: var(--jobs-navy);
+    font-size: 19px;
+    line-height: 1.4;
+    margin: 0 0 12px;
+    font-weight: 750;
+}
+
+/* CATEGORY LABEL */
+
+#jobsList .job-card p:nth-of-type(1) {
+    display: inline-block;
+    background: #fff5dc;
+    color: #8a6416;
+    padding: 6px 11px;
+    border-radius: 30px;
+    font-size: 12px;
+    font-weight: 700;
+    margin: 0 0 13px;
+}
+
+/* JOB TYPE AND WORKPLACE */
+
+#jobsList .job-card p:nth-of-type(2) {
+    color: var(--jobs-navy);
+    font-size: 13px;
+    font-weight: 650;
+    text-transform: capitalize;
+    margin: 0 0 10px;
+}
+
+/* LOCATION */
+
+#jobsList .job-card p:nth-of-type(3) {
+    color: var(--jobs-muted);
+    font-size: 13px;
+    margin: 0 0 14px;
+}
+
+#jobsList .job-card p:nth-of-type(3)::before {
+    content: "📍 ";
+}
+
+/* DESCRIPTION */
+
+#jobsList .job-card p:nth-of-type(4) {
+    color: var(--jobs-text);
+    font-size: 14px;
+    line-height: 1.7;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* SEARCH AND FILTERS */
+
+#jobSearchInput,
+#jobCategoryFilter,
+#jobLocationFilter {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 15px;
+    border: 1px solid var(--jobs-border);
+    border-radius: 10px;
+    background: var(--jobs-white);
+    color: var(--jobs-text);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s ease,
+                box-shadow 0.2s ease;
+}
+
+#jobSearchInput:focus,
+#jobCategoryFilter:focus,
+#jobLocationFilter:focus {
+    border-color: var(--jobs-gold);
+    box-shadow: 0 0 0 3px rgba(214, 168, 67, 0.15);
+}
+
+/* EMPLOYER JOB POSTING FORM */
+
+#jobPostFormCard {
+    background: var(--jobs-white);
+    border: 1px solid var(--jobs-border);
+    border-radius: 18px;
+    padding: 25px;
+    box-shadow: 0 8px 25px rgba(11, 31, 58, 0.06);
+    margin-top: 24px;
+}
+
+#jobPostFormCard label {
+    display: block;
+    color: var(--jobs-navy);
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+#jobPostFormCard input,
+#jobPostFormCard select,
+#jobPostFormCard textarea {
+    width: 100%;
+    min-height: 46px;
+    padding: 12px 14px;
+    border: 1px solid var(--jobs-border);
+    border-radius: 9px;
+    background: #fff;
+    color: var(--jobs-text);
+    font-size: 14px;
+    margin-bottom: 17px;
+    outline: none;
+    box-sizing: border-box;
+}
+
+#jobPostFormCard input:focus,
+#jobPostFormCard select:focus,
+#jobPostFormCard textarea:focus {
+    border-color: var(--jobs-gold);
+    box-shadow: 0 0 0 3px rgba(214, 168, 67, 0.12);
+}
+
+#jobPostFormCard textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+/* JOB DETAILS */
+
+#jobDetailsCard {
+    background: var(--jobs-white);
+    border: 1px solid var(--jobs-border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-top: 25px;
+    box-shadow: 0 8px 25px rgba(11, 31, 58, 0.06);
+}
+
+#jobDetailsCard p {
+    color: var(--jobs-text);
+    font-size: 14px;
+    line-height: 1.7;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--jobs-border);
+}
+
+/* MOBILE RESPONSIVENESS */
+
+@media (max-width: 600px) {
+
+    #jobsList {
+        grid-template-columns: 1fr;
+        gap: 15px;
+    }
+
+    #jobsList .job-card {
+        padding: 19px;
+        border-radius: 13px;
+    }
+
+    #jobsList .job-card h3 {
+        font-size: 18px;
+    }
+
+    #jobPostFormCard,
+    #jobDetailsCard {
+        padding: 18px;
+        border-radius: 13px;
+    }
+
+}

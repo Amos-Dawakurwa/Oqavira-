@@ -1,0 +1,2065 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description" content="Oqavira connects people with services, jobs and business opportunities.">
+
+    <meta name="theme-color" content="#0b1f3a">
+
+    <title>OQAVIRA | Connecting People. Creating Opportunities.</title>
+
+    <link rel="stylesheet" href="style.css">
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    
+<script type="module">
+    import {
+        generateMnemonic,
+        mnemonicToSeed
+    } from "https://esm.sh/@scure/bip39@2.4.0";
+
+    import {
+        wordlist
+    } from "https://esm.sh/@scure/bip39@2.4.0/wordlists/english.js";
+
+    window.oqaviraBip39 = {
+        generateMnemonic,
+        mnemonicToSeed,
+        wordlist
+    };
+
+    console.log("OQAVIRA BIP-39 library loaded.");
+</script>
+
+    
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+   
+   
+<!-- WORD DOCUMENT PREVIEW -->
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.9.1/mammoth.browser.min.js"></script>
+
+<!-- HTML CONTENT SANITIZER -->
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+
+   <!-- PDF DOCUMENT VIEWER -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="app.js" defer></script>
+</head>
+
+<body>
+
+    <!-- HEADER -->
+    <header class="header">
+        <a href="#" class="logo">
+            <span class="logo-symbol">O</span>
+            <span>OQAVIRA</span>
+        </a>
+
+        <nav class="nav">
+            <a href="#home">Home</a>
+            <a href="#services">Services</a>
+            <a href="#jobs">Jobs</a>
+            <a href="#business">Business</a>
+        </nav>
+
+        <div class="header-actions">
+            <button id="loginNavBtn" class="btn btn-outline">
+                Login
+            </button>
+
+            <button id="registerNavBtn" class="btn btn-gold">
+                Get Started
+            </button>
+        </div>
+    </header>
+
+
+    <!-- MAIN WEBSITE -->
+    <main id="publicWebsite">
+
+        <!-- HERO -->
+        <section class="hero" id="home">
+
+            <div class="hero-content">
+                <span class="eyebrow">
+                    ONE PLATFORM. MORE OPPORTUNITIES.
+                </span>
+
+                <h1>
+                    Connecting People.<br>
+                    <span>Creating Opportunities.</span>
+                </h1>
+
+                <p>
+                    Find trusted services, discover job opportunities
+                    and connect your business with customers.
+                    Everything starts with Oqavira.
+                </p>
+
+                <div class="hero-actions">
+                    <button id="heroRegisterBtn" class="btn btn-gold">
+                        Join Oqavira
+                    </button>
+
+                    <a href="#services" class="btn btn-outline">
+                        Explore Platform
+                    </a>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- PLATFORM DIVISIONS -->
+        <section class="divisions" id="services">
+
+            <div class="section-heading">
+                <span class="eyebrow">EXPLORE OQAVIRA</span>
+                <h2>One Platform. Three Opportunities.</h2>
+                <p>
+                    Whether you need a service, a job or customers
+                    for your business, Oqavira brings opportunities together.
+                </p>
+            </div>
+
+            <div class="division-grid">
+
+                <article class="division-card">
+                    <div class="division-icon">🔧</div>
+                    <h3>Oqavira Services</h3>
+                    <p>
+                        Find skilled technicians and service providers.
+                        Request services and connect with professionals.
+                    </p>
+                    <button class="division-btn" data-auth="register">
+                        Get Started →
+                    </button>
+                </article>
+
+                <article class="division-card" id="jobs">
+                    <div class="division-icon">💼</div>
+                    <h3>Oqavira Jobs</h3>
+                    <p>
+                        Discover employment opportunities,
+                        apply for jobs and connect with employers.
+                    </p>
+                    <button class="division-btn" data-auth="register">
+                        Get Started →
+                    </button>
+                </article>
+
+                <article class="division-card" id="business">
+                    <div class="division-icon">🏢</div>
+                    <h3>Oqavira Business</h3>
+                    <p>
+                        Build your business profile,
+                        connect with customers and manage enquiries.
+                    </p>
+                    <button class="division-btn" data-auth="register">
+                        Get Started →
+                    </button>
+                </article>
+
+            </div>
+        </section>
+
+
+        <!-- AUTHENTICATION SECTION -->
+        <section class="auth-section" id="authentication">
+
+            <div class="auth-container">
+
+
+
+
+
+
+
+
+
+
+<!-- ROLE SELECTION -->
+<div class="auth-card" id="roleCard">
+
+    <div class="auth-heading">
+        <span class="eyebrow">WELCOME TO OQAVIRA</span>
+        <h2>Choose Your Roles</h2>
+        <p>Select all the roles that describe how you want to use OQAVIRA.</p>
+    </div>
+
+    <form id="roleForm">
+
+        <div class="role-options">
+
+            <label class="role-option">
+                <input type="checkbox" name="userRole" value="customer">
+                <span class="role-icon">🛍️</span>
+                <span class="role-details">
+                    <strong>Customer</strong>
+                    <small>Find and request trusted services.</small>
+                </span>
+            </label>
+
+            <label class="role-option">
+                <input type="checkbox" name="userRole" value="service_provider">
+                <span class="role-icon">🔧</span>
+                <span class="role-details">
+                    <strong>Service Provider</strong>
+                    <small>Offer your skills and services.</small>
+                </span>
+            </label>
+
+            <label class="role-option">
+                <input type="checkbox" name="userRole" value="job_seeker">
+                <span class="role-icon">💼</span>
+                <span class="role-details">
+                    <strong>Job Seeker</strong>
+                    <small>Find jobs and employment opportunities.</small>
+                </span>
+            </label>
+
+            <label class="role-option">
+                <input type="checkbox" name="userRole" value="employer">
+                <span class="role-icon">🏢</span>
+                <span class="role-details">
+                    <strong>Employer</strong>
+                    <small>Post jobs and find workers.</small>
+                </span>
+            </label>
+
+            <label class="role-option">
+                <input type="checkbox" name="userRole" value="business_owner">
+                <span class="role-icon">📈</span>
+                <span class="role-details">
+                    <strong>Business Owner</strong>
+                    <small>Connect your business with customers.</small>
+                </span>
+            </label>
+
+        </div>
+
+        <p id="roleSelectionMessage" class="role-selection-message">
+            You can select more than one role.
+        </p>
+
+        <button type="submit" class="btn btn-gold btn-full">
+            Continue to Registration
+        </button>
+
+    </form>
+
+    <p class="auth-switch">
+        Already have an account?
+        <button type="button" id="roleLoginBtn">Login</button>
+    </p>
+
+</div>
+<!-- END ROLE SELECTION -->
+
+
+
+
+
+
+
+
+                <!-- REGISTRATION -->
+                <div class="auth-card" id="registerCard">
+
+                    <div class="auth-heading">
+                        <span class="eyebrow">JOIN OQAVIRA</span>
+                        <h2>Create Your Account</h2>
+                        <p>Start connecting with opportunities.</p>
+                    </div>
+                    
+                    
+                    
+
+                    <form id="registerForm">
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="firstName">First name</label>
+                                <input
+                                    type="text"
+                                    id="firstName"
+                                    name="first_name"
+                                    placeholder="First name"
+                                    autocomplete="given-name"
+                                    required
+                                >
+                            </div>
+
+                            <div class="form-group">
+                                <label for="lastName">Last name</label>
+                                <input
+                                    type="text"
+                                    id="lastName"
+                                    name="last_name"
+                                    placeholder="Last name"
+                                    autocomplete="family-name"
+                                    required
+                                >
+                            </div>
+                        </div>
+                        <div class="form-group">
+    <label for="registerUsername">Username</label>
+    <input
+        type="text"
+        id="registerUsername"
+        name="username"
+        placeholder="Choose a unique username"
+        minlength="3"
+        maxlength="20"
+        pattern="[A-Za-z0-9_]+"
+        autocomplete="username"
+        required
+    >
+    <small>3–20 characters. Letters, numbers and underscores only.</small>
+</div>
+
+                        <div class="form-group">
+                            <label for="registerEmail">Email address</label>
+                            <input
+                                type="email"
+                                id="registerEmail"
+                                name="email"
+                                placeholder="you@example.com"
+                                autocomplete="email"
+                                required
+                            >
+                        </div>
+
+                    
+                
+
+
+
+
+
+<div class="password-group">
+    <label for="registerPassword">Password</label>
+    <input
+        type="password"
+        id="registerPassword"
+        name="password"
+        placeholder="At least 8 characters"
+        minlength="8"
+        autocomplete="new-password"
+        required
+    >
+    <button type="button" class="toggle-password" aria-label="Show password">👁️</button>
+</div>
+<div class="password-group">
+    <label for="registerConfirmPassword">
+        Confirm password
+    </label>
+
+    <input
+        type="password"
+        id="registerConfirmPassword"
+        name="confirmPassword"
+        placeholder="Enter password again"
+        autocomplete="new-password"
+        required
+    >
+
+    <button
+        type="button"
+        class="toggle-password"
+        aria-label="Show password"
+    >👁️</button>
+</div>
+                                                                                                    <label class="checkbox-label">
+                            <input type="checkbox" id="agreeTerms" required>
+                            <span>
+                                I agree to the Terms of Service and Privacy Policy.
+                            </span>
+                        </label>
+
+                        <button type="submit" class="btn btn-gold btn-full">
+                            Create Account
+                        </button>
+
+                        <p class="auth-switch">
+                            Already have an account?
+                            <button type="button" id="showLoginBtn">
+                                Login
+                            </button>
+                        </p>
+                        </form>
+</div>
+                        
+
+                <!-- LOGIN -->
+                <div class="auth-card hidden" id="loginCard">
+
+                    <div class="auth-heading">
+                        <span class="eyebrow">WELCOME BACK</span>
+                        <h2>Login to Oqavira</h2>
+                        <p>Continue where you left off.</p>
+                    </div>
+
+
+                    <form id="loginForm">
+
+                        <div class="form-group">
+                            <label for="loginEmail">Email address</label>
+                            <input
+                                type="email"
+                                id="loginEmail"
+                                placeholder="you@example.com"
+                                autocomplete="email"
+                                required
+                            >
+                        </div>
+
+
+
+
+
+                        
+                        
+                       <div class="password-group">
+    <label for="loginPassword">Password</label>
+    <input
+        type="password"
+        id="loginPassword"
+        placeholder="Your password"
+        autocomplete="current-password"
+        required
+    >
+    <button type="button" class="toggle-password" aria-label="Show password">👁️</button>
+</div> 
+                        
+                        
+                        <button type="submit" class="btn btn-gold btn-full">
+                            Login
+                        </button>
+
+                        <p class="auth-switch">
+                            <button type="button" id="forgotPasswordBtn">
+                                Forgot password?
+                            </button>
+                        </p>
+
+                        <p class="auth-switch">
+                            Don't have an account?
+                            <button type="button" id="showRegisterBtn">
+                                Create account
+                            </button>
+                        </p>
+
+                    </form>
+                </div>
+
+
+
+
+
+
+                <!-- FORGOT PASSWORD -->
+                <div class="auth-card hidden" id="forgotCard">
+
+                    <div class="auth-heading">
+                        <span class="eyebrow">ACCOUNT RECOVERY</span>
+                        <h2>Reset Your Password</h2>
+                        <p>Enter your email to receive a password reset link.</p>
+                    </div>
+
+                    <form id="forgotForm">
+
+                        <div class="form-group">
+                            <label for="resetEmail">Email address</label>
+                            <input
+                                type="email"
+                                id="resetEmail"
+                                placeholder="you@example.com"
+                                required
+                            >
+                        </div>
+
+                        <button type="submit" class="btn btn-gold btn-full">
+                            Send Reset Link
+                        </button>
+
+                        <p class="auth-switch">
+                            <button type="button" id="backToLoginBtn">
+                                Back to login
+                            </button>
+                        </p>
+
+                    </form>
+                </div>
+                
+                
+                
+                
+                
+                
+<!-- NEW PASSWORD CARD -->
+<div class="auth-card hidden" id="newPasswordCard">
+
+    <div class="auth-heading">
+        <span class="eyebrow">ACCOUNT RECOVERY</span>
+        <h2>Create a New Password</h2>
+        <p>Enter and confirm your new password below.</p>
+    </div>
+
+    <form id="newPasswordForm">
+
+        <div class="form-group">
+            <label for="newPassword">New password</label>
+            <input
+                type="password"
+                id="newPassword"
+                placeholder="Enter new password"
+                minlength="8"
+                required
+            >
+        </div>
+
+
+      <div class="password-group">
+    <label for="confirmPassword">Confirm password</label>
+    <input
+        type="password"
+        id="confirmPassword"
+        placeholder="Enter password again"
+        minlength="8"
+        autocomplete="new-password"
+        required
+    >
+    <button type="button" class="toggle-password" aria-label="Show password">👁️</button>
+</div>
+        
+        
+
+        <button type="submit" class="btn btn-gold btn-full">
+            Update Password
+        </button>
+
+    </form>
+</div>
+                                                                                                 
+
+                <!-- AUTHENTICATION MESSAGES -->
+                <div id="authMessage" class="message hidden" role="status" aria-live="polite"></div>
+
+            </div>
+        </section>
+
+    </main>
+
+
+    <!-- USER DASHBOARD -->
+    <main id="dashboard" class="dashboard hidden">
+
+        <section class="dashboard-welcome">
+            
+            
+         <div class="dashboard-profile">
+    <img
+        id="dashboardProfileImage"
+        src="https://placehold.co/100x100?text=Profile"
+        alt="Your profile picture"
+    >
+    <span>My Account</span>
+</div>   
+            
+            
+            
+            
+            
+            <span class="eyebrow">YOUR OQAVIRA ACCOUNT</span>
+
+            <h1>
+                Welcome, <span id="dashboardFirstName">User</span>!
+            </h1>
+
+            <p>
+                Your opportunities start here.
+            </p>
+        </section>
+
+        <section class="dashboard-grid">
+
+            <article class="dashboard-card">
+  
+                         <div class="division-icon">🛠️ </div>
+                
+                <img src="https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/09c6545c-51c6-44f8-aec8-afa2eb7f38cd.jpg" alt="">
+                
+                <h3>Services</h3>
+                <p>Find trusted professionals and request services.</p>
+                <button class="btn btn-outline" data-dashboard="services">
+                    Explore Services
+                </button>
+            </article>
+
+            <article class="dashboard-card">
+                <div class="division-icon">💼</div>
+                <img src="https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/22f63907-6f71-448b-964a-4fc192a3bd40.jpg" alt="">
+                <h3>Jobs</h3>
+                <p>Discover jobs and employment opportunities.</p>
+                <button class="btn btn-outline" data-dashboard="jobs">
+                    Explore Jobs
+                </button>
+            </article>
+
+            <article class="dashboard-card">
+                <div class="division-icon">🏢</div>
+                
+   <!-- SERVICE PROVIDER DASHBOARD ENTRY -->
+<div class="provider-dashboard-entry">
+
+    <h3>Service Provider Centre</h3>
+
+    <p>Manage your services and customer booking requests.</p>
+
+    <button
+        class="btn btn-primary"
+        id="openProviderDashboardBtn"
+        type="button"
+    >
+        Open Provider Dashboard
+    </button>                             
+                <img src="https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/4ce1b7c6-b1aa-4c16-b3c4-17ad3f2db4d1.jpg" alt="">
+                <h3>Business</h3>
+                <p>Connect with customers and grow your business.</p>
+                <button class="btn btn-outline" data-dashboard="business">
+                    Explore Business
+                </button>
+            </article>
+
+       
+              
+       <article class="dashboard-card">
+
+    <div class="division-icon">🌍</div>
+
+    <h3>OQAVIRA Community</h3>
+
+    <p>
+        Share updates, connect with people,
+        and discover what others are posting.
+    </p>
+
+    <button
+        type="button"
+        class="btn btn-outline"
+        id="openCommunityBtn"
+    >
+        Open Community Feed
+    </button>
+
+</article> 
+
+<!-- MESSAGES DASHBOARD CARD -->
+<article class="dashboard-card">
+
+    <div class="division-icon">💬</div>
+
+    <h3>Messages</h3>
+
+    <p>Chat privately with other OQAVIRA users.</p>
+
+    <button
+        type="button"
+        class="btn btn-outline"
+        id="openMessagesBtn"
+    >
+        Open Messages
+    </button>
+
+</article>
+<article class="dashboard-card">
+
+    <div class="division-icon">👥</div>
+
+    <h3>Employer Centre</h3>
+
+    <p>Review applications and manage job candidates.</p>
+
+    <button
+        type="button"
+        class="btn btn-outline"
+        id="openEmployerApplicantsBtn">
+        Manage Applicants
+    </button>
+
+</article>
+        
+       
+        </section>
+            
+           
+<!-- OQAVIRA MESSAGING APP -->
+<section id="messagesSection" class="oq-messaging hidden">
+    
+
+    <div class="oq-message-topbar">
+        <button type="button" id="backFromMessages">←</button>
+        <div>
+            <h2>OQAVIRA Messages</h2>
+            <p>Connect privately</p>
+        </div>
+        <button
+    type="button"
+    id="openRecoverySetupBtn"
+    class="btn btn-outline"
+>
+    🔐 Account Recovery
+</button>
+        <span class="oq-message-logo">O</span>
+    </div>
+    <!-- OQAVIRA RECOVERY PHRASE PANEL -->
+<div id="recoveryPhrasePanel" class="hidden">
+
+    <div class="recovery-card">
+
+        <h2>Secure Your OQAVIRA Account</h2>
+
+        <p>
+            Create a 24-word recovery phrase to help restore
+            access to your encrypted messages if you lose your device.
+        </p>
+
+        <p class="recovery-warning">
+            Keep this phrase private. Anyone who obtains it
+            may be able to access your backed-up encryption keys.
+        </p>
+
+        <button
+            type="button"
+            id="generateRecoveryPhraseBtn"
+            class="btn btn-primary"
+        >
+            Generate Recovery Phrase
+        </button>
+
+        <div id="recoveryPhraseDisplay" class="hidden">
+
+            <h3>Your 24-word Recovery Phrase</h3>
+
+            <div id="recoveryWordsGrid"></div>
+
+            <p>
+                Write these words down in the correct order
+                and store them somewhere safe.
+            </p>
+
+            <label>
+                <input
+                    type="checkbox"
+                    id="recoveryPhraseSavedCheck"
+                >
+                I have safely written down my recovery phrase.
+            </label>
+
+
+<div id="recoveryVerificationPanel" class="hidden">
+
+    <h3>Verify Your Recovery Phrase</h3>
+
+    <p>
+        Enter the requested words from your 24-word phrase
+        to confirm that you saved it correctly.
+    </p>
+
+    <div id="recoveryVerificationQuestions"></div>
+
+    <button
+        type="button"
+        id="verifyRecoveryPhraseBtn"
+        class="btn btn-primary"
+    >
+        Verify Phrase
+    </button>
+
+    <p id="recoveryVerificationStatus" role="status"></p>
+
+</div>
+
+            <button
+                type="button"
+                id="continueRecoveryVerificationBtn"
+                class="btn btn-primary"
+                disabled
+            >
+                Continue
+            </button>
+
+        </div>
+
+        <p id="recoveryPhraseStatus" role="status"></p>
+
+    </div>
+
+</div>
+<!-- END RECOVERY PHRASE PANEL -->
+
+    <div class="oq-message-layout">
+
+        <!-- INBOX -->
+        <div class="oq-inbox">
+
+            <div class="oq-inbox-heading">
+                <h3>Chats</h3>
+                <button type="button" id="newMessageBtn">
+                    + New
+                </button>
+            </div>
+
+            <input
+                type="search"
+                id="messageUserSearch"
+                placeholder="Find people..."
+            >
+
+            <div id="newMessagePanel" class="hidden">
+                <div id="messageUserResults"></div>
+            </div>
+
+            <div id="conversationsList">
+                <p>Your conversations will appear here.</p>
+            </div>
+
+        </div>
+
+        <!-- CHAT AREA -->
+        <div class="oq-chat-area" id="privateChatWindow">
+
+            <div class="oq-chat-empty">
+                <div class="oq-chat-empty-icon">💬</div>
+                <h3>Your conversations start here</h3>
+                <p>Select a conversation or start a new message.</p>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+
+<!-- END PRIVATE MESSAGING -->  
+        
+<!-- ADMIN DASHBOARD ENTRY -->
+<div id="adminEntry" class="admin-entry hidden">
+    <button type="button" id="openAdminDashboard" class="btn btn-gold">
+        🛡️ Open Admin Dashboard
+    </button>
+</div>
+
+    
+    
+
+
+<!-- OQAVIRA ADMIN OVERVIEW -->
+<section id="adminDashboard" class="admin-dashboard hidden">
+
+    <!-- TOP HEADER -->
+    <header class="admin-topbar">
+        <div class="admin-brand">
+            <span class="admin-logo">O</span>
+            <div>
+                <h2>OQAVIRA</h2>
+                <small>ADMINISTRATION</small>
+            </div>
+        </div>
+
+        <button type="button" id="adminBackBtn" class="admin-back-btn">
+            ← User Dashboard
+        </button>
+    </header>
+
+    <!-- OVERVIEW CONTENT -->
+    <div class="admin-content">
+
+        <div class="admin-welcome">
+            <div>
+                <span class="admin-eyebrow">ADMIN CONTROL CENTER</span>
+                <h1>Dashboard Overview</h1>
+                <p>Monitor and manage activities across OQAVIRA.</p>
+            </div>
+            <div class="admin-status">
+                <span class="status-dot"></span>
+                Admin Access
+            </div>
+        </div>
+
+    <!-- STATISTICS -->
+<div class="admin-stats-grid">
+
+    <!-- PENDING APPROVALS -->
+    <article class="admin-stat-card">
+        <div class="admin-stat-icon gold-icon">📋</div>
+        <div>
+            <p>Pending Approvals</p>
+            <h2 id="pendingServiceCount">0</h2>
+            <small>Services awaiting review</small>
+        </div>
+    </article>
+
+    <!-- TOTAL REGISTERED USERS -->
+    <article class="admin-stat-card">
+        <div class="admin-stat-icon gold-icon">👥</div>
+        <div>
+            <p>Total Registered Users</p>
+            <h2 id="totalUsersCount">Loading...</h2>
+            <small>All registered OQAVIRA users</small>
+        </div>
+    </article>
+
+    <!-- SERVICE MANAGEMENT -->
+    <article class="admin-stat-card">
+        <div class="admin-stat-icon blue-icon">🛠️</div>
+        <div>
+            <p>Service Management</p>
+            <h2>Services</h2>
+            <small>Review submitted services</small>
+        </div>
+    </article>
+
+    <!-- JOBS -->
+    <article class="admin-stat-card">
+        <div class="admin-stat-icon green-icon">💼</div>
+        <div>
+            <p>Platform Division</p>
+            <h2>Jobs</h2>
+            <small>Employment management</small>
+        </div>
+    </article>
+
+    <!-- BUSINESS -->
+    <article class="admin-stat-card">
+        <div class="admin-stat-icon purple-icon">🏢</div>
+        <div>
+            <p>Platform Division</p>
+            <h2>Business</h2>
+            <small>Business management</small>
+        </div>
+    </article>
+
+</div>
+
+<!-- PENDING JOB APPROVALS -->
+<div class="admin-section-heading">
+    <div>
+        <h2>Job Approvals</h2>
+        <p>Review jobs submitted by employers.</p>
+    </div>
+    <span class="admin-section-label">JOB REVIEW</span>
+</div>
+
+<div class="admin-panel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Pending Job Submissions</h3>
+            <p>Approve or reject employer job listings.</p>
+        </div>
+        <span class="pending-badge" id="pendingJobCount">
+            0 Pending
+        </span>
+    </div>
+
+    <div id="pendingJobsList">
+        <p>Pending jobs will appear here.</p>
+    </div>
+</div>
+<!-- END PENDING JOB APPROVALS -->
+
+
+        <!-- QUICK OVERVIEW -->
+        <div class="admin-section-heading">
+            <div>
+                <h2>Service Approvals</h2>
+                <p>Review services submitted by providers.</p>
+            </div>
+            <span class="admin-section-label">LIVE REVIEW</span>
+        </div>
+
+        <!-- ADMIN MESSAGES -->
+        <div id="adminMessage" class="admin-message"
+             role="status" aria-live="polite"></div>
+
+        <!-- PENDING SERVICES -->
+        <div class="admin-panel">
+            <div class="admin-panel-header">
+                <div>
+                    <h3>Pending Service Submissions</h3>
+                    <p>Review and approve or reject submissions.</p>
+                </div>
+                <span class="pending-badge">Pending</span>
+            </div>
+
+            <div id="pendingServicesList">
+                <p>Loading pending services...</p>
+            </div>
+ 
+ 
+ 
+ 
+        </div>
+
+        <!-- SERVICE PROVIDER AND BUSINESS ROLE APPROVALS -->
+        <div class="admin-section-heading">
+            <div>
+                <h2>Account Role Applications</h2>
+                <p>Review requests for privileged platform roles.</p>
+            </div>
+            <span class="admin-section-label">ROLE REVIEW</span>
+        </div>
+
+        <div class="admin-panel">
+
+            <div class="admin-panel-header">
+                <div>
+                    <h3>Pending Role Applications</h3>
+                    <p>Review service providers, employers and business owners.</p>
+                </div>
+                <span class="pending-badge" id="pendingRoleCount">
+                    0 Pending
+                </span>
+            </div>
+
+            <div id="pendingRoleRequestsList">
+                <p>Loading role applications...</p>
+            </div>
+
+        </div>
+        
+ 
+        <!-- PROVIDER VERIFICATION CENTRE -->
+        <div class="admin-section-heading">
+            <div>
+                <h2>Provider Verification</h2>
+                <p>Review professional documents and verify service providers.</p>
+            </div>
+            <span class="admin-section-label">VERIFICATION REVIEW</span>
+        </div>
+
+        <div id="providerVerificationAdminMessage"
+             class="admin-message"
+             role="status"
+             aria-live="polite"></div>
+
+        <div class="admin-panel">
+
+            <div class="admin-panel-header">
+                <div>
+                    <h3>Pending Provider Verifications</h3>
+                    <p>Check applicants' details and submitted documents.</p>
+                </div>
+
+                <span class="pending-badge" id="pendingProviderVerificationCount">
+                    0 Pending
+                </span>
+            </div>
+
+            <div id="pendingProviderApplicationsList">
+                <p>Provider applications will appear here.</p>
+            </div>
+
+            <button type="button"
+                    id="refreshProviderApplicationsBtn"
+                    class="btn btn-gold">
+                Refresh Applications
+            </button>
+
+        </div>
+        <!-- END PROVIDER VERIFICATION CENTRE -->
+        
+ 
+ 
+ 
+ 
+ 
+
+        <footer class="admin-footer">
+            <p>© 2026 OQAVIRA. Admin Control Center.</p>
+            <p>Connecting People. Creating Opportunities.</p>
+        </footer>
+
+    </div>
+</section>
+<!-- END OQAVIRA ADMIN OVERVIEW -->
+
+
+
+
+
+<!-- OQAVIRA SERVICE PROVIDER DASHBOARD -->
+<section id="providerDashboard" class="hidden">
+  <div class="dashboard-header">
+
+    <button
+        type="button"
+        id="providerBackToDashboard"
+        class="btn btn-outline"
+    >
+       ← Back to User Dashboard
+    </button>
+
+    <h2>Service Provider Dashboard</h2>
+
+    <p>Manage your customer service requests.</p>
+
+</div> 
+        
+
+    <!-- BOOKING SUMMARY -->
+    <div class="provider-stats">
+
+        <div class="provider-stat-card">
+            <h3 id="providerPendingCount">0</h3>
+            <p>New Requests</p>
+        </div>
+
+        <div class="provider-stat-card">
+            <h3 id="providerAcceptedCount">0</h3>
+            <p>Accepted</p>
+        </div>
+
+        <div class="provider-stat-card">
+            <h3 id="providerProgressCount">0</h3>
+            <p>In Progress</p>
+        </div>
+
+        <div class="provider-stat-card">
+            <h3 id="providerCompletedCount">0</h3>
+            <p>Completed</p>
+        </div>
+
+    </div>
+
+    <!-- INCOMING BOOKINGS -->
+    <div class="provider-bookings">
+
+        <h3>Incoming Service Requests</h3>
+
+        <div id="providerBookingsList">
+            <p>Loading booking requests...</p>
+        </div>
+
+    </div>
+    
+<div class="provider-verification-entry">
+    <h3>Provider Verification</h3>
+    <p>Submit your professional details and documents to become a verified provider.</p>
+
+    <button
+        type="button"
+        class="btn btn-gold"
+        id="openProviderVerificationBtn"
+    >
+        Apply for Verification
+    </button>
+</div>
+
+
+</section>
+<!-- END OQAVIRA SERVICE PROVIDER DASHBOARD -->
+
+
+<!-- PROVIDER VERIFICATION FORM -->
+<section id="providerVerificationSection" class="hidden">
+
+    <div class="dashboard-header">
+        <h2>Provider Verification</h2>
+        <p>Submit your professional information for review.</p>
+    </div>
+
+    <form id="providerVerificationForm">
+
+        <label for="verificationCategory">Service Category</label>
+        <select id="verificationCategory" required>
+            <option value="">Choose your category</option>
+            <option value="Electrical">Electrical</option>
+            <option value="Plumbing">Plumbing</option>
+            <option value="Cleaning">Cleaning</option>
+            <option value="Carpentry">Carpentry</option>
+            <option value="Painting">Painting</option>
+            <option value="Mechanics">Mechanics</option>
+            <option value="Phone Repair">Phone Repair</option>
+            <option value="AC Technician">AC Technician</option>
+            <option value="Other">Other</option>
+        </select>
+
+        <label for="verificationSkills">Your Skills</label>
+        <textarea
+            id="verificationSkills"
+            placeholder="List your professional skills"
+            required
+        ></textarea>
+
+        <label for="verificationExperience">Years of Experience</label>
+        <input
+            type="number"
+            id="verificationExperience"
+            min="0"
+            max="60"
+            value="0"
+            required
+        >
+
+        <label for="verificationArea">Service Area</label>
+        <input
+            type="text"
+            id="verificationArea"
+            placeholder="City and area where you work"
+            required
+        >
+
+        <label for="verificationBio">Professional Biography</label>
+        <textarea
+            id="verificationBio"
+            placeholder="Tell customers about your experience and work"
+        ></textarea>
+
+        <label for="verificationCertificate">Professional Certificate</label>
+        <input
+            type="file"
+            id="verificationCertificate"
+            accept=".pdf,.jpg,.jpeg,.png"
+            required
+        >
+
+        <label for="verificationIdentity">Identity Document</label>
+        <input
+            type="file"
+            id="verificationIdentity"
+            accept=".pdf,.jpg,.jpeg,.png"
+            required
+        >
+
+        <p id="providerVerificationMessage"></p>
+
+        <button type="submit" class="btn btn-gold">
+            Submit Verification Application
+        </button>
+
+        <button
+            type="button"
+            class="btn btn-outline"
+            id="closeProviderVerificationBtn"
+        >
+            Back to Provider Dashboard
+        </button>
+
+    </form>
+
+</section>
+<!-- END PROVIDER VERIFICATION FORM -->
+
+
+    
+
+       
+<!-- SERVICES MARKETPLACE -->
+<section id="servicesMarketplace" class="marketplace-section hidden">
+
+    <div class="marketplace-header">
+        <button type="button" class="btn btn-outline" id="backToDashboard">
+            ← Back to Dashboard
+        </button>
+
+        <h2>Services Marketplace</h2>
+        <p>Find trusted professionals or offer your skills.</p>
+    </div>
+
+    <!-- PROVIDER ACTION -->
+    <div class="service-provider-action">
+        <h3>Are you a service provider?</h3>
+        <p>List your service and connect with customers.</p>
+
+        <button type="button" class="btn btn-primary" id="openAddService">
+            + Add Your Service
+        </button>
+    </div>
+
+    <!-- SEARCH SERVICES -->
+    <div class="service-search">
+        <input
+            type="search"
+            id="serviceSearch"
+            placeholder="Search for a service..."
+        >
+
+        <select id="serviceCategoryFilter">
+            <option value="">All Categories</option>
+            <option value="Electrical">Electrical</option>
+            <option value="Plumbing">Plumbing</option>
+            <option value="Cleaning">Cleaning</option>
+            <option value="Carpentry">Carpentry</option>
+            <option value="Painting">Painting</option>
+            <option value="Other">Other</option>
+        </select>
+    </div>
+
+
+<!-- SERVICE LOCATION FILTER -->
+<div class="service-location-filter">
+
+    <h3>Find Services Near You</h3>
+
+    <button type="button" id="useCurrentLocationBtn">
+        📍 Use My Current Location
+    </button>
+
+    <p id="locationStatus">
+        Choose how you want to find nearby providers.
+    </p>
+<label for="locationState">Choose State</label>
+<select id="locationState">
+    
+    
+    
+    <option value="">Select your state</option>
+    <option value="Abia">Abia</option>
+    <option value="Adamawa">Adamawa</option>
+    <option value="Akwa Ibom">Akwa Ibom</option>
+    <option value="Anambra">Anambra</option>
+    <option value="Bauchi">Bauchi</option>
+    <option value="Bayelsa">Bayelsa</option>
+    <option value="Benue">Benue</option>
+    <option value="Borno">Borno</option>
+    <option value="Cross River">Cross River</option>
+    <option value="Delta">Delta</option>
+    <option value="Ebonyi">Ebonyi</option>
+    <option value="Edo">Edo</option>
+    <option value="Ekiti">Ekiti</option>
+    <option value="Enugu">Enugu</option>
+    <option value="Gombe">Gombe</option>
+    <option value="Imo">Imo</option>
+    <option value="Jigawa">Jigawa</option>
+    <option value="Kaduna">Kaduna</option>
+    <option value="Kano">Kano</option>
+    <option value="Katsina">Katsina</option>
+    <option value="Kebbi">Kebbi</option>
+    <option value="Kogi">Kogi</option>
+    <option value="Kwara">Kwara</option>
+    <option value="Lagos">Lagos</option>
+    <option value="Nasarawa">Nasarawa</option>
+    <option value="Niger">Niger</option>
+    <option value="Ogun">Ogun</option>
+    <option value="Ondo">Ondo</option>
+    <option value="Osun">Osun</option>
+    <option value="Oyo">Oyo</option>
+    <option value="Plateau">Plateau</option>
+    <option value="Rivers">Rivers</option>
+    <option value="Sokoto">Sokoto</option>
+    <option value="Taraba">Taraba</option>
+    <option value="Yobe">Yobe</option>
+    <option value="Zamfara">Zamfara</option>
+    <option value="FCT">Federal Capital Territory (FCT)</option>
+</select>
+
+<label for="locationArea">Enter City, LGA or Area</label>
+<input
+    type="text"
+    id="locationArea"
+    placeholder="e.g. Jos, Barnawa, Gwarinpa"
+>
+        
+
+    <button type="button" id="searchLocationBtn">
+        Search This Area
+    </button>
+    <div
+    id="servicesMap"
+    style="height: 350px; width: 100%; margin-top: 16px; border-radius: 12px;"
+></div>
+
+</div>
+
+<!-- END SERVICE LOCATION FILTER -->
+
+
+
+
+    <!-- SERVICE LISTINGS -->
+    <div id="servicesList" class="services-list">
+        <p>Loading services...</p>
+    </div>
+    
+    
+  <div id="bookingFormCard" class="add-service-card hidden">
+
+    <h3>Request a Service</h3>
+    <p id="bookingServiceName"></p>
+
+    <form id="serviceBookingForm">
+
+        <label for="bookingDate">Preferred Date</label>
+        <input
+            type="date"
+            id="bookingDate"
+            required
+        >
+
+        <label for="bookingLocation">Your Location</label>
+        <input
+            type="text"
+            id="bookingLocation"
+            placeholder="Enter your city and area"
+            required
+        >
+
+        <label for="bookingMessage">Additional Message</label>
+        <textarea
+            id="bookingMessage"
+            placeholder="Describe what you need..."
+            rows="4"
+        ></textarea>
+
+        <div id="bookingFormMessage"></div>
+
+        <button type="submit" class="btn btn-primary">
+            Submit Booking Request
+        </button>
+
+        <button
+            type="button"
+            class="btn btn-outline"
+            id="cancelBookingBtn"
+        >
+            Cancel
+        </button>
+
+    </form>
+</div>
+<!-- END CUSTOMER SERVICE BOOKING FORM -->
+         
+  
+  
+  
+  
+  
+  
+
+    <!-- ADD SERVICE FORM -->
+    <div id="addServiceCard" class="add-service-card hidden">
+
+        <h3>List Your Service</h3>
+
+        <form id="addServiceForm">
+
+            <label for="serviceTitle">Service Title</label>
+            <input
+                type="text"
+                id="serviceTitle"
+                placeholder="e.g. Electrical Installation"
+                required
+            >
+
+            <label for="serviceCategory">Category</label>
+            <select id="serviceCategory" required>
+                <option value="">Choose category</option>
+                <option value="Electrical">Electrical</option>
+                <option value="Plumbing">Plumbing</option>
+                <option value="Cleaning">Cleaning</option>
+                <option value="Carpentry">Carpentry</option>
+                <option value="Painting">Painting</option>
+                <option value="Other">Other</option>
+            </select>
+
+            <label for="serviceDescription">Description</label>
+            <textarea
+                id="serviceDescription"
+                placeholder="Describe the service you offer..."
+                required
+            ></textarea>
+
+            <label for="servicePrice">Price (₦)</label>
+            <input
+                type="number"
+                id="servicePrice"
+                min="0"
+                step="0.01"
+                placeholder="Enter your price"
+            >
+
+            <label for="serviceState">State</label>
+            <input
+                type="text"
+                id="serviceState"
+                placeholder="e.g. Kaduna"
+                required
+            >
+
+            <label for="serviceCity">City</label>
+            <input
+                type="text"
+                id="serviceCity"
+                placeholder="e.g. Zaria"
+                required
+            >
+            
+<!-- PROVIDER GPS LOCATION -->
+<div class="provider-gps-location">
+
+    <button type="button"
+            id="captureProviderLocationBtn"
+            class="btn btn-outline">
+        📍 Use My Current Location
+    </button>
+
+    <p id="providerLocationStatus">
+        Add your service location to help nearby customers find you.
+    </p>
+    <p id="providerGPSDebug"
+   style="font-size:13px; color:#b8860b;">
+    GPS coordinates: Not captured yet.
+</p>
+
+    <input type="hidden" id="providerLatitude">
+    <input type="hidden" id="providerLongitude">
+
+</div>
+<!-- END PROVIDER GPS LOCATION -->
+
+
+            <div id="serviceFormMessage"></div>
+
+            <button type="submit" class="btn btn-primary">
+                Submit Service
+            </button>
+
+            <button type="button" class="btn btn-outline" id="cancelAddService">
+                Cancel
+            </button>
+
+        </form>
+    </div>
+</section>
+
+<!-- OQAVIRA JOBS MARKETPLACE -->
+<section id="jobsMarketplace" class="marketplace-section hidden">
+
+    <div class="marketplace-header">
+
+        <button type="button"
+                class="btn btn-outline"
+                id="backFromJobs">
+            ← Back to Dashboard
+        </button>
+
+        <h2>OQAVIRA Jobs</h2>
+        <p>Discover opportunities. Find your next job.</p>
+
+    </div>
+
+    <!-- EMPLOYER ACTION -->
+    <div class="jobs-employer-action">
+
+        <h3>Are you hiring?</h3>
+        <p>Post an opportunity and connect with qualified people.</p>
+
+        <button type="button"
+                class="btn btn-gold"
+                id="openJobPostForm">
+            + Post a Job
+        </button>
+
+    </div>
+
+    <!-- JOB SEARCH -->
+    <div class="jobs-search">
+
+        <input
+            type="search"
+            id="jobSearchInput"
+            placeholder="Search job title or keywords..."
+        >
+
+        <select id="jobCategoryFilter">
+            <option value="">All Categories</option>
+            <option value="Technology">Technology</option>
+            <option value="Administration">Administration</option>
+            <option value="Engineering">Engineering</option>
+            <option value="Healthcare">Healthcare</option>
+            <option value="Education">Education</option>
+            <option value="Sales">Sales</option>
+            <option value="Customer Service">Customer Service</option>
+            <option value="Construction">Construction</option>
+            <option value="Other">Other</option>
+        </select>
+
+        <input
+            type="text"
+            id="jobLocationFilter"
+            placeholder="Enter city or state..."
+        >
+
+        <button type="button"
+                class="btn btn-outline"
+                id="searchJobsBtn">
+            Search Jobs
+        </button>
+
+    </div>
+
+    <!-- JOB LISTINGS -->
+    <div class="jobs-list-container">
+
+        <h3>Available Opportunities</h3>
+
+        <div id="jobsList">
+            <p>Loading job opportunities...</p>
+        </div>
+
+        <p id="jobsMessage" role="status"></p>
+
+    </div>
+
+    <!-- POST JOB FORM -->
+    <div id="jobPostFormCard" class="add-service-card hidden">
+
+        <h3>Post a Job</h3>
+
+        <form id="jobPostForm">
+
+            <label for="jobTitle">Job Title</label>
+            <input
+                type="text"
+                id="jobTitle"
+                placeholder="e.g. Frontend Developer"
+                required
+            >
+
+            <label for="jobDescription">Job Description</label>
+            <textarea
+                id="jobDescription"
+                placeholder="Describe the opportunity..."
+                required
+            ></textarea>
+
+<label for="jobCategory">Job Category</label>
+
+<select id="jobCategory" required>
+    <option value="">Select a category</option>
+    <option value="Technology">Technology</option>
+    <option value="Administration">Administration</option>
+    <option value="Engineering">Engineering</option>
+    <option value="Healthcare">Healthcare</option>
+    <option value="Education">Education</option>
+    <option value="Sales">Sales</option>
+    <option value="Customer Service">Customer Service</option>
+    <option value="Construction">Construction</option>
+    <option value="Other">Other</option>
+</select>
+
+<div id="jobCategoryOtherGroup" class="hidden">
+    <label for="jobCategoryOther">
+        Specify your job category
+    </label>
+    <input
+        type="text"
+        id="jobCategoryOther"
+        placeholder="e.g. Agriculture, Hospitality, Security"
+        maxlength="60"
+    >
+</div>
+
+            
+
+            <label for="jobType">Employment Type</label>
+            <select id="jobType" required>
+                <option value="full_time">Full-time</option>
+                <option value="part_time">Part-time</option>
+                <option value="contract">Contract</option>
+                <option value="temporary">Temporary</option>
+                <option value="internship">Internship</option>
+                <option value="apprenticeship">Apprenticeship</option>
+                <option value="freelance">Freelance</option>
+                <option value="casual">Casual</option>
+            </select>
+
+            <label for="jobWorkplaceType">Workplace Type</label>
+            <select id="jobWorkplaceType">
+                <option value="onsite">On-site</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="remote">Remote</option>
+            </select>
+
+            <label for="jobLocation">Location</label>
+            <input
+                type="text"
+                id="jobLocation"
+                placeholder="e.g. Abuja, Nigeria"
+            >
+
+            <label for="jobResponsibilities">Responsibilities</label>
+            <textarea
+                id="jobResponsibilities"
+                placeholder="What will the successful applicant do?"
+            ></textarea>
+
+            <label for="jobRequirements">Requirements</label>
+            <textarea
+                id="jobRequirements"
+                placeholder="Skills, qualifications or experience..."
+            ></textarea>
+
+            <label for="jobSalaryMin">Minimum Salary (₦)</label>
+            <input
+                type="number"
+                id="jobSalaryMin"
+                min="0"
+            >
+
+            <label for="jobSalaryMax">Maximum Salary (₦)</label>
+            <input
+                type="number"
+                id="jobSalaryMax"
+                min="0"
+            >
+
+            <label for="jobDeadline">Application Deadline</label>
+            <input
+                type="date"
+                id="jobDeadline"
+            >
+
+            <p id="jobPostMessage" role="status"></p>
+
+            <button type="submit" class="btn btn-gold">
+                Submit Job for Review
+            </button>
+
+            <button type="button"
+                    class="btn btn-outline"
+                    id="cancelJobPost">
+                Cancel
+            </button>
+
+        </form>
+
+    </div>
+
+    <!-- JOB DETAILS AND APPLICATION -->
+    <div id="jobDetailsCard" class="add-service-card hidden">
+
+        <button type="button"
+                class="btn btn-outline"
+                id="closeJobDetails">
+            ← Back to Jobs
+        </button>
+
+        <div id="jobDetailsContent"></div>
+
+        <form id="jobApplicationForm">
+
+            <h3>Apply for this Job</h3>
+
+            <label for="jobCoverLetter">Cover Letter</label>
+            <textarea
+                id="jobCoverLetter"
+                placeholder="Introduce yourself and explain why you are suitable..."
+            ></textarea>
+
+            <label for="jobResume">Upload CV / Resume</label>
+            <input
+                type="file"
+                id="jobResume"
+                accept=".pdf,.doc,.docx"
+            >
+
+            <p id="jobApplicationMessage" role="status"></p>
+
+            <button type="submit" class="btn btn-gold">
+                Submit Application
+            </button>
+
+        </form>
+
+    </div>
+</section>
+
+<!-- END OQAVIRA JOBS MARKETPLACE -->
+
+<!-- EMPLOYER APPLICANTS DASHBOARD -->
+<section id="employerApplicantsDashboard"
+         class="marketplace-section hidden">
+
+    <div class="marketplace-header">
+
+        <button type="button"
+                id="backFromApplicants"
+                class="btn btn-outline">
+            ← Back to Dashboard
+        </button>
+
+        <h2>Applicants Dashboard</h2>
+
+        <p>Review and manage applications for your jobs.</p>
+
+    </div>
+
+    <div class="admin-stats-grid">
+
+        <article class="admin-stat-card">
+            <div>
+                <p>Total Applications</p>
+                <h2 id="totalJobApplications">0</h2>
+            </div>
+        </article>
+
+        <article class="admin-stat-card">
+            <div>
+                <p>Under Review</p>
+                <h2 id="reviewingJobApplications">0</h2>
+            </div>
+        </article>
+
+        <article class="admin-stat-card">
+            <div>
+                <p>Shortlisted</p>
+                <h2 id="shortlistedJobApplications">0</h2>
+            </div>
+        </article>
+
+    </div>
+
+    <div id="employerApplicationsList">
+        <p>Applications will appear here.</p>
+    </div>
+
+    <p id="employerApplicationsMessage"
+       role="status"></p>
+
+</section>
+<!-- OQAVIRA COMMUNITY FEED -->
+<section id="communityFeed" class="community-page hidden">
+
+    <div class="community-topbar">
+        <button type="button" id="backFromCommunity"
+                class="community-back-btn">
+            ←
+        </button>
+
+        <h2>Create post</h2>
+        <span class="community-brand">OQAVIRA</span>
+    </div>
+
+    <div class="community-composer">
+
+        <div class="community-user">
+            <img
+                id="communityComposerAvatar"
+                src="https://placehold.co/100x100?text=Profile"
+                alt="Your profile picture"
+            >
+
+            <div>
+                <strong id="communityComposerName">Your profile</strong>
+                <small>Sharing with the OQAVIRA community</small>
+            </div>
+        </div>
+
+        <textarea
+            id="communityPostContent"
+            placeholder="What's on your mind?"
+            rows="6"
+            maxlength="3000"
+        ></textarea>
+        
+        
+<div class="community-colour-picker">
+
+    <strong>Choose a background</strong>
+
+    <div class="community-colour-options">
+
+        <button type="button" class="community-colour"
+                data-colour="#ffffff" style="background:#ffffff"
+                aria-label="White"></button>
+
+        <button type="button" class="community-colour"
+                data-colour="#1877f2" style="background:#1877f2"
+                aria-label="Blue"></button>
+
+        <button type="button" class="community-colour"
+                data-colour="#a900e8" style="background:#a900e8"
+                aria-label="Purple"></button>
+
+        <button type="button" class="community-colour"
+                data-colour="#e91e63" style="background:#e91e63"
+                aria-label="Pink"></button>
+
+        <button type="button" class="community-colour"
+                data-colour="#e85d04" style="background:#e85d04"
+                aria-label="Orange"></button>
+
+        <button type="button" class="community-colour"
+                data-colour="#168653" style="background:#168653"
+                aria-label="Green"></button>
+
+        <button type="button" class="community-colour"
+                data-colour="#0b1f3a" style="background:#0b1f3a"
+                aria-label="Navy"></button>
+
+    </div>
+
+</div>
+
+        
+        
+        
+
+        <div id="communityImagePreview" class="community-image-preview hidden">
+            <img id="communityPreviewImage" src="" alt="Selected post image">
+
+            <button
+                type="button"
+                id="removeCommunityImage"
+                class="community-remove-image"
+            >
+                ✕ Remove picture
+            </button>
+        </div>
+
+        <div class="community-attachment-box">
+            <strong>Add to your post</strong>
+
+            <label for="communityImageInput" class="community-attachment">
+                <span>📷</span>
+                <span>Photos</span>
+            </label>
+
+            <input
+                type="file"
+                id="communityImageInput"
+                accept="image/*"
+                hidden
+            >
+        </div>
+
+        <div id="communityMessage" role="status" aria-live="polite"></div>
+
+        <button
+            type="button"
+            id="publishCommunityPost"
+            class="btn btn-gold community-publish-btn"
+        >
+            Publish Post
+        </button>
+
+    </div>
+
+    <div class="community-feed-heading">
+        <h3>Community posts</h3>
+        <p>See what's happening around OQAVIRA.</p>
+    </div>
+
+    <div id="communityPosts">
+        <p>Community posts will appear here.</p>
+    </div>
+
+</section>
+<!-- END OQAVIRA COMMUNITY FEED -->
+
+     
+        
+        
+        
+        
+        <!-- MY PROFILE -->
+<button type="button" id="openProfileBtn" class="profile-button">
+    My Profile
+</button>
+
+<section id="profilePanel" class="profile-panel hidden">
+
+    <h2>My Profile</h2>
+    <p>Manage your OQAVIRA account.</p>
+
+    <div class="profile-picture-area">
+        <img
+            id="profileImage"
+            src="https://placehold.co/150x150?text=Profile"
+            alt="Profile picture"
+        >
+
+        <label for="profilePictureInput" class="upload-photo-btn">
+            Change Photo
+        </label>
+
+        <input
+            type="file"
+            id="profilePictureInput"
+            accept="image/*"
+            hidden
+        >
+    </div>
+
+    <form id="profileForm">
+
+        <label for="profileFirstName">First name</label>
+        <input type="text" id="profileFirstName" required>
+
+        <label for="profileLastName">Last name</label>
+        <input type="text" id="profileLastName" required>
+
+        <label>Email address</label>
+        <p id="profileEmail">Loading...</p>
+
+        <button type="submit" id="saveProfileBtn">
+            Save Changes
+        </button>
+
+        <button type="button" id="closeProfileBtn">
+            Close
+        </button>
+
+        <p id="profileMessage"></p>
+
+    </form>
+
+</section>
+    
+        
+        
+        
+        
+        
+        
+        
+        
+        
+
+        <button id="logoutBtn" class="btn btn-outline">
+            Logout
+        </button>
+
+    </main>
+
+
+    <!-- FOOTER -->
+    <footer class="footer">
+
+        <a href="#home" class="logo">
+            <span class="logo-symbol">O</span>
+            <span>OQAVIRA</span>
+        </a>
+
+        <p>Connecting People. Creating Opportunities.</p>
+
+        <p class="copyright">
+            © <span id="currentYear"></span> Oqavira. All rights reserved.
+        </p>
+
+    </footer>
+
+</body>
+</html>
