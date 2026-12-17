@@ -69,15 +69,33 @@
             <a href="#business">Business</a>
         </nav>
 
-        <div class="header-actions">
-            <button id="loginNavBtn" class="btn btn-outline">
-                Login
-            </button>
+<div class="header-actions">
 
-            <button id="registerNavBtn" class="btn btn-gold">
-                Get Started
-            </button>
-        </div>
+    <button
+        type="button"
+        id="openProfileBtn"
+        class="header-profile-btn hidden"
+    >
+        <img
+            id="headerProfileImage"
+            src="https://placehold.co/40x40?text=O"
+            alt="Profile"
+        >
+        <span>My Profile</span>
+        <span class="profile-user-icon">♟</span>
+    </button>
+
+    <button id="loginNavBtn" class="btn btn-outline">
+        Login
+    </button>
+
+    <button id="registerNavBtn" class="btn btn-gold">
+        Get Started
+    </button>
+
+</div>
+        
+        
     </header>
 
 
@@ -595,7 +613,7 @@
   
                          <div class="division-icon">🛠️ </div>
                 
-                <img src="https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/09c6545c-51c6-44f8-aec8-afa2eb7f38cd.jpg" alt="">
+                <img src="                https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/d07ca77d-c1e8-4b77-a39c-d874369969d6.jpg">
                 
                 <h3>Services</h3>
                 <p>Find trusted professionals and request services.</p>
@@ -606,31 +624,55 @@
 
             <article class="dashboard-card">
                 <div class="division-icon">💼</div>
-                <img src="https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/22f63907-6f71-448b-964a-4fc192a3bd40.jpg" alt="">
+                <img src="   https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/b0f7478c-ac9d-4cc9-83fc-c4e2e3d7df77.jpg">
                 <h3>Jobs</h3>
                 <p>Discover jobs and employment opportunities.</p>
                 <button class="btn btn-outline" data-dashboard="jobs">
                     Explore Jobs
                 </button>
             </article>
+            <!-- MY JOB APPLICATIONS CARD -->
+<article class="dashboard-card">
+
+    <div class="division-icon">📄</div>
+
+    <h3>My Applications</h3>
+
+    <p>Track your job applications and connect with employers.</p>
+
+    <button
+        type="button"
+        class="btn btn-outline"
+        id="openMyApplicationsBtn"
+    >
+        View My Applications
+    </button>
+
+</article>
+
+            <article class="dashboard-card">
+                <div class="division-icon">🛠️</div>
+
+                <!-- SERVICE PROVIDER DASHBOARD ENTRY -->
+                <div class="provider-dashboard-entry">
+
+                    <h3>Service Provider Centre</h3>
+
+                    <p>Manage your services and customer booking requests.</p>
+
+                    <button
+                        class="btn btn-primary"
+                        id="openProviderDashboardBtn"
+                        type="button"
+                    >
+                        Open Provider Dashboard
+                    </button>
+
+                </div>
+            </article>
 
             <article class="dashboard-card">
                 <div class="division-icon">🏢</div>
-                
-   <!-- SERVICE PROVIDER DASHBOARD ENTRY -->
-<div class="provider-dashboard-entry">
-
-    <h3>Service Provider Centre</h3>
-
-    <p>Manage your services and customer booking requests.</p>
-
-    <button
-        class="btn btn-primary"
-        id="openProviderDashboardBtn"
-        type="button"
-    >
-        Open Provider Dashboard
-    </button>                             
                 <img src="https://i.supaimg.com/b5186df0-749d-4174-933f-ff5b2292645f/4ce1b7c6-b1aa-4c16-b3c4-17ad3f2db4d1.jpg" alt="">
                 <h3>Business</h3>
                 <p>Connect with customers and grow your business.</p>
@@ -680,6 +722,26 @@
     </button>
 
 </article>
+
+<!-- HELP CENTRE DASHBOARD CARD -->
+<article class="dashboard-card">
+
+    <div class="division-icon">🎧</div>
+
+    <h3>Help Centre</h3>
+
+    <p>Find answers, learn how OQAVIRA works, and get support.</p>
+
+    <button
+        type="button"
+        class="btn btn-outline"
+        id="openHelpCentreBtn"
+    >
+        Visit Help Centre
+    </button>
+
+</article>
+
 <article class="dashboard-card">
 
     <div class="division-icon">👥</div>
@@ -698,6 +760,8 @@
 </article>
         
        
+       
+       
         </section>
             
            
@@ -711,15 +775,18 @@
             <h2>OQAVIRA Messages</h2>
             <p>Connect privately</p>
         </div>
-        <button
-    type="button"
-    id="openRecoverySetupBtn"
-    class="btn btn-outline"
->
-    🔐 Account Recovery
-</button>
+        
         <span class="oq-message-logo">O</span>
     </div>
+    <div class="recovery-access-bar">
+    <button
+        type="button"
+        id="openRecoverySetupBtn"
+        class="btn btn-outline"
+    >
+        🔐 Open Account Recovery
+    </button>
+</div>
     <!-- OQAVIRA RECOVERY PHRASE PANEL -->
 <div id="recoveryPhrasePanel" class="hidden">
 
@@ -802,10 +869,58 @@
         <p id="recoveryPhraseStatus" role="status"></p>
 
     </div>
+</div>
+
+<div class="recovery-card hidden" id="restoreRecoveryCard">
+
+    <h3>Restore Encrypted Messages</h3>
+
+    <p>
+        Using a new device? Enter the three requested
+        words from your saved 24-word recovery phrase.
+    </p>
+
+    <div id="restoreRecoveryQuestions">
+        <p>Loading your recovery questions...</p>
+    </div>
+
+    <button
+        type="button"
+        id="restoreRecoveryBtn"
+        class="btn btn-primary"
+    >
+        Verify and Restore My Messages
+    </button>
+
+    <p id="restoreRecoveryStatus" role="status"></p>
 
 </div>
-<!-- END RECOVERY PHRASE PANEL -->
 
+<!-- TEMPORARY RECOVERY BACKUP CHECK -->
+<div class="recovery-card">
+    <h3>Recovery Backup Check</h3>
+
+    <button
+        type="button"
+        id="checkRecoveryBackupBtn"
+        class="btn btn-outline"
+    >
+        Check Existing Backup
+    </button>
+<button
+    type="button"
+    id="rebuildLocalRecoveryBackupBtn"
+    class="btn btn-primary"
+>
+    Rebuild Local Encrypted Backup
+</button>
+
+<p id="rebuildRecoveryBackupStatus" role="status"></p>
+    <p id="recoveryBackupCheckStatus" role="status"></p>
+</div>
+<!-- END RESTORE SECTION -->
+
+<!-- END RECOVERY PHRASE PANEL -->
     <div class="oq-message-layout">
 
         <!-- INBOX -->
@@ -867,25 +982,244 @@
 <!-- OQAVIRA ADMIN OVERVIEW -->
 <section id="adminDashboard" class="admin-dashboard hidden">
 
-    <!-- TOP HEADER -->
-    <header class="admin-topbar">
-        <div class="admin-brand">
-            <span class="admin-logo">O</span>
-            <div>
-                <h2>OQAVIRA</h2>
-                <small>ADMINISTRATION</small>
-            </div>
-        </div>
+<!-- ADMIN TOP NAVIGATION -->
+<header class="admin-topbar">
 
-        <button type="button" id="adminBackBtn" class="admin-back-btn">
+    <div class="admin-brand">
+        <span class="admin-logo">O</span>
+        <div>
+            <h2>OQAVIRA</h2>
+            <small>ADMIN CENTRE</small>
+        </div>
+    </div>
+
+    <div class="admin-topbar-search">
+        <span>🔍</span>
+        <input
+            type="search"
+            id="adminGlobalSearch"
+            placeholder="Search users, businesses, jobs..."
+            aria-label="Search administration"
+        >
+    </div>
+
+    <div class="admin-topbar-actions">
+        <button type="button" id="adminNotificationsBtn"
+                aria-label="Notifications">
+            🔔
+        </button>
+
+        <button type="button" id="adminBackBtn"
+                class="admin-back-btn">
             ← User Dashboard
         </button>
-    </header>
+    </div>
 
+</header>
+<!-- END ADMIN TOP NAVIGATION -->
+    
+    <!-- ADMIN COMMAND CENTRE NAVIGATION -->
+    <aside class="admin-sidebar">
+
+        <div class="admin-sidebar-heading">
+            <span>COMMAND CENTRE</span>
+            <p>Platform Management</p>
+        </div>
+<button
+    type="button"
+    id="adminMobileMenuBtn"
+    class="admin-mobile-menu-btn"
+    aria-expanded="false"
+    aria-controls="adminNav"
+>
+    ☰ Menu
+</button>
+        <nav class="admin-nav" id="adminNav">
+
+            <a href="#adminOverview" class="admin-nav-link">
+                📊 Overview
+            </a>
+
+            <a href="#adminUsers" class="admin-nav-link">
+                👥 User Management
+            </a>
+
+            <a href="#adminRoles" class="admin-nav-link">
+                🆔 Role Applications
+            </a>
+
+            <a href="#adminVerification" class="admin-nav-link">
+                🛡️ Provider Verification
+            </a>
+
+            <a href="#adminServices" class="admin-nav-link">
+                🔧 Service Approvals
+            </a>
+
+            <a href="#adminJobs" class="admin-nav-link">
+                💼 Job Approvals
+            </a>
+
+           <a href="#adminBusinesses" class="admin-nav-link">
+    🏢 Business Approvals
+</a>
+
+<a href="#adminSuspendedAccounts" class="admin-nav-link">
+    🚫 Suspended Accounts
+</a>
+
+<a href="#adminReports" class="admin-nav-link">
+    🚩 Reports <span id="adminReportsNavCount" class="adm-nav-count hidden">0</span>
+</a>
+
+<a href="#adminAudit" class="admin-nav-link">
+    📜 Audit Log
+</a>
+
+<a href="#adminTeam" class="admin-nav-link adm-super-only hidden">
+    ★ Admin Team
+</a>
+        </nav>
+
+    </aside>
+    
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const adminContent = document.querySelector(
+        "#adminDashboard .admin-content"
+    );
+
+    const navLinks = document.querySelectorAll(
+        "#adminDashboard .admin-nav-link"
+    );
+
+    const viewIds = [
+        "adminOverview",
+        "adminJobs",
+        "adminBusinesses",
+        "adminServices",
+        "adminUsers",
+        "adminSuspendedAccounts",
+        "adminReports",
+        "adminAudit",
+        "adminTeam",
+        "adminRoles",
+        "adminVerification"
+    ];
+
+    if (!adminContent) return;
+const adminSidebar = document.querySelector(
+    "#adminDashboard .admin-sidebar"
+);
+
+const mobileMenuBtn = document.getElementById(
+    "adminMobileMenuBtn"
+);
+
+if (mobileMenuBtn && adminSidebar) {
+
+    mobileMenuBtn.addEventListener("click", function () {
+
+        const isOpen = adminSidebar.classList.toggle("is-open");
+
+        mobileMenuBtn.setAttribute(
+            "aria-expanded",
+            String(isOpen)
+        );
+
+        mobileMenuBtn.textContent = isOpen
+            ? "✕ Close Menu"
+            : "☰ Menu";
+
+    });
+
+}
+    const contentItems = Array.from(adminContent.children);
+
+    function showAdminView(viewId) {
+
+        const selectedView = viewIds.includes(viewId)
+            ? viewId
+            : "adminOverview";
+
+        let currentView = null;
+
+        contentItems.forEach(item => {
+
+            if (viewIds.includes(item.id)) {
+                currentView = item.id;
+            }
+
+            if (item.classList.contains("admin-footer")) {
+                item.hidden = false;
+                return;
+            }
+
+            item.hidden = currentView !== selectedView;
+
+        });
+
+        navLinks.forEach(link => {
+
+            const isActive =
+                link.getAttribute("href") === "#" + selectedView;
+
+            link.classList.toggle("active", isActive);
+
+            if (isActive) {
+                link.setAttribute("aria-current", "page");
+            } else {
+                link.removeAttribute("aria-current");
+            }
+
+        });
+
+    }
+
+    navLinks.forEach(link => {
+
+        link.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            const viewId = this.getAttribute("href").substring(1);
+
+            showAdminView(viewId);
+if (adminSidebar && mobileMenuBtn) {
+    adminSidebar.classList.remove("is-open");
+    mobileMenuBtn.setAttribute("aria-expanded", "false");
+    mobileMenuBtn.textContent = "☰ Menu";
+}
+            history.replaceState(null, "", "#" + viewId);
+
+            window.scrollTo({
+                top: 0,
+                behavior: "smooth"
+            });
+
+        });
+
+    });
+
+    window.addEventListener("hashchange", function () {
+        showAdminView(window.location.hash.substring(1));
+    });
+
+    const initialView = window.location.hash.substring(1);
+
+    showAdminView(initialView);
+
+});
+</script>
+
+
+    <!-- END ADMIN COMMAND CENTRE NAVIGATION -->
+    
     <!-- OVERVIEW CONTENT -->
-    <div class="admin-content">
+    <main class="admin-content">
 
-        <div class="admin-welcome">
+        <div class="admin-welcome" id="adminOverview">
             <div>
                 <span class="admin-eyebrow">ADMIN CONTROL CENTER</span>
                 <h1>Dashboard Overview</h1>
@@ -895,20 +1229,11 @@
                 <span class="status-dot"></span>
                 Admin Access
             </div>
+            <span id="superAdminBadge" class="adm-super-badge hidden">★ SUPER ADMIN</span>
         </div>
 
     <!-- STATISTICS -->
 <div class="admin-stats-grid">
-
-    <!-- PENDING APPROVALS -->
-    <article class="admin-stat-card">
-        <div class="admin-stat-icon gold-icon">📋</div>
-        <div>
-            <p>Pending Approvals</p>
-            <h2 id="pendingServiceCount">0</h2>
-            <small>Services awaiting review</small>
-        </div>
-    </article>
 
     <!-- TOTAL REGISTERED USERS -->
     <article class="admin-stat-card">
@@ -920,40 +1245,73 @@
         </div>
     </article>
 
-    <!-- SERVICE MANAGEMENT -->
-    <article class="admin-stat-card">
-        <div class="admin-stat-icon blue-icon">🛠️</div>
+    <!-- NEEDS YOUR ATTENTION (tap a card to open it) -->
+    <button type="button" class="admin-stat-card adm-ov-link" data-admin-view="adminServices">
+        <div class="admin-stat-icon gold-icon">🔧</div>
         <div>
-            <p>Service Management</p>
-            <h2>Services</h2>
-            <small>Review submitted services</small>
+            <p>Services to review</p>
+            <h2 id="pendingServiceCount">0</h2>
+            <small>Tap to review</small>
         </div>
-    </article>
+    </button>
 
-    <!-- JOBS -->
-    <article class="admin-stat-card">
+    <button type="button" class="admin-stat-card adm-ov-link" data-admin-view="adminJobs">
         <div class="admin-stat-icon green-icon">💼</div>
         <div>
-            <p>Platform Division</p>
-            <h2>Jobs</h2>
-            <small>Employment management</small>
+            <p>Jobs to review</p>
+            <h2 id="ovJobs">0</h2>
+            <small>Tap to review</small>
         </div>
-    </article>
+    </button>
 
-    <!-- BUSINESS -->
-    <article class="admin-stat-card">
+    <button type="button" class="admin-stat-card adm-ov-link" data-admin-view="adminBusinesses">
         <div class="admin-stat-icon purple-icon">🏢</div>
         <div>
-            <p>Platform Division</p>
-            <h2>Business</h2>
-            <small>Business management</small>
+            <p>Businesses to review</p>
+            <h2 id="ovBusinesses">0</h2>
+            <small>Tap to review</small>
         </div>
-    </article>
+    </button>
+
+    <button type="button" class="admin-stat-card adm-ov-link" data-admin-view="adminRoles">
+        <div class="admin-stat-icon blue-icon">🆔</div>
+        <div>
+            <p>Role applications</p>
+            <h2 id="ovRoles">0</h2>
+            <small>Tap to review</small>
+        </div>
+    </button>
+
+    <button type="button" class="admin-stat-card adm-ov-link" data-admin-view="adminVerification">
+        <div class="admin-stat-icon blue-icon">🛡️</div>
+        <div>
+            <p>Provider verifications</p>
+            <h2 id="ovProviders">0</h2>
+            <small>Tap to review</small>
+        </div>
+    </button>
+
+    <button type="button" class="admin-stat-card adm-ov-link" data-admin-view="adminReports">
+        <div class="admin-stat-icon gold-icon">🚩</div>
+        <div>
+            <p>Open reports</p>
+            <h2 id="ovReports">0</h2>
+            <small>Tap to review</small>
+        </div>
+    </button>
+
+    <button type="button" class="admin-stat-card adm-ov-link" data-admin-view="adminSuspendedAccounts">
+        <div class="admin-stat-icon purple-icon">🚫</div>
+        <div>
+            <p>Suspended accounts</p>
+            <h2 id="ovSuspended">0</h2>
+            <small>Tap to manage</small>
+        </div>
+    </button>
 
 </div>
-
 <!-- PENDING JOB APPROVALS -->
-<div class="admin-section-heading">
+<div class="admin-section-heading" id="adminJobs">
     <div>
         <h2>Job Approvals</h2>
         <p>Review jobs submitted by employers.</p>
@@ -978,9 +1336,36 @@
 </div>
 <!-- END PENDING JOB APPROVALS -->
 
+<!-- PENDING BUSINESS APPROVALS -->
+ <div class="admin-section-heading" id="adminBusinesses">
+    <div>
+        <h2>Business Approvals</h2>
+        <p>Review business profiles submitted by owners.</p>
+    </div>
+    <span class="admin-section-label">BUSINESS REVIEW</span>
+</div>
+
+<div class="admin-panel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Pending Business Profiles</h3>
+            <p>Approve or reject business listings.</p>
+        </div>
+        <span class="pending-badge" id="pendingBusinessCount">
+            0 Pending
+        </span>
+    </div>
+
+    <div id="pendingBusinessesList">
+        <p>Pending businesses will appear here.</p>
+    </div>
+</div>
+<!-- END PENDING BUSINESS APPROVALS -->
+
+
 
         <!-- QUICK OVERVIEW -->
-        <div class="admin-section-heading">
+        <div class="admin-section-heading" id="adminServices">
             <div>
                 <h2>Service Approvals</h2>
                 <p>Review services submitted by providers.</p>
@@ -1003,16 +1388,170 @@
             </div>
 
             <div id="pendingServicesList">
-                <p>Loading pending services...</p>
-            </div>
- 
- 
- 
- 
+    <p>Loading pending services...</p>
+</div>
+</div>               
+<!-- USER MANAGEMENT CENTRE -->
+<div class="admin-section-heading" id="adminUsers">
+    <div>
+        <h2>User Management</h2>
+        <p>Search and manage registered OQAVIRA accounts.</p>
+    </div>
+    <span class="admin-section-label">ACCOUNT CONTROL</span>
+</div>
+
+<div class="admin-panel">
+
+    <div class="admin-panel-header">
+        <div>
+            <h3>Registered Users</h3>
+            <p>Find users and review their account information.</p>
         </div>
 
+        <span class="pending-badge" id="adminUserCount">
+            0 Users
+        </span>
+    </div>
+
+    <div class="admin-user-search">
+        <label for="adminUserSearch">
+            Search users
+        </label>
+
+        <input
+            type="search"
+            id="adminUserSearch"
+            placeholder="Search by first or last name..."
+        >
+
+        <button
+            type="button"
+            id="adminUserSearchBtn"
+            class="btn btn-gold">
+            Search Users
+        </button>
+    </div>
+
+    <div
+        id="adminUsersList"
+        aria-live="polite">
+        <p>Search for a user to get started.</p>
+    </div>
+
+    <div id="adminUserDetails" class="hidden"></div>
+
+</div>
+
+<!-- END USER MANAGEMENT CENTRE -->
+
+<!-- SUSPENDED ACCOUNTS PANEL -->
+<div class="admin-suspended-panel" id="adminSuspendedAccounts">
+
+    <div class="admin-panel-header">
+        <div>
+            <h3>Suspended Accounts</h3>
+            <p>Review and restore suspended OQAVIRA accounts.</p>
+        </div>
+
+        <span class="pending-badge" id="adminSuspendedCount">
+            0 Suspended
+        </span>
+    </div>
+
+    <div id="adminSuspendedList" aria-live="polite">
+        <p>Suspended accounts will appear here.</p>
+    </div>
+
+    <button
+        type="button"
+        id="refreshSuspendedAccountsBtn"
+        class="btn btn-gold">
+        Refresh Suspended Accounts
+    </button>
+
+</div>
+<!-- END SUSPENDED ACCOUNTS PANEL -->
+
+<!-- REPORTS QUEUE -->
+<div class="admin-section-heading" id="adminReports">
+    <div>
+        <h2>Reports</h2>
+        <p>Posts, listings and accounts that users have flagged.</p>
+    </div>
+    <span class="admin-section-label">SAFETY</span>
+</div>
+
+<div class="admin-panel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Reported content</h3>
+            <p>Dismiss a report, or remove the content with a reason.</p>
+        </div>
+        <span class="pending-badge" id="adminReportCount">0 Open</span>
+    </div>
+
+    <div class="adm-chips">
+        <button type="button" class="adm-chip active" data-report-filter="open">Open</button>
+        <button type="button" class="adm-chip" data-report-filter="removed">Removed</button>
+        <button type="button" class="adm-chip" data-report-filter="dismissed">Dismissed</button>
+    </div>
+
+    <div id="adminReportsList" aria-live="polite">
+        <p>Loading reports...</p>
+    </div>
+</div>
+<!-- END REPORTS QUEUE -->
+
+<!-- AUDIT LOG -->
+<div class="admin-section-heading" id="adminAudit">
+    <div>
+        <h2>Audit Log</h2>
+        <p>A permanent record of what admins did, and why.</p>
+    </div>
+    <span class="admin-section-label">ACCOUNTABILITY</span>
+</div>
+
+<div class="admin-panel">
+    <div id="adminAuditList" aria-live="polite">
+        <p>Loading...</p>
+    </div>
+</div>
+<!-- END AUDIT LOG -->
+
+<!-- ADMIN TEAM (super admin only) -->
+<div class="admin-section-heading adm-super-only hidden" id="adminTeam">
+    <div>
+        <h2>Admin Team</h2>
+        <p>Everyone with admin access, and what they did this week.</p>
+    </div>
+    <span class="admin-section-label">SUPER ADMIN</span>
+</div>
+
+<div class="admin-panel adm-super-only adm-super-panel hidden">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Add an admin</h3>
+            <p>Search by name or username, then make them an admin.</p>
+        </div>
+    </div>
+    <div class="admin-user-search">
+        <input type="search" id="superAdminSearch" placeholder="Name or username...">
+        <button type="button" id="superAdminSearchBtn" class="btn btn-gold">Search</button>
+    </div>
+    <div id="superAdminResults"></div>
+</div>
+
+<div class="admin-panel adm-super-only adm-super-panel hidden">
+    <div class="admin-panel-header">
+        <div><h3>Current team</h3></div>
+        <span class="pending-badge" id="superAdminTeamCount">0 Admins</span>
+    </div>
+    <div id="superAdminTeamList" aria-live="polite"><p>Loading...</p></div>
+</div>
+<!-- END ADMIN TEAM -->
+
         <!-- SERVICE PROVIDER AND BUSINESS ROLE APPROVALS -->
-        <div class="admin-section-heading">
+        <div class="admin-section-heading" id="adminRoles">
             <div>
                 <h2>Account Role Applications</h2>
                 <p>Review requests for privileged platform roles.</p>
@@ -1033,14 +1572,14 @@
             </div>
 
             <div id="pendingRoleRequestsList">
-                <p>Loading role applications...</p>
-            </div>
+    <p>Loading role applications...</p>
+</div>
 
         </div>
         
  
         <!-- PROVIDER VERIFICATION CENTRE -->
-        <div class="admin-section-heading">
+        <div class="admin-section-heading" id="adminVerification">
             <div>
                 <h2>Provider Verification</h2>
                 <p>Review professional documents and verify service providers.</p>
@@ -1090,7 +1629,7 @@
             <p>Connecting People. Creating Opportunities.</p>
         </footer>
 
-    </div>
+    </main>
 </section>
 <!-- END OQAVIRA ADMIN OVERVIEW -->
 
@@ -1839,6 +2378,287 @@
        role="status"></p>
 
 </section>
+<!-- JOB SEEKER APPLICATIONS -->
+<section id="myApplicationsSection"
+         class="marketplace-section hidden">
+
+    <div class="marketplace-header">
+
+        <button
+            type="button"
+            id="backFromMyApplications"
+            class="btn btn-outline"
+        >
+            ← Back to Dashboard
+        </button>
+
+        <h2>My Applications</h2>
+
+        <p>Track your applications and connect with employers.</p>
+
+    </div>
+
+    <div id="myApplicationsList">
+        <p>Your applications will appear here.</p>
+    </div>
+
+    <p id="myApplicationsMessage" role="status"></p>
+
+</section>
+<!-- END JOB SEEKER APPLICATIONS -->
+<!-- OQAVIRA BUSINESS MARKETPLACE -->
+<section id="businessMarketplace" class="marketplace-section hidden">
+
+    <div class="marketplace-header">
+
+        <button type="button"
+                class="btn btn-outline"
+                id="backFromBusiness">
+            ← Back to Dashboard
+        </button>
+
+        <h2>OQAVIRA Business</h2>
+        <p>Discover local businesses and connect with customers.</p>
+
+    </div>
+
+    <!-- OWNER ACTION -->
+    <div class="biz-owner-action">
+
+        <h3>Own a business?</h3>
+        <p>Create your business profile, get discovered and receive customer enquiries.</p>
+
+        <div class="biz-owner-buttons">
+            <button type="button" class="btn btn-gold" id="openBusinessForm">
+                + Register My Business
+            </button>
+            <button type="button" class="btn btn-outline" id="openMyBusinesses">
+                My Business &amp; Enquiries
+                <span id="bizUnreadBadge" class="biz-badge hidden">0</span>
+            </button>
+        </div>
+
+    </div>
+
+    <!-- SEARCH -->
+    <div class="biz-search">
+
+        <input
+            type="search"
+            id="businessSearchInput"
+            placeholder="Search business name or keyword..."
+        >
+
+        <select id="businessCategoryFilter">
+            <option value="">All Categories</option>
+        </select>
+
+        <input
+            type="text"
+            id="businessLocationFilter"
+            placeholder="Enter city or state..."
+        >
+
+        <button type="button"
+                class="btn btn-outline"
+                id="searchBusinessBtn">
+            Search Businesses
+        </button>
+
+    </div>
+
+    <!-- DIRECTORY -->
+    <div class="biz-list-container">
+
+        <h3>Business Directory</h3>
+
+        <div id="businessList" class="biz-grid">
+            <p>Loading businesses...</p>
+        </div>
+
+        <p id="businessMessage" role="status"></p>
+
+    </div>
+
+    <!-- BUSINESS DETAILS + ENQUIRY -->
+    <div id="businessDetailsCard" class="add-service-card hidden">
+
+        <button type="button"
+                class="btn btn-outline"
+                id="closeBusinessDetails">
+            ← Back to Directory
+        </button>
+
+        <div id="businessDetailsContent"></div>
+
+        <form id="businessEnquiryForm">
+
+            <h3>Send an Enquiry</h3>
+
+            <label for="enquiryMessage">Your message</label>
+            <textarea
+                id="enquiryMessage"
+                placeholder="What would you like to ask this business?"
+                maxlength="1500"
+                required
+            ></textarea>
+
+            <label for="enquiryContact">Phone or email for a reply</label>
+            <input
+                type="text"
+                id="enquiryContact"
+                placeholder="e.g. 0803 000 0000 or you@example.com"
+                maxlength="120"
+                required
+            >
+
+            <p id="businessEnquiryMessage" role="status"></p>
+
+            <button type="submit" class="btn btn-gold">
+                Send Enquiry
+            </button>
+
+        </form>
+
+    </div>
+
+    <!-- REGISTER / EDIT BUSINESS FORM -->
+    <div id="businessFormCard" class="add-service-card hidden">
+
+        <h3 id="businessFormTitle">Register Your Business</h3>
+
+        <form id="businessForm">
+
+            <label for="businessName">Business Name</label>
+            <input
+                type="text"
+                id="businessName"
+                placeholder="e.g. Amina's Fabrics"
+                maxlength="100"
+                required
+            >
+
+            <label for="businessCategory">Category</label>
+            <select id="businessCategory" required>
+                <option value="">Choose category</option>
+            </select>
+
+            <label for="businessDescription">About your business</label>
+            <textarea
+                id="businessDescription"
+                placeholder="What do you sell or do? What makes you different?"
+                maxlength="2000"
+                required
+            ></textarea>
+
+            <label for="businessPhone">Phone Number</label>
+            <input
+                type="tel"
+                id="businessPhone"
+                placeholder="e.g. 0803 000 0000"
+                maxlength="30"
+            >
+
+            <label for="businessEmail">Business Email</label>
+            <input
+                type="email"
+                id="businessEmail"
+                placeholder="hello@yourbusiness.com"
+                maxlength="120"
+            >
+
+            <label for="businessWebsite">Website or Social Page (optional)</label>
+            <input
+                type="url"
+                id="businessWebsite"
+                placeholder="https://"
+                maxlength="200"
+            >
+
+            <label for="businessState">State</label>
+            <input
+                type="text"
+                id="businessState"
+                placeholder="e.g. Kaduna"
+                maxlength="60"
+                required
+            >
+
+            <label for="businessCity">City / Area</label>
+            <input
+                type="text"
+                id="businessCity"
+                placeholder="e.g. Zaria"
+                maxlength="80"
+                required
+            >
+
+            <label for="businessAddress">Street Address (optional)</label>
+            <input
+                type="text"
+                id="businessAddress"
+                placeholder="Shop number, street"
+                maxlength="160"
+            >
+
+            <label for="businessHours">Opening Hours (optional)</label>
+            <input
+                type="text"
+                id="businessHours"
+                placeholder="e.g. Mon–Sat, 8am – 6pm"
+                maxlength="100"
+            >
+
+            <label for="businessLogo">Logo or Photo (optional, max 2 MB)</label>
+            <input
+                type="file"
+                id="businessLogo"
+                accept="image/png,image/jpeg,image/webp"
+            >
+
+            <p id="businessFormMessage" role="status"></p>
+
+            <button type="submit" class="btn btn-gold" id="businessFormSubmit">
+                Submit for Review
+            </button>
+
+            <button type="button"
+                    class="btn btn-outline"
+                    id="cancelBusinessForm">
+                Cancel
+            </button>
+
+        </form>
+
+    </div>
+
+    <!-- MY BUSINESSES + ENQUIRY INBOX -->
+    <div id="myBusinessPanel" class="add-service-card hidden">
+
+        <button type="button"
+                class="btn btn-outline"
+                id="closeMyBusinesses">
+            ← Back to Directory
+        </button>
+
+        <h3>My Businesses</h3>
+        <div id="myBusinessList">
+            <p>Loading your businesses...</p>
+        </div>
+
+        <h3 class="biz-subheading">Customer Enquiries</h3>
+        <div id="businessEnquiriesList">
+            <p>Enquiries will appear here.</p>
+        </div>
+
+        <p id="myBusinessMessage" role="status"></p>
+
+    </div>
+
+</section>
+<!-- END OQAVIRA BUSINESS MARKETPLACE -->
+
+
 <!-- OQAVIRA COMMUNITY FEED -->
 <section id="communityFeed" class="community-page hidden">
 
@@ -1975,21 +2795,40 @@
         
         
         <!-- MY PROFILE -->
-<button type="button" id="openProfileBtn" class="profile-button">
-    My Profile
-</button>
-
 <section id="profilePanel" class="profile-panel hidden">
+    <div class="profile-page-header">
 
-    <h2>My Profile</h2>
-    <p>Manage your OQAVIRA account.</p>
+    <button
+        type="button"
+        id="backToDashboardFromProfile"
+        class="profile-back-btn"
+    >
+        ← Back to Dashboard
+    </button>
+
+    <h2>Personal Information</h2>
+
+    <p>Manage your OQAVIRA account and preferences.</p>
+
+</div>
+
+    <h2>Account Overview</h2>
+<p>Your personal details and account settings.</p>
 
     <div class="profile-picture-area">
-        <img
-            id="profileImage"
-            src="https://placehold.co/150x150?text=Profile"
-            alt="Profile picture"
-        >
+        
+        
+        
+        
+        
+        
+        <div class="profile-avatar-frame">
+    <img
+        id="profileImage"
+        src="https://placehold.co/150x150?text=Profile"
+        alt="Profile picture"
+    >
+</div>
 
         <label for="profilePictureInput" class="upload-photo-btn">
             Change Photo
@@ -2025,6 +2864,174 @@
         <p id="profileMessage"></p>
 
     </form>
+    
+<div class="role-management">
+
+    <h3>Manage My Roles</h3>
+    <p>Add roles to access other OQAVIRA sections.</p>
+
+    <div id="currentRolesList">
+        Loading your roles...
+    </div>
+
+    <div class="available-roles">
+
+        <label>
+            <input type="checkbox" value="customer">
+            Customer
+        </label>
+
+        <label>
+            <input type="checkbox" value="job_seeker">
+            Job Seeker
+        </label>
+
+        <label>
+            <input type="checkbox" value="service_provider">
+            Service Provider
+        </label>
+
+        <label>
+            <input type="checkbox" value="employer">
+            Employer
+        </label>
+
+        <label>
+            <input type="checkbox" value="business_owner">
+            Business Owner
+        </label>
+
+    </div>
+
+    <button type="button" id="addRolesBtn">
+        Add Selected Roles
+    </button>
+
+    <p id="roleManagementMessage"></p>
+
+</div>
+<div class="active-dashboard-section">
+
+    <h3>My Active Dashboard</h3>
+
+    <p id="activeDashboardStatus">
+        Loading active dashboard...
+    </p>
+
+    <label for="activeDashboardSelect">
+        Switch dashboard
+    </label>
+
+    <select id="activeDashboardSelect">
+        <option value="">Loading dashboards...</option>
+    </select>
+
+    <button type="button" id="saveActiveDashboardBtn">
+        Switch Dashboard
+    </button>
+
+    <p id="activeDashboardMessage"></p>
+
+</div>
+
+<!-- OQAVIRA HELP AND SUPPORT -->
+
+<div class="oq-support-section">
+
+    <h2>Help & Support</h2>
+    <p>Find guidance, get assistance and understand your rights.</p>
+
+    <div class="oq-support-grid">
+
+        <details class="oq-support-card">
+            <summary>
+                <span>📘 Quick Guide</span>
+            </summary>
+            <div class="oq-support-content">
+                <p>Learn how to use OQAVIRA.</p>
+                <ul>
+                    <li>Creating and managing your account.</li>
+                    <li>Finding services and booking providers.</li>
+                    <li>Searching and applying for jobs.</li>
+                    <li>Posting vacancies as an employer.</li>
+                    <li>Managing your business profile.</li>
+                    <li>Using OQAVIRA messaging.</li>
+                </ul>
+            </div>
+        </details>
+
+        <details class="oq-support-card">
+            <summary>📞 Contact Us</summary>
+            <div class="oq-support-content">
+                <p>Need assistance? Contact the OQAVIRA support team.</p>
+                <p>Our official support contact details will be published here.</p>
+            </div>
+        </details>
+
+        <details class="oq-support-card">
+            <summary>❓ Frequently Asked Questions</summary>
+            <div class="oq-support-content">
+                <p><strong>Can I use multiple roles?</strong></p>
+                <p>Yes. You can request additional roles from My Profile. Some roles require approval.</p>
+
+                <p><strong>Are all service providers verified?</strong></p>
+                <p>Check the verification status displayed on each provider's profile.</p>
+
+                <p><strong>Can I recover encrypted messages?</strong></p>
+                <p>Recovery depends on your encryption recovery arrangements. Keep your recovery phrase safe.</p>
+            </div>
+        </details>
+
+        <details class="oq-support-card">
+            <summary>🛡️ User Safety & Security</summary>
+            <div class="oq-support-content">
+                <p><strong>Protect yourself while using OQAVIRA.</strong></p>
+                <ul>
+                    <li>Never disclose your password, OTP, PIN or recovery phrase.</li>
+                    <li>Never send money to strangers outside approved payment channels.</li>
+                    <li>Verify providers, employers and job opportunities before proceeding.</li>
+                    <li>Never pay suspicious recruitment or registration fees.</li>
+                    <li>Meet new contacts in safe public locations where appropriate.</li>
+                    <li>Report fraud, harassment, impersonation and suspicious activity.</li>
+                    <li>Do not share sensitive personal or banking information unnecessarily.</li>
+                    <li>Contact the appropriate authorities if you face an immediate threat.</li>
+                </ul>
+                <p class="oq-safety-emphasis">
+                    OQAVIRA staff will never ask you to disclose your password
+                    or encryption recovery phrase.
+                </p>
+            </div>
+        </details>
+
+        <details class="oq-support-card">
+            <summary>📄 Terms of Use</summary>
+            <div class="oq-support-content">
+                <p>Read the rules, responsibilities and conditions governing the use of OQAVIRA.</p>
+                <p>We will publish the complete Terms of Use before launch.</p>
+            </div>
+        </details>
+
+        <details class="oq-support-card">
+            <summary>🔐 Privacy Policy</summary>
+            <div class="oq-support-content">
+                <p>Understand how OQAVIRA collects, uses, stores and protects personal information.</p>
+                <p>We will publish the complete Privacy Policy before launch.</p>
+            </div>
+        </details>
+
+        <details class="oq-support-card">
+            <summary>🚩 Report a Problem</summary>
+            <div class="oq-support-content">
+                <p>Report suspicious accounts, scams, harassment or technical problems.</p>
+                <p>We'll connect this section to a proper reporting system.</p>
+            </div>
+        </details>
+
+    </div>
+
+</div>
+
+<!-- END OQAVIRA HELP AND SUPPORT -->
 
 </section>
     
@@ -2044,7 +3051,413 @@
 
     </main>
 
+<!-- OQAVIRA HELP CENTRE -->
+<section id="helpCentrePage" class="help-centre-page hidden">
 
+    <header class="help-centre-header">
+
+        <button
+            type="button"
+            id="closeHelpCentreBtn"
+            class="help-back-btn"
+        >
+            ← Back
+        </button>
+
+        <div class="help-brand">
+            <span>O</span>
+            <strong>OQAVIRA</strong>
+        </div>
+
+        <h1>Help Centre</h1>
+
+        <p>How can we help you today?</p>
+
+    </header>
+
+    <div class="help-centre-content">
+
+        <div class="help-search-box">
+            <span>🔍</span>
+            <input
+                type="search"
+                id="helpSearchInput"
+                placeholder="Search for help..."
+                aria-label="Search Help Centre"
+            >
+        </div>
+
+        <h2>Browse help topics</h2>
+
+        <div class="help-topic-list">
+
+            <button type="button" class="help-topic-card">
+                <span>👤</span>
+                <div>
+                    <strong>Account & Profile</strong>
+                    <p>Registration, login and profile settings.</p>
+                </div>
+                <span>›</span>
+            </button>
+
+            <button type="button" class="help-topic-card">
+                <span>💼</span>
+                <div>
+                    <strong>Jobs & Applications</strong>
+                    <p>Finding jobs, applying and managing applications.</p>
+                </div>
+                <span>›</span>
+            </button>
+
+            <button type="button" class="help-topic-card">
+                <span>🛠️</span>
+                <div>
+                    <strong>Services & Bookings</strong>
+                    <p>Finding professionals and managing bookings.</p>
+                </div>
+                <span>›</span>
+            </button>
+
+            <button type="button" class="help-topic-card">
+                <span>💬</span>
+                <div>
+                    <strong>Messaging & Security</strong>
+                    <p>Private conversations and account protection.</p>
+                </div>
+                <span>›</span>
+            </button>
+
+            <button type="button" class="help-topic-card">
+                <span>🛡️</span>
+                <div>
+                    <strong>Safety & Privacy</strong>
+                    <p>Staying safe and protecting your information.</p>
+                </div>
+                <span>›</span>
+            </button>
+
+        </div>
+        <!-- HELP TOPIC DETAILS -->
+        <div id="helpTopicDetails" class="help-topic-details hidden">
+
+            <button type="button" id="backToHelpTopics">
+                ← All Help Topics
+            </button>
+
+            <h2 id="helpTopicTitle"></h2>
+
+            <div id="helpTopicContent"></div>
+
+        </div>
+        <!-- END HELP TOPIC DETAILS -->
+        <div class="help-contact-card">
+
+            <div class="division-icon">🎧</div>
+
+            <h2>Still need help?</h2>
+
+            <p>Our support team is here to help you.</p>
+
+            <button type="button" id="contactSupportBtn">
+                Contact Support
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- OQAVIRA TERMS OF USE PAGE -->
+<section id="termsOfUsePage" class="help-centre-page hidden">
+
+    <header class="help-centre-header">
+        <button type="button" id="closeTermsPageBtn" class="help-back-btn">
+            ← Back
+        </button>
+
+        <div class="help-brand">
+            <span>O</span>
+            <strong>OQAVIRA</strong>
+        </div>
+
+        <h1>Terms of Use</h1>
+        <p>Rules and responsibilities when using OQAVIRA.</p>
+    </header>
+
+    <div class="help-centre-content legal-content">
+
+        <p><strong>Effective date:</strong> [Insert date before publication]</p>
+
+        <h2>1. About OQAVIRA</h2>
+        <p>
+            OQAVIRA is a platform designed to connect people with services,
+            employment opportunities and business-related tools.
+        </p>
+
+        <h2>2. Acceptance of these Terms</h2>
+        <p>
+            By accessing or using OQAVIRA, you agree to these Terms of Use.
+            If you do not agree, you should stop using the platform.
+        </p>
+
+        <h2>3. User Accounts</h2>
+        <ul>
+            <li>Provide accurate and current registration information.</li>
+            <li>Keep your login details and recovery phrase secure.</li>
+            <li>Do not impersonate another person or organisation.</li>
+            <li>Notify support if you suspect unauthorised account access.</li>
+        </ul>
+
+        <h2>4. Services and Bookings</h2>
+        <p>
+            Users should review service-provider profiles and verification
+            information before making booking decisions. Providers are
+            responsible for the accuracy of their service information and
+            for fulfilling accepted bookings.
+        </p>
+
+        <h2>5. Jobs and Applications</h2>
+        <p>
+            Job seekers are responsible for the accuracy of their applications
+            and CVs. Employers are responsible for providing genuine job
+            information and handling applicant information appropriately.
+            OQAVIRA does not guarantee employment or recruitment outcomes.
+        </p>
+
+        <h2>6. Messaging and User Conduct</h2>
+        <p>
+            Users must not use OQAVIRA to harass, threaten, defraud,
+            impersonate, exploit or distribute unlawful or harmful content.
+        </p>
+
+        <h2>7. Payments and Subscriptions</h2>
+        <p>
+            Where paid features are offered, the applicable prices,
+            subscription periods and payment conditions will be displayed
+            before payment. Payments may be processed by third-party
+            payment providers under their own terms and policies.
+        </p>
+
+        <h2>8. Prohibited Activities</h2>
+        <ul>
+            <li>Fraud, scams and misleading advertisements.</li>
+            <li>Fake job vacancies or fraudulent service listings.</li>
+            <li>Unauthorised access to accounts or platform systems.</li>
+            <li>Uploading unlawful, abusive or malicious material.</li>
+            <li>Misusing another person's personal information.</li>
+        </ul>
+
+        <h2>9. Account Restrictions</h2>
+        <p>
+            OQAVIRA may restrict, suspend or terminate access where there
+            are reasonable grounds to believe that an account violates
+            these Terms or creates a safety, security or legal risk.
+        </p>
+
+        <h2>10. Platform Availability</h2>
+        <p>
+            We aim to keep OQAVIRA available and functioning, but uninterrupted
+            access cannot be guaranteed. Features may be updated, changed
+            or temporarily unavailable.
+        </p>
+
+        <h2>11. Third-Party Services</h2>
+        <p>
+            OQAVIRA may connect with third-party services. Their services
+            are subject to their own terms and privacy policies.
+        </p>
+
+        <h2>12. Limitation of Responsibility</h2>
+        <p>
+            Nothing in these Terms excludes or limits any responsibility
+            that cannot lawfully be excluded under applicable law.
+            The platform's specific responsibilities and limitations
+            must be reviewed before publication.
+        </p>
+
+        <h2>13. Changes to These Terms</h2>
+        <p>
+            Updated Terms may be published on this page. Where required,
+            users will be notified of significant changes.
+        </p>
+
+        <h2>14. Applicable Law</h2>
+        <p>
+            These Terms are intended to operate under the laws of the
+            Federal Republic of Nigeria, subject to applicable legal
+            requirements.
+        </p>
+
+        <h2>15. Contact</h2>
+        <p>
+            For questions about these Terms, contact:
+            <a href="mailto:oqavira.support@gmail.com">
+                oqavira.support@gmail.com
+            </a>
+        </p>
+
+        <p><strong>Draft status:</strong> This document requires legal review before publication.</p>
+
+    </div>
+</section>
+<!-- END OQAVIRA TERMS OF USE PAGE -->
+
+
+<!-- OQAVIRA PRIVACY POLICY PAGE -->
+<section id="privacyPolicyPage" class="help-centre-page hidden">
+
+    <header class="help-centre-header">
+        <button type="button" id="closePrivacyPageBtn" class="help-back-btn">
+            ← Back
+        </button>
+
+        <div class="help-brand">
+            <span>O</span>
+            <strong>OQAVIRA</strong>
+        </div>
+
+        <h1>Privacy Policy</h1>
+        <p>How OQAVIRA handles personal information.</p>
+    </header>
+
+    <div class="help-centre-content legal-content">
+
+        <p><strong>Effective date:</strong> [Insert date before publication]</p>
+
+        <h2>1. Who Operates OQAVIRA?</h2>
+        <p>
+            OQAVIRA is currently operated under the Gaskiya-Logic Tech
+            brand. The legal identity and contact address of the
+            responsible data controller must be confirmed and inserted
+            before this policy is published.
+        </p>
+
+        <h2>2. Information We May Collect</h2>
+        <ul>
+            <li>Account details such as name and email address.</li>
+            <li>Profile information and profile photographs.</li>
+            <li>Job applications, CVs and employer information.</li>
+            <li>Service listings, booking details and related communications.</li>
+            <li>Messages and information users choose to share.</li>
+            <li>Payment references and subscription-related information.</li>
+            <li>Technical information needed to operate and secure the platform.</li>
+        </ul>
+
+        <h2>3. Why We Use Personal Information</h2>
+        <p>
+            Information may be used to create and manage accounts,
+            provide platform features, connect users, process applications
+            and bookings, manage subscriptions, provide support, prevent
+            fraud and meet legal obligations.
+        </p>
+
+        <h2>4. Lawful Reasons for Processing</h2>
+        <p>
+            Depending on the activity, processing may be necessary to
+            provide a requested service or perform a contract, comply
+            with a legal obligation, pursue a legitimate interest where
+            permitted, protect vital interests, or obtain consent where
+            consent is required.
+        </p>
+
+        <h2>5. When Information May Be Shared</h2>
+        <p>
+            Information may be shared with other users when needed for
+            platform features, such as displaying a service profile or
+            sending a job application to an employer. It may also be
+            processed by authorised service providers supporting hosting,
+            database operations, payments, communications and security.
+        </p>
+        <p>
+            The actual providers, information shared and purposes must
+            be confirmed before this policy is finalised.
+        </p>
+
+        <h2>6. Payments</h2>
+        <p>
+            Payments may be handled by an external payment provider.
+            The information OQAVIRA receives and retains depends on
+            the payment integration and must be accurately described
+            before publication.
+        </p>
+
+        <h2>7. Data Storage and Security</h2>
+        <p>
+            We use technical and organisational measures intended to
+            protect personal information. No online system can be
+            guaranteed completely secure.
+        </p>
+        <p>
+            The specific security measures, access controls, backup
+            arrangements and encryption practices must be verified
+            before this policy makes detailed security claims.
+        </p>
+
+        <h2>8. How Long We Keep Information</h2>
+        <p>
+            Information should be retained only for as long as necessary
+            for its stated purpose, legal obligations, dispute resolution
+            and legitimate operational requirements. Specific retention
+            periods for accounts, messages, CVs, bookings and payment
+            records must be confirmed before publication.
+        </p>
+
+        <h2>9. Your Privacy Rights</h2>
+        <p>
+            Subject to applicable law, you may have rights to request
+            access to your personal information, correction, deletion,
+            restriction of processing, data portability, or to object
+            to certain processing. You may also withdraw consent where
+            consent is the lawful basis.
+        </p>
+
+        <h2>10. International Processing</h2>
+        <p>
+            Some service providers may process information outside Nigeria.
+            Any international transfer arrangements and applicable
+            safeguards must be confirmed and explained here.
+        </p>
+
+        <h2>11. Automated Decisions</h2>
+        <p>
+            Any automated decision-making or profiling used by OQAVIRA,
+            including its purpose and possible effects on users, must
+            be disclosed here before publication.
+        </p>
+
+        <h2>12. Children's Information</h2>
+        <p>
+            OQAVIRA's age requirements and procedures for handling
+            children's personal information must be clearly established
+            before launch.
+        </p>
+
+        <h2>13. Complaints and Contact</h2>
+        <p>
+            For privacy questions or requests, contact:
+            <a href="mailto:oqavira.support@gmail.com">
+                oqavira.support@gmail.com
+            </a>
+        </p>
+        <p>
+            You also have the right to lodge a complaint with the
+            Nigeria Data Protection Commission where applicable.
+        </p>
+
+        <h2>14. Changes to This Policy</h2>
+        <p>
+            Changes will be reflected on this page, with notice provided
+            where required by law.
+        </p>
+
+        <p><strong>Draft status:</strong> This document contains items that must be confirmed before publication and requires legal review.</p>
+
+    </div>
+</section>
+<!-- END OQAVIRA PRIVACY POLICY PAGE -->
+
+<!-- END OQAVIRA HELP CENTRE -->
     <!-- FOOTER -->
     <footer class="footer">
 

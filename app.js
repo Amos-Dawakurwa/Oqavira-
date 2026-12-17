@@ -5,6 +5,7 @@
    Supabase Authentication + User Profiles
 ===================================================== */
 
+
 /* =====================================================
    1. SUPABASE CONFIGURATION
 ===================================================== */
@@ -69,6 +70,9 @@ const dashboardFirstName = getElement("dashboardFirstName");
 
 const openProfileBtn = getElement("openProfileBtn");
 const closeProfileBtn = getElement("closeProfileBtn");
+const loginNavBtn = getElement("loginNavBtn");
+const registerNavBtn = getElement("registerNavBtn");
+const headerProfileImage = getElement("headerProfileImage");
 
 const profilePanel = getElement("profilePanel");
 const profileForm = getElement("profileForm");
@@ -1048,7 +1052,7 @@ async function loadUserProfile(user) {
 
     const { data, error } = await supabaseClient
         .from("profiles")
-        .select("first_name, last_name, avatar_url")
+        .select("first_name, last_name, avatar_url, active_role")
         .eq("user_id", user.id)
         .maybeSingle();
 
@@ -1062,7 +1066,6 @@ async function loadUserProfile(user) {
 /* =====================================================
    11. UPDATE DASHBOARD INFORMATION
 ===================================================== */
-
 function updateDashboardProfile(firstName, avatarUrl) {
 
     if (dashboardFirstName) {
@@ -1090,7 +1093,28 @@ function updateDashboardProfile(firstName, avatarUrl) {
     }
 }
 
+/* =====================================================
+   HEADER AUTHENTICATION DISPLAY
+===================================================== */
 
+function updateHeaderSession(isLoggedIn, avatarUrl = null) {
+
+    if (loginNavBtn) {
+        loginNavBtn.classList.toggle("hidden", isLoggedIn);
+    }
+
+    if (registerNavBtn) {
+        registerNavBtn.classList.toggle("hidden", isLoggedIn);
+    }
+
+    if (openProfileBtn) {
+        openProfileBtn.classList.toggle("hidden", !isLoggedIn);
+    }
+
+    if (headerProfileImage && avatarUrl) {
+        headerProfileImage.src = avatarUrl;
+    }
+}
 /* =====================================================
    12. SHOW USER DASHBOARD
 ===================================================== */
@@ -1121,62 +1145,106 @@ async function loadUserRoles(user) {
         .filter(Boolean);
 }
 
-
-
-
-
-
-
-
-
-
-
 async function showDashboard(user) {
 
     if (!user) return;
 
-    if (publicWebsite) {
-        publicWebsite.classList.add("hidden");
-    }
-
-    if (dashboard) {
-        dashboard.classList.remove("hidden");
-    }
-
-    let firstName =
-        user.user_metadata?.first_name || "User";
-
-    let avatarUrl = null;
-
     try {
 
-        const profile = await loadUserProfile(user);
+      console.log("Dashboard user ID:", user.id);
+console.log("Dashboard user ID:", user.id);
 
-        if (profile) {
+// ADD CODE HERE
+const { data: sessionData } =
+    await supabaseClient.auth.getSession();
 
-            firstName =
-                profile.first_name || firstName;
+console.log(
+    "Authenticated session user:",
+    sessionData.session?.user?.id
+);
 
-            avatarUrl =
-                profile.avatar_url || null;
+console.log(
+    "Dashboard function user:",
+    user.id
+);
+ 
 
+const { data: profile, error } = await supabaseClient
+    .from("profiles")
+    .select("first_name, avatar_url, account_status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+if (error) {
+    console.error("Profile lookup details:", error);
+    throw error;
+}
+
+if (!profile) {
+    throw new Error(
+        "No profile found or profile access is blocked for user: " + user.id
+    );
+}
+
+        if (error) throw error;
+
+        if (profile.account_status === "suspended") {
+
+            await supabaseClient.auth.signOut();
+
+            if (dashboard) {
+                dashboard.classList.add("hidden");
+            }
+
+            if (publicWebsite) {
+                publicWebsite.classList.remove("hidden");
+            }
+
+            updateHeaderSession(false);
+
+            showAuthCard(loginCard);
+
+            showMessage(
+                "Your account has been suspended. Please contact OQAVIRA support.",
+                "error"
+            );
+
+            return;
         }
+
+        if (publicWebsite) {
+            publicWebsite.classList.add("hidden");
+        }
+
+        if (dashboard) {
+            dashboard.classList.remove("hidden");
+        }
+
+        const firstName = profile.first_name || "User";
+        const avatarUrl = profile.avatar_url || null;
+
+        updateDashboardProfile(firstName, avatarUrl);
+        updateHeaderSession(true, avatarUrl);
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
 
     } catch (error) {
 
-        console.error("Dashboard profile error:", error);
+        console.error("Dashboard access error:", error);
 
+        showMessage(
+            "Account verification failed: " +
+            (error.message || "Unknown error"),
+            "error"
+        );
+
+        await supabaseClient.auth.signOut();
     }
-
-    updateDashboardProfile(firstName, avatarUrl);
-
-    window.scrollTo({
-        top: 0,
-        behavior: "smooth"
-    });
-
 }
-
+  
 
 /* =====================================================
    13. OPEN PROFILE PANEL
@@ -1191,7 +1259,8 @@ if (openProfileBtn) {
             if (!profilePanel || !profileMessage) return;
 
             profilePanel.classList.remove("hidden");
-
+            loadActiveDashboard();
+displayUserRoles();
             profileMessage.textContent = "Loading profile...";
 
             selectedProfilePicture = null;
@@ -1546,7 +1615,7 @@ addClickListener("logoutBtn", async function() {
             await supabaseClient.auth.signOut();
 
         if (error) throw error;
-
+updateHeaderSession(false);
         if (dashboard) {
             dashboard.classList.add("hidden");
         }
@@ -1607,7 +1676,7 @@ supabaseClient.auth.onAuthStateChange(
             if (dashboard) {
                 dashboard.classList.add("hidden");
             }
-
+updateHeaderSession(false);
             showAuthCard(newPasswordCard);
             return;
         }
@@ -1654,8 +1723,23 @@ supabaseClient.auth.onAuthStateChange(
 ); 
    }                                                                                                                       
 
-                    // Open dashboard
-                    await showDashboard(session.user);
+                    
+         // Register this device's existing encryption identity
+try {
+    await window.oqaviraRegisterDevice();
+    console.log("OQAVIRA device registration completed.");
+} catch (deviceError) {
+    console.error("Device registration error:", deviceError);
+
+    showMessage(
+        "Your account is open, but secure messaging setup needs attention. Please try again.",
+        "error"
+    );
+}
+
+// Open dashboard
+await showDashboard(session.user);
+
 
                 } catch (error) {
 
@@ -1673,7 +1757,7 @@ supabaseClient.auth.onAuthStateChange(
             }, 0);
 
         } else {
-
+updateHeaderSession(false);
             if (dashboard) {
                 dashboard.classList.add("hidden");
             }
@@ -1818,6 +1902,7 @@ async function loadCommunityPosts() {
                 new Date(post.created_at).toLocaleString();
 
             postCard.appendChild(postDate);
+            postCard.appendChild(makeReportButton("post", post.id, post.user_id));
 
             postsContainer.appendChild(postCard);
 
@@ -3446,6 +3531,10 @@ document.querySelectorAll("[data-dashboard]")
                 getElement("jobsMarketplace")
                     .classList.remove("hidden");
 loadJobs();
+            } else if (section === "business") {
+
+                openBusinessSection();
+
             } else {
 
                 alert(
@@ -3496,6 +3585,41 @@ addClickListener("openEmployerApplicantsBtn", () => {
 });
 
 // BACK FROM EMPLOYER APPLICANTS DASHBOARD
+
+// OPEN JOB SEEKER'S APPLICATIONS
+addClickListener("openMyApplicationsBtn", () => {
+
+    dashboardGrid.classList.add("hidden");
+    dashboardWelcome.classList.add("hidden");
+
+    getElement("myApplicationsSection")
+        .classList.remove("hidden");
+
+    loadMyApplications();
+
+    window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+    });
+
+});
+
+// BACK FROM MY APPLICATIONS
+addClickListener("backFromMyApplications", () => {
+
+    getElement("myApplicationsSection")
+        .classList.add("hidden");
+
+    dashboardGrid.classList.remove("hidden");
+    dashboardWelcome.classList.remove("hidden");
+
+    window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+    });
+
+});
+
 addClickListener("backFromApplicants", () => {
 
     getElement("employerApplicantsDashboard")
@@ -3953,6 +4077,177 @@ requirements
 
     displayJobs();
 }
+
+async function loadMyApplications() {
+
+    const list = getElement("myApplicationsList");
+    const message = getElement("myApplicationsMessage");
+
+    if (!list) return;
+
+    list.textContent = "Loading your applications...";
+
+    if (message) message.textContent = "";
+
+    try {
+
+        // Get the logged-in job seeker
+        const { data: authData, error: authError } =
+            await supabaseClient.auth.getUser();
+
+        if (authError) throw authError;
+
+        const user = authData.user;
+
+        if (!user) {
+            throw new Error("Please log in again.");
+        }
+
+        // Get only this user's applications
+        const { data: applications, error: applicationsError } =
+            await supabaseClient
+                .from("job_applications")
+                .select(`
+                    id,
+                    job_id,
+                    applicant_id,
+                    status,
+                    created_at,
+                    conversation_id
+                `)
+                .eq("applicant_id", user.id)
+                .order("created_at", { ascending: false });
+
+        if (applicationsError) throw applicationsError;
+
+        list.replaceChildren();
+
+        if (!applications || applications.length === 0) {
+            list.textContent =
+                "You have not submitted any job applications yet.";
+            return;
+        }
+
+        // Get the related job listings
+        const jobIds = [
+            ...new Set(applications.map(app => app.job_id))
+        ];
+
+        const { data: jobs, error: jobsError } =
+            await supabaseClient
+                .from("job_listings")
+                .select("id, title, employer_id")
+                .in("id", jobIds);
+
+        if (jobsError) throw jobsError;
+
+        const jobMap = {};
+
+        (jobs || []).forEach(job => {
+            jobMap[job.id] = job;
+        });
+
+        // Get employer profiles
+        const employerIds = [
+            ...new Set(
+                (jobs || []).map(job => job.employer_id)
+            )
+        ];
+
+        let profiles = [];
+
+        if (employerIds.length > 0) {
+
+            const { data, error } =
+                await supabaseClient
+                    .from("profiles")
+                    .select("user_id, first_name, last_name")
+                    .in("user_id", employerIds);
+
+            if (error) throw error;
+
+            profiles = data || [];
+        }
+
+        const employerMap = {};
+
+        profiles.forEach(profile => {
+            employerMap[profile.user_id] =
+                `${profile.first_name || ""} ${profile.last_name || ""}`.trim();
+        });
+
+        // Display applications
+        applications.forEach(app => {
+
+            const job = jobMap[app.job_id];
+
+            const card = document.createElement("article");
+            card.className = "job-card";
+
+            const title = document.createElement("h3");
+            title.textContent = job?.title || "Job listing unavailable";
+
+            const employer = document.createElement("p");
+            employer.textContent =
+                "Employer: " +
+                (employerMap[job?.employer_id] || "Employer");
+
+            const status = document.createElement("p");
+            status.textContent =
+                "Status: " + (app.status || "Submitted");
+
+            const date = document.createElement("p");
+            date.textContent =
+                "Applied: " +
+                new Date(app.created_at).toLocaleDateString();
+
+            card.append(title, employer, status, date);
+
+            // Open an existing application conversation
+            if (app.conversation_id) {
+
+                const messageButton =
+                    document.createElement("button");
+
+                messageButton.type = "button";
+                messageButton.className = "btn btn-outline";
+                messageButton.textContent = "Message Employer";
+
+                messageButton.addEventListener("click", async () => {
+
+                    if (!job?.employer_id) return;
+
+                    openPrivateChat(
+                        app.conversation_id,
+                        employerMap[job.employer_id] || "Employer",
+                        job.employer_id
+                    );
+
+                });
+
+                card.appendChild(messageButton);
+            }
+
+            list.appendChild(card);
+
+        });
+
+    } catch (error) {
+
+        console.error("My applications error:", error);
+
+        list.textContent =
+            "Unable to load your applications.";
+
+        if (message) {
+            message.textContent =
+                error.message || "Please try again.";
+        }
+
+    }
+
+}
+
 
 // LOAD EMPLOYER APPLICATIONS
 async function loadEmployerApplications() {
@@ -4518,6 +4813,7 @@ function displayJobs() {
             location,
             description
         );
+        card.appendChild(makeReportButton("job", job.id, job.employer_id));
    
 card.style.cursor = "pointer";
 
@@ -4637,7 +4933,10 @@ jobApplicationForm?.addEventListener("submit", async (event) => {
                 upsert: false
             });
 
-        if (uploadError) throw uploadError;
+        if (uploadError) {
+    console.error("CV STORAGE UPLOAD FAILED:", uploadError);
+    throw new Error("CV upload failed: " + uploadError.message);
+}
 
         // 6. Save application in database
         const { error: applicationError } = await supabaseClient
@@ -4650,6 +4949,7 @@ jobApplicationForm?.addEventListener("submit", async (event) => {
             });
 
         if (applicationError) {
+    console.error("JOB APPLICATION INSERT FAILED:", applicationError);
             // Remove uploaded CV if application saving fails
             await supabaseClient
                 .storage
@@ -4810,11 +5110,429 @@ function updateServicesMap() {
 }
    
     
+/* =====================================================
+   ACTIVE DASHBOARD MANAGEMENT
+===================================================== */
+
+const activeDashboardSelect =
+    document.getElementById("activeDashboardSelect");
+
+const saveActiveDashboardBtn =
+    document.getElementById("saveActiveDashboardBtn");
+
+const activeDashboardStatus =
+    document.getElementById("activeDashboardStatus");
+
+const activeDashboardMessage =
+    document.getElementById("activeDashboardMessage");
+
+const dashboardRoleNames = {
+    customer: "Customer",
+    job_seeker: "Job Seeker",
+    service_provider: "Service Provider",
+    employer: "Employer",
+    business_owner: "Business Owner",
+    admin: "Admin"
+};
+
+
+
+async function loadActiveDashboard() {
+
+    if (!activeDashboardSelect) return;
+
+    try {
+
+        const { data: { user }, error } =
+            await supabaseClient.auth.getUser();
+
+        if (error || !user) {
+            throw new Error("Please log in again.");
+        }
+
+        const roles = await loadUserRoles(user);
+
+        if (!roles.length) {
+            throw new Error("No dashboard roles found.");
+        }
+
+        const profile = await loadUserProfile(user);
+
+        let activeRole = profile?.active_role;
+
+        if (!roles.includes(activeRole)) {
+
+            activeRole = roles.includes("customer")
+                ? "customer"
+                : roles[0];
+}
+            
+
+        activeDashboardSelect.innerHTML = "";
+
+        roles.forEach(role => {
+
+            const option = document.createElement("option");
+
+            option.value = role;
+
+            option.textContent =
+                dashboardRoleNames[role] || role;
+
+            activeDashboardSelect.appendChild(option);
+
+        });
+
+        activeDashboardSelect.value = activeRole;
+
+        activeDashboardStatus.textContent =
+            "Currently using: " +
+            (dashboardRoleNames[activeRole] || activeRole);
+
+    } catch (error) {
+
+        console.error("Active dashboard error:", error);
+
+        activeDashboardStatus.textContent =
+            error.message || "Unable to load dashboard.";
+
+    }
+
+}
+
+/* =====================================================
+   ACTIVATE SELECTED DASHBOARD
+===================================================== */
+
+async function activateRoleDashboard(user, role) {
+
+    // Hide other dashboard screens first
+    [
+        "adminDashboard",
+        "providerDashboard",
+        "employerApplicantsDashboard",
+        "myApplicationsSection",
+        "servicesMarketplace",
+        "jobsMarketplace",
+        "businessMarketplace"
+    ].forEach(id => {
+        document.getElementById(id)?.classList.add("hidden");
+    });
+
+    // Restore the main dashboard
+    dashboard?.classList.remove("hidden");
+    dashboardGrid?.classList.remove("hidden");
+    dashboardWelcome?.classList.remove("hidden");
+
+    // Confirm the role is still assigned and check its status
+    const { data: roleRecords, error } = await supabaseClient
+        .from("user_roles")
+        .select("status, roles(name)")
+        .eq("user_id", user.id);
+
+    if (error) throw error;
+
+    const assignedRole = (roleRecords || []).find(
+        item => item.roles?.name === role
+    );
+
+    if (!assignedRole) {
+        throw new Error("This role is not assigned to your account.");
+    }
+
+    // Admin: always verify with the database RPC
+    if (role === "admin") {
+
+        const { data, error: adminError } =
+            await supabaseClient.rpc("is_admin");
+
+        if (adminError) throw adminError;
+
+        if (data !== true) {
+            throw new Error("Admin access is not authorized.");
+        }
+
+        currentAdminUser = user;
+
+        dashboardGrid?.classList.add("hidden");
+        dashboardWelcome?.classList.add("hidden");
+
+        adminDashboard?.classList.remove("hidden");
+
+        await loadPendingServices();
+        await loadTotalUsers();
+        await loadPendingRoleRequests();
+        await loadPendingProviderApplications();
+        await loadPendingJobs();
+        await loadPendingBusinesses();
+        await loadAdminExtras();
+
+        return;
+    }
+
+    // These roles require approval before dashboard access
+    if (
+        ["service_provider", "employer", "business_owner"]
+            .includes(role) &&
+        assignedRole.status !== "active"
+    ) {
+        throw new Error(
+            "Your " +
+            (dashboardRoleNames[role] || role) +
+            " role is awaiting approval."
+        );
+    }
+
+    // Service Provider
+    if (role === "service_provider") {
+        await openProviderDashboard();
+        return;
+    }
+
+    // Employer
+    if (role === "employer") {
+
+        dashboardGrid?.classList.add("hidden");
+        dashboardWelcome?.classList.add("hidden");
+
+        document.getElementById("employerApplicantsDashboard")
+            ?.classList.remove("hidden");
+
+        await loadEmployerApplications();
+
+        return;
+    }
+
+    // Job Seeker
+    if (role === "job_seeker") {
+
+        dashboardGrid?.classList.add("hidden");
+        dashboardWelcome?.classList.add("hidden");
+
+        document.getElementById("myApplicationsSection")
+            ?.classList.remove("hidden");
+
+        await loadMyApplications();
+
+        return;
+    }
+
+    // Customer and Business Owner use the main dashboard
+    if (role === "customer" || role === "business_owner") {
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+        return;
+    }
+
+    throw new Error("Unknown dashboard role.");
+}
+
+
+
+
+if (saveActiveDashboardBtn) {
+
+    saveActiveDashboardBtn.addEventListener(
+        "click",
+        async function() {
+
+            const selectedRole =
+                activeDashboardSelect?.value;
+
+            if (!selectedRole) return;
+
+            saveActiveDashboardBtn.disabled = true;
+
+            activeDashboardMessage.textContent =
+                "Switching dashboard...";
+
+            try {
+
+                const { data: { user }, error } =
+                    await supabaseClient.auth.getUser();
+
+                if (error || !user) {
+                    throw new Error("Please log in again.");
+                   }
+
+
+const roles = await loadUserRoles(user);
+
+if (!roles.includes(selectedRole)) {
+    throw new Error(
+        "You do not have permission to use this dashboard."
+    );
+}
+
+activeDashboardMessage.textContent =
+    "Opening dashboard...";
+
+await activateRoleDashboard(user, selectedRole);
+
+// Save the preference only after dashboard activation succeeds
+const { error: updateError } =
+    await supabaseClient
+        .from("profiles")
+        .update({ active_role: selectedRole })
+        .eq("user_id", user.id);
+
+if (updateError) throw updateError;
+
+activeDashboardMessage.textContent =
+    "You are now using the " +
+    (dashboardRoleNames[selectedRole] || selectedRole) +
+    " dashboard.";
+
+if (activeDashboardStatus) {
+    activeDashboardStatus.textContent =
+        "Currently using: " +
+        (dashboardRoleNames[selectedRole] || selectedRole);
+}
+  }               catch (error) {
+
+                console.error("Dashboard switch error:", error);
+
+                activeDashboardMessage.textContent =
+                    error.message || "Unable to switch dashboard.";
+
+            } finally {
+
+                saveActiveDashboardBtn.disabled = false;
+
+            }
+
+        }
+    );
+
+}
+
    
     
 
   
           
+/* =====================================================
+   MANAGE USER ROLES
+===================================================== */
+
+const currentRolesList =
+    document.getElementById("currentRolesList");
+
+const addRolesBtn =
+    document.getElementById("addRolesBtn");
+
+const roleManagementMessage =
+    document.getElementById("roleManagementMessage");
+
+
+async function displayUserRoles() {
+
+    if (!currentRolesList) return;
+
+    try {
+
+        const { data: { user }, error } =
+            await supabaseClient.auth.getUser();
+
+        if (error || !user) {
+            throw new Error("Please log in again.");
+        }
+
+        const roles = await loadUserRoles(user);
+
+        currentRolesList.textContent =
+            roles.length
+                ? "Your current roles: " +
+                  roles.map(role =>
+                      role.replaceAll("_", " ")
+                  ).join(", ")
+                : "No roles assigned.";
+
+        document.querySelectorAll(
+            ".available-roles input[type='checkbox']"
+        ).forEach(input => {
+
+            input.checked = false;
+
+            input.disabled = roles.includes(input.value);
+
+        });
+
+    } catch (error) {
+
+        console.error("Role loading error:", error);
+
+        currentRolesList.textContent =
+            "Unable to load your roles.";
+
+    }
+
+}
+
+
+if (addRolesBtn) {
+
+    addRolesBtn.addEventListener("click", async function() {
+
+        const selected = Array.from(
+            document.querySelectorAll(
+                ".available-roles input[type='checkbox']:checked"
+            )
+        ).map(input => input.value);
+
+        if (!selected.length) {
+
+            roleManagementMessage.textContent =
+                "Please select at least one new role.";
+
+            return;
+        }
+
+        addRolesBtn.disabled = true;
+        addRolesBtn.textContent = "Saving...";
+
+        try {
+
+            const { data: { user }, error } =
+                await supabaseClient.auth.getUser();
+
+            if (error || !user) {
+                throw new Error("Please log in again.");
+            }
+
+            const existingRoles = await loadUserRoles(user);
+
+            const combinedRoles = [
+                ...new Set([...existingRoles, ...selected])
+            ];
+
+            await saveUserRoles(user, combinedRoles);
+
+            roleManagementMessage.textContent =
+                "Your role request was submitted successfully.";
+
+            await displayUserRoles();
+
+        } catch (error) {
+
+            console.error("Role update error:", error);
+
+            roleManagementMessage.textContent =
+                error.message || "Unable to update roles.";
+
+        } finally {
+
+            addRolesBtn.disabled = false;
+            addRolesBtn.textContent = "Add Selected Roles";
+
+        }
+
+    });
+
+}
+
           
           
           
@@ -5009,7 +5727,8 @@ if (distanceInfo) {
 card.append(
     price,
     requestButton
-);    
+);
+card.appendChild(makeReportButton("service", service.id, service.provider_id));
 
         servicesList.appendChild(card);
 
@@ -5437,13 +6156,476 @@ const pendingRoleCount =
 
 let currentAdminUser = null;
 
+// ADMIN USER MANAGEMENT
+const adminUserSearch =
+    document.getElementById("adminUserSearch");
+
+const adminUserSearchBtn =
+    document.getElementById("adminUserSearchBtn");
+
+const adminUsersList =
+    document.getElementById("adminUsersList");
+
+const adminUserCount =
+    document.getElementById("adminUserCount");
+
+const adminUserDetails =
+    document.getElementById("adminUserDetails");
+
+// SUSPENDED ACCOUNTS ELEMENTS
+const adminSuspendedList =
+    document.getElementById("adminSuspendedList");
+
+const adminSuspendedCount =
+    document.getElementById("adminSuspendedCount");
+const refreshSuspendedAccountsBtn =
+    document.getElementById("refreshSuspendedAccountsBtn");
+
+
+// LOAD SUSPENDED ACCOUNTS
+async function loadSuspendedAccounts() {
+    if (!adminSuspendedList) return;
+
+    adminSuspendedList.textContent =
+        "Loading suspended accounts...";
+
+    try {
+
+        const { data, error } = await supabaseClient.rpc(
+            "admin_list_suspended_accounts"
+        );
+
+        if (error) throw error;
+
+        adminSuspendedList.replaceChildren();
+
+        if (adminSuspendedCount) {
+            adminSuspendedCount.textContent =
+                `${data.length} Suspended`;
+        }
+
+        if (!data.length) {
+            adminSuspendedList.textContent =
+                "There are currently no suspended accounts.";
+            return;
+        }
+
+        data.forEach(account => {
+
+            const item = document.createElement("div");
+            item.className = "admin-suspended-account";
+
+            const name = [
+                account.first_name,
+                account.last_name
+            ].filter(Boolean).join(" ") || "Unnamed user";
+
+            const heading = document.createElement("h4");
+            heading.textContent = name;
+
+            const username = document.createElement("p");
+            username.textContent =
+                `Username: ${account.username || "Not set"}`;
+
+            const status = document.createElement("p");
+            status.textContent =
+                `Status: ${account.account_status}`;
+
+            const manageBtn = document.createElement("button");
+            manageBtn.type = "button";
+            manageBtn.className = "btn btn-gold";
+            manageBtn.textContent = "Manage Account";
+
+            manageBtn.addEventListener("click", async () => {
+
+                if (!account.username) {
+                    alert("This account has no username to search.");
+                    return;
+                }
+
+                adminUserSearch.value = account.username;
+
+                await searchAdminUsers();
+
+                const matchingUser = [
+                    ...adminUsersList.querySelectorAll("button")
+                ].find(button =>
+                    button.dataset.userId === account.user_id
+                );
+
+                if (matchingUser) {
+                    matchingUser.click();
+                }
+
+            });
+
+            item.append(
+                heading,
+                username,
+                status,
+                manageBtn
+            );
+
+            adminSuspendedList.appendChild(item);
+
+        });
+
+    } catch (error) {
+
+        console.error("Suspended accounts loading error:", error);
+
+        adminSuspendedList.textContent =
+            error.message || "Unable to load suspended accounts.";
+
+    }
+}
+
+// CONNECT REFRESH BUTTON
+refreshSuspendedAccountsBtn?.addEventListener(
+    "click",
+    loadSuspendedAccounts
+);
+
+// LOAD SELECTED USER'S ROLE STATUSES
+async function loadAdminUserRoles(userId) {
+    adminUserDetails
+        .querySelector(".admin-user-roles")
+        ?.remove();
+    const rolesContainer = document.createElement("div");
+    rolesContainer.className = "admin-user-roles";
+
+    const heading = document.createElement("h4");
+    heading.textContent = "Role Management";
+
+    const statusMessage = document.createElement("p");
+    statusMessage.textContent = "Loading roles...";
+
+    rolesContainer.append(heading, statusMessage);
+    adminUserDetails.appendChild(rolesContainer);
+
+    try {
+
+        const { data, error } = await supabaseClient.rpc(
+            "admin_get_user_roles",
+            { p_user_id: userId }
+        );
+
+        if (error) throw error;
+
+        rolesContainer.replaceChildren(heading);
+
+        if (!data || !data.length) {
+            const empty = document.createElement("p");
+            empty.textContent = "No assigned roles found.";
+            rolesContainer.appendChild(empty);
+            return;
+        }
+// CONNECT REFRESH BUTTOn
+        data.forEach(role => {
+
+            const roleRow = document.createElement("div");
+            roleRow.className = "admin-role-row";
+
+            const roleInfo = document.createElement("p");
+            roleInfo.textContent =
+                `${role.role_name}: ${role.role_status}`;
+
+            roleRow.appendChild(roleInfo);
+
+            const reviewableRoles = [
+                "service_provider",
+                "employer",
+                "business_owner"
+            ];
+
+            if (
+                role.role_status === "pending" &&
+                reviewableRoles.includes(role.role_name)
+            ) {
+
+                const approveBtn = document.createElement("button");
+                approveBtn.type = "button";
+                approveBtn.textContent = "Activate";
+                approveBtn.className = "btn btn-gold";
+
+                approveBtn.addEventListener("click", async () => {
+
+                    await reviewRoleApplication({
+                        user_id: userId,
+                        role_name: role.role_name
+                    }, "active");
+
+                    await loadAdminUserRoles(userId);
+                });
+
+                const rejectBtn = document.createElement("button");
+                rejectBtn.type = "button";
+                rejectBtn.textContent = "Reject";
+                rejectBtn.className = "btn btn-danger";
+
+                rejectBtn.addEventListener("click", async () => {
+
+                    await reviewRoleApplication({
+                        user_id: userId,
+                        role_name: role.role_name
+                    }, "rejected");
+
+                    await loadAdminUserRoles(userId);
+                });
+
+                roleRow.append(approveBtn, rejectBtn);
+            }
+
+            rolesContainer.appendChild(roleRow);
+        });
+
+    } catch (error) {
+
+        console.error("Admin role loading error:", error);
+        statusMessage.textContent =
+            error.message || "Unable to load user roles.";
+    }
+}
+async function searchAdminUsers() {
+
+    if (!adminUsersList) return;
+
+    const searchTerm = adminUserSearch?.value.trim() || "";
+
+    adminUsersList.textContent = "Searching users...";
+    adminUserDetails?.classList.add("hidden");
+
+    if (adminUserSearchBtn) {
+        adminUserSearchBtn.disabled = true;
+    }
+
+    try {
+
+        const { data, error } = await supabaseClient.rpc(
+            "admin_search_users",
+            { p_search: searchTerm }
+        );
+
+        if (error) throw error;
+
+        adminUsersList.replaceChildren();
+
+        if (adminUserCount) {
+            adminUserCount.textContent =
+                `${data.length} Users`;
+        }
+
+        if (!data.length) {
+            adminUsersList.textContent = "No users found.";
+            return;
+        }
+
+        data.forEach(user => {
+
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "admin-user-result";
+button.dataset.userId = user.user_id;
+            const name = [
+                user.first_name,
+                user.last_name
+            ].filter(Boolean).join(" ") || "Unnamed user";
+
+            button.textContent =
+                `${name} · ${user.username || "No username"}`;
+
+            button.addEventListener("click", () => {
+if (!adminUserDetails) return;
+
+adminUserDetails.replaceChildren();
+                
+                const heading = document.createElement("h3");
+                heading.textContent = name;
+
+                const username = document.createElement("p");
+                username.textContent =
+                    `Username: ${user.username || "Not set"}`;
+      const accountId = document.createElement("p");
+accountId.textContent = `Account ID: ${user.user_id}`;              
+
+   const activeRole = document.createElement("p");
+activeRole.textContent =
+    `Active role: ${user.active_role || "None"}`;
+
+const roles = document.createElement("p");
+roles.textContent =
+    `Assigned roles: ${
+        user.assigned_roles?.join(", ") || "None"
+    }`;             
+
+adminUserDetails.append(
+    heading,
+    username,
+    accountId,
+    activeRole,
+    roles
+);           adminUserDetails.classList.remove("hidden")
+
+
+
+
+// ACCOUNT SUSPEND / RESTORE BUTTON
+
+const accountActionBtn = document.createElement("button");
+
+accountActionBtn.type = "button";
+accountActionBtn.className = "btn btn-danger";
+accountActionBtn.textContent = "Loading account status...";
+
+adminUserDetails.appendChild(accountActionBtn);
+
+let currentAccountStatus = null;
+
+async function loadAccountStatus() {
+
+    const { data, error } = await supabaseClient.rpc(
+        "admin_get_account_status",
+        {
+            p_user_id: user.user_id
+        }
+    );
+
+    if (error) throw error;
+
+    currentAccountStatus = data;
+
+    accountActionBtn.textContent =
+        currentAccountStatus === "active"
+            ? "Suspend Account"
+            : "Restore Account";
+
+    accountActionBtn.className =
+        currentAccountStatus === "active"
+            ? "btn btn-danger"
+            : "btn btn-gold";
+}
+
+
+
+loadAccountStatus().catch(error => {
+    console.error("Account status error:", error);
+    accountActionBtn.textContent = "Unable to load status";
+    accountActionBtn.disabled = true;
+});
+
+
+accountActionBtn.addEventListener("click", async () => {
+
+    const newStatus =
+        currentAccountStatus === "active"
+            ? "suspended"
+            : "active";
+
+    let suspensionReason = "";
+
+    if (newStatus === "suspended") {
+
+        // REQUIRE A REASON WHEN SUSPENDING
+        suspensionReason = await askAdminReason({
+            title: "Suspend this account?",
+            message: "They are signed out and blocked from signing in until restored.",
+            confirmText: "Suspend",
+            danger: true,
+            quick: ["Scam or fraud", "Harassment", "Spam", "Fake identity"]
+        });
+
+        if (suspensionReason === null) {
+            return;
+        }
+
+    } else if (!confirm("Restore this account?")) {
+        return;
+    }
+
+    accountActionBtn.disabled = true;
+
+    try {
+
+        const { error } = await supabaseClient.rpc(
+            "admin_set_account_status",
+            {
+                p_user_id: user.user_id,
+                p_status: newStatus,
+                p_reason: suspensionReason
+            }
+        );
+
+        if (error) throw error;
+
+        await loadAccountStatus();
+        await loadSuspendedAccounts();
+        loadAdminExtras();
+
+        alert(`Account ${newStatus} successfully.`);
+
+    } catch (error) {
+
+        console.error(error);
+        alert(error.message || "Unable to update account.");
+
+    } finally {
+
+        accountActionBtn.disabled = false;
+    }
+});
+
+
+
+
+
+
+
+;loadAdminUserRoles(user.user_id);
+    
+            });
+
+ adminUsersList.appendChild(button);     
+        });
+
+    } catch (error) {
+
+        console.error("Admin user search error:", error);
+        adminUsersList.textContent =
+            error.message || "Unable to search users.";
+
+    } finally {
+
+        if (adminUserSearchBtn) {
+            adminUserSearchBtn.disabled = false;
+        }
+    }
+}
+
+
+adminUserSearchBtn?.addEventListener(
+    "click",
+    searchAdminUsers
+);
+
+adminUserSearch?.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        searchAdminUsers();
+    }
+});
+
 
 // SHOW ADMIN MESSAGES
 function showAdminMessage(message, isError = false) {
-    if (!adminMessage) return;
+    if (!adminMessage) {
+        if (typeof admToast === "function") admToast(message, isError);
+        return;
+    }
 
     adminMessage.textContent = message;
     adminMessage.style.color = isError ? "#dc2626" : "#0b2f5f";
+
+    if (typeof admToast === "function") admToast(message, isError);
 }
 
 
@@ -5568,6 +6750,206 @@ async function loadPendingRoleRequests() {
 }
 
 
+/* =========================================
+   OQAVIRA ADMIN NOTIFICATIONS
+========================================= */
+
+(function setupAdminNotifications() {
+
+    const bell = document.getElementById("adminNotificationsBtn");
+    const headerActions = document.querySelector(
+        "#adminDashboard .admin-topbar-actions"
+    );
+
+    if (!bell || !headerActions) return;
+
+    // Create notification count
+    const badge = document.createElement("span");
+    badge.id = "adminNotificationCount";
+    badge.className = "admin-notification-count hidden";
+    bell.style.position = "relative";
+    bell.appendChild(badge);
+
+    // Create notification panel
+    const panel = document.createElement("div");
+    panel.id = "adminNotificationPanel";
+    panel.className = "admin-notification-panel hidden";
+    panel.setAttribute("aria-live", "polite");
+
+    headerActions.appendChild(panel);
+
+    const notificationSources = [
+        {
+            title: "Service submissions",
+            view: "adminServices",
+            load: async () => {
+                const { count, error } = await supabaseClient
+                    .from("services")
+                    .select("id", { count: "exact", head: true })
+                    .eq("is_verified", false)
+                    .eq("is_active", true);
+
+                if (error) throw error;
+                return count || 0;
+            }
+        },
+        {
+            title: "Job approvals",
+            view: "adminJobs",
+            load: async () => {
+                const { count, error } = await supabaseClient
+                    .from("job_listings")
+                    .select("id", { count: "exact", head: true })
+                    .eq("status", "pending");
+
+                if (error) throw error;
+                return count || 0;
+            }
+        },
+        {
+            title: "Business approvals",
+            view: "adminBusinesses",
+            load: async () => {
+                const { count, error } = await supabaseClient
+                    .from("businesses")
+                    .select("id", { count: "exact", head: true })
+                    .eq("status", "pending");
+
+                if (error) throw error;
+                return count || 0;
+            }
+        },
+        {
+            title: "Role applications",
+            view: "adminRoles",
+            load: async () => {
+                const { data, error } = await supabaseClient
+                    .rpc("admin_list_pending_role_requests");
+
+                if (error) throw error;
+                return (data || []).length;
+            }
+        },
+        {
+            title: "Provider verifications",
+            view: "adminVerification",
+            load: async () => {
+                const { data, error } = await supabaseClient
+                    .rpc("admin_list_pending_provider_applications");
+
+                if (error) throw error;
+                return (data || []).length;
+            }
+        },
+        {
+            title: "Open reports",
+            view: "adminReports",
+            load: async () => {
+                const { data, error } = await supabaseClient
+                    .rpc("admin_list_reports", { p_status: "open" });
+
+                if (error) throw error;
+                return (data || []).length;
+            }
+        }
+    ];
+
+    async function refreshAdminNotifications() {
+
+        panel.textContent = "Checking pending submissions...";
+
+        let total = 0;
+        const results = [];
+
+        for (const source of notificationSources) {
+            try {
+                const count = await source.load();
+                total += count;
+
+                results.push({
+                    ...source,
+                    count,
+                    failed: false
+                });
+
+            } catch (error) {
+                console.error(
+                    "Notification error:",
+                    source.title,
+                    error
+                );
+
+                results.push({
+                    ...source,
+                    count: 0,
+                    failed: true
+                });
+            }
+        }
+
+        badge.textContent = total > 99 ? "99+" : String(total);
+        badge.classList.toggle("hidden", total === 0);
+
+        panel.replaceChildren();
+
+        const heading = document.createElement("h3");
+        heading.textContent = "Admin Notifications";
+        panel.appendChild(heading);
+
+        results.forEach(item => {
+
+            const row = document.createElement("button");
+            row.type = "button";
+            row.className = "admin-notification-item";
+
+            if (item.failed) {
+                row.textContent = item.title + " — Unable to check";
+                row.disabled = true;
+            } else {
+                row.textContent =
+                    item.title + " — " + item.count + " pending";
+
+                row.addEventListener("click", () => {
+                    const link = document.querySelector(
+                        '#adminDashboard .admin-nav-link[href="#' +
+                        item.view + '"]'
+                    );
+
+                    if (link) link.click();
+
+                    panel.classList.add("hidden");
+                });
+            }
+
+            panel.appendChild(row);
+        });
+
+        const refresh = document.createElement("button");
+        refresh.type = "button";
+        refresh.textContent = "Refresh Notifications";
+        refresh.className = "btn btn-gold";
+
+        refresh.addEventListener(
+            "click",
+            refreshAdminNotifications
+        );
+
+        panel.appendChild(refresh);
+    }
+
+    bell.addEventListener("click", async () => {
+
+        const isOpening = panel.classList.contains("hidden");
+
+        panel.classList.toggle("hidden");
+
+        if (isOpening) {
+            await refreshAdminNotifications();
+        }
+    });
+
+})();
+
 
 
 // ==========================================
@@ -5619,8 +7001,7 @@ async function loadPendingProviderApplications() {
         applications.forEach(application => {
 
             const card = document.createElement("div");
-            card.className = "admin-stat-card";
-
+            card.className = "admin-stat-card provider-verification-card";
             const applicant = document.createElement("h3");
             applicant.textContent =
                 `${application.first_name || "Unknown"} ${application.last_name || ""}`;
@@ -5776,6 +7157,23 @@ rejectBtn.addEventListener("click", async function() {
 
 });
 
+
+const documentActions = document.createElement("div");
+documentActions.className = "provider-document-actions";
+
+documentActions.append(
+    certificateBtn,
+    identityBtn
+);
+
+const reviewActions = document.createElement("div");
+reviewActions.className = "provider-review-actions";
+
+reviewActions.append(
+    approveBtn,
+    rejectBtn
+);
+
 card.append(
     applicant,
     category,
@@ -5783,43 +7181,41 @@ card.append(
     area,
     skills,
     bio,
-    certificateBtn,
-    identityBtn,
-    approveBtn,
-    rejectBtn
+    documentActions,
+    reviewActions
+    
+    
 );
 
-            pendingProviderApplicationsList.appendChild(card);
+pendingProviderApplicationsList.appendChild(card);
 
-        });
-        
-        
+}); // End applications.forEach
 
-} catch (error) {
+    } catch (error) {
 
-    console.error(
-        "Provider applications loading error:",
-        JSON.stringify(error, null, 2)
-    );
+        const errorDetails =
+            error.message ||
+            error.details ||
+            error.hint ||
+            JSON.stringify(error);
 
-    const errorDetails =
-        error.message ||
-        error.details ||
-        error.hint ||
-        JSON.stringify(error);
+        pendingProviderApplicationsList.textContent =
+            "Unable to load provider applications.";
 
-    pendingProviderApplicationsList.textContent =
-        "Unable to load provider applications.";
+        if (providerVerificationAdminMessage) {
+            providerVerificationAdminMessage.textContent =
+                errorDetails;
+        }
 
-    if (providerVerificationAdminMessage) {
-        providerVerificationAdminMessage.textContent =
-            errorDetails;
     }
 
-}
-}
+} // End loadPendingProviderApplications
 
     
+    
+    
+    
+        
 
 // REFRESH PROVIDER APPLICATIONS
 
@@ -5827,12 +7223,6 @@ refreshProviderApplicationsBtn?.addEventListener(
     "click",
     loadPendingProviderApplications
 );
-
-
-
-
-
-
 
 
 // REVIEW ROLE APPLICATION
@@ -5937,10 +7327,11 @@ async function loadPendingJobs() {
             updateJobStatus(job.id, "approved")
         );
 
-        reject.addEventListener("click", () => {
-            if (confirm("Are you sure you want to reject this job?")) {
-                updateJobStatus(job.id, "rejected");
-            }
+        reject.addEventListener("click", async () => {
+            const why = await askRejectionReason();
+            if (why === null) return;
+            await updateJobStatus(job.id, "rejected");
+            await saveRejectionReason("job", job.id, why);
         });
 
         card.append(
@@ -6021,6 +7412,9 @@ openAdminDashboard?.addEventListener("click", async function() {
     await loadPendingRoleRequests();
     await loadPendingProviderApplications();
 await loadPendingJobs();
+    await loadPendingBusinesses();
+    await loadSuspendedAccounts();
+    await loadAdminExtras();
 });
 
 
@@ -6032,9 +7426,7 @@ await loadPendingJobs();
 
 // OPEN SERVICE PROVIDER DASHBOARD
 
-    
-    // OPEN SERVICE PROVIDER DASHBOARD
-async function openProviderDashboard() {
+ async function openProviderDashboard() {
 
     const providerDashboard =
         document.getElementById("providerDashboard");
@@ -6043,69 +7435,47 @@ async function openProviderDashboard() {
         console.error("Provider dashboard not found.");
         return;
     }
-    
-    
-    // BACK TO MAIN USER DASHBOARD
-
-const providerBackToDashboard =
-    document.getElementById("providerBackToDashboard");
-
-providerBackToDashboard?.addEventListener("click", function() {
-
-    // Hide provider dashboard
-    document.getElementById("providerDashboard")
-        ?.classList.add("hidden");
-
-    // Hide verification section if open
-    document.getElementById("providerVerificationSection")
-        ?.classList.add("hidden");
-
-    // Restore main user dashboard
-    document.querySelector(".dashboard-grid")
-        ?.classList.remove("hidden");
-
-    document.querySelector(".dashboard-welcome")
-        ?.classList.remove("hidden");
-
-    // Return to top
-    window.scrollTo({
-        top: 0,
-        behavior: "smooth"
-    });
-
-});
-    
-    
-    
-    
 
     // HIDE MAIN DASHBOARD
-    if (dashboardGrid) {
-        dashboardGrid.classList.add("hidden");
-    }
-
-    if (dashboardWelcome) {
-        dashboardWelcome.classList.add("hidden");
-    }
+    dashboardGrid?.classList.add("hidden");
+    dashboardWelcome?.classList.add("hidden");
 
     // HIDE SERVICES MARKETPLACE
-    if (servicesMarketplace) {
-        servicesMarketplace.classList.add("hidden");
-    }
+    servicesMarketplace?.classList.add("hidden");
 
     // HIDE ADMIN DASHBOARD
-    if (adminDashboard) {
-        adminDashboard.classList.add("hidden");
-    }
+    adminDashboard?.classList.add("hidden");
 
     // SHOW PROVIDER DASHBOARD
     providerDashboard.classList.remove("hidden");
 
     // LOAD PROVIDER BOOKINGS
     await loadProviderBookings();
-
 }
 
+
+// PROVIDER DASHBOARD BACK BUTTON
+const providerBackToDashboard =
+    document.getElementById("providerBackToDashboard");
+
+providerBackToDashboard?.addEventListener("click", function() {
+
+    document.getElementById("providerDashboard")
+        ?.classList.add("hidden");
+
+    document.getElementById("providerVerificationSection")
+        ?.classList.add("hidden");
+
+    dashboardGrid?.classList.remove("hidden");
+    dashboardWelcome?.classList.remove("hidden");
+
+    window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+    });
+
+});
+ 
 
 // ACCEPT OR DECLINE A BOOKING
 async function updateProviderBookingStatus(bookingId, newStatus, button) {
@@ -6178,10 +7548,25 @@ openProviderDashboardBtn?.addEventListener("click", async function() {
 
         const roles = await loadUserRoles(user);
 
-        if (!roles.includes("service_provider")) {
-            alert("Access denied. Service Provider role required.");
-            return;
-        }
+     if (!roles.includes("service_provider")) {
+    alert("Access denied. Service Provider role required.");
+    return;
+}
+
+const { data: providerRole, error: roleError } =
+    await supabaseClient
+        .from("user_roles")
+        .select("status, roles!inner(name)")
+        .eq("user_id", user.id)
+        .eq("roles.name", "service_provider")
+        .maybeSingle();
+
+if (roleError) throw roleError;
+
+if (!providerRole || providerRole.status !== "active") {
+    alert("Your Service Provider account is awaiting approval.");
+    return;
+}   
 
         await openProviderDashboard();
 
@@ -6518,13 +7903,11 @@ async function loadPendingServices() {
 
         rejectButton.addEventListener("click", async function() {
 
-            const confirmed = window.confirm(
-                "Reject this service? It will be made inactive and hidden from the marketplace."
-            );
+            const why = await askRejectionReason();
+            if (why === null) return;
 
-            if (!confirmed) return;
-
-            await updateServiceApproval(service.id, false, approveButton, rejectButton);
+            const done = await updateServiceApproval(service.id, false, approveButton, rejectButton);
+            if (done) await saveRejectionReason("service", service.id, why);
         });
 
         card.append(
@@ -6579,7 +7962,7 @@ async function updateServiceApproval(serviceId, approved, approveButton, rejectB
         );
 
         await loadPendingServices();
-        
+        return true;
 
     } catch (error) {
 
@@ -6592,6 +7975,7 @@ async function updateServiceApproval(serviceId, approved, approveButton, rejectB
 
         approveButton.disabled = false;
         rejectButton.disabled = false;
+        return false;
 
     }
 
@@ -7720,16 +9104,16 @@ window.oqaviraCreateDeviceKeyPackage = async function (
         keySignature: oqaviraToBase64(signature)
     };
 };
-
-
 window.oqaviraOpenDeviceKeyPackage = async function (
     keyPackage,
     senderPublicKey,
     senderSigningPublicKey,
     identity,
     conversationId,
-    keyVersion = 1
+    keyVersion = 1,
+    options = {}
 ) {
+
     if (
         !keyPackage ||
         !senderPublicKey ||
@@ -7797,25 +9181,27 @@ try {
         rawKey,
         keyVersion
     );
-
+if (!options.localOnly) {
     await window.oqaviraUploadEncryptedRecoveryBackup();
-
+}
     console.log(
-        "Received conversation key backed up locally and in the cloud."
-    );
-
+    options.localOnly
+        ? "Conversation key saved to local backup only."
+        : "Conversation key saved locally and synced to cloud."
+);
 } catch (backupError) {
     console.error(
         "Received conversation key backup/sync failed:",
         backupError.message
     );
+
+    if (options.localOnly) {
+        throw backupError;
+    }
 }
     return crypto.subtle.importKey(
         "raw",
-        rawKey,
-        
-        
-        
+        rawKey,      
                 { name: "AES-GCM" },
         false,
         ["encrypt", "decrypt"]
@@ -8103,15 +9489,166 @@ const allDevices = [
 
 console.log("OQAVIRA conversation key distribution ready.");
  
+/* =====================================
+   OQAVIRA RECOVER CONVERSATION KEY
+   FROM RESTORED LOCAL BACKUP
+   VERSION 1
+===================================== */
 
+window.oqaviraGetConversationKeyFromLocalBackup =
+async function (conversationId) {
 
+    let db;
 
-
-
-
-
-window.oqaviraGetConversationKey = async function (conversationId) {
     try {
+        if (!conversationId) {
+            throw new Error("Conversation ID is required.");
+        }
+
+        const { data: authData, error: authError } =
+            await supabaseClient.auth.getUser();
+
+        if (authError) throw authError;
+
+        const user = authData.user;
+
+        if (!user) {
+            throw new Error("Please log in first.");
+        }
+
+        // Open OQAVIRA's existing secure database.
+        db = await new Promise((resolve, reject) => {
+
+            const request = indexedDB.open(
+                "OQAVIRA_SECURE_KEYS",
+                1
+            );
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+
+        if (!db.objectStoreNames.contains("identities")) {
+            throw new Error("Secure recovery storage is unavailable.");
+        }
+
+        const recordKey = "recovery-backup:" + user.id;
+
+        // Retrieve the restored recovery record.
+        const record = await new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "identities",
+                "readonly"
+            );
+
+            const request = transaction
+                .objectStore("identities")
+                .get(recordKey);
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+
+        if (
+            !record ||
+            record.userId !== user.id ||
+            !record.key ||
+            !record.localBackup
+        ) {
+            throw new Error(
+                "No usable restored conversation backup was found."
+            );
+        }
+
+        // Decrypt the locally stored conversation collection.
+        const aad = new TextEncoder().encode(
+            "OQAVIRA-LOCAL-BACKUP-V1|" + user.id
+        );
+
+        const decrypted = await crypto.subtle.decrypt(
+            {
+                name: "AES-GCM",
+                iv: oqaviraFromBase64(record.localBackup.iv),
+                additionalData: aad
+            },
+            record.key,
+            oqaviraFromBase64(record.localBackup.ciphertext)
+        );
+
+        const backupData = JSON.parse(
+            new TextDecoder().decode(decrypted)
+        );
+
+        if (
+            backupData.version !== 1 ||
+            backupData.userId !== user.id ||
+            !backupData.conversations
+        ) {
+            throw new Error("Conversation backup verification failed.");
+        }
+
+        // Find the requested conversation.
+        const savedConversation =
+            backupData.conversations[conversationId];
+
+        if (!savedConversation || !savedConversation.key) {
+            throw new Error(
+                "This conversation was not found in your recovery backup."
+            );
+        }
+
+        // Convert the original key back into its binary form.
+        const rawKey = oqaviraFromBase64(
+            savedConversation.key
+        );
+
+        if (rawKey.length !== 32) {
+            throw new Error("Recovered conversation key is invalid.");
+        }
+
+        // Import the original AES-GCM conversation key.
+        const conversationKey = await crypto.subtle.importKey(
+            "raw",
+            rawKey,
+            {
+                name: "AES-GCM",
+                length: 256
+            },
+            false,
+            ["encrypt", "decrypt"]
+        );
+
+        console.log(
+            "Conversation key recovered from local backup."
+        );
+
+        return conversationKey;
+
+    } catch (error) {
+
+        console.error(
+            "Local conversation-key recovery failed:",
+            error
+        );
+
+        throw error;
+
+    } finally {
+
+        if (db) db.close();
+
+    }
+};
+
+console.log("OQAVIRA local conversation-key recovery ready.");
+
+window.oqaviraGetConversationKey = async function (
+    conversationId,
+    options = {}
+) {
+
+try {
         const { data: authData, error: authError } =
             await supabaseClient.auth.getUser();
 
@@ -8139,15 +9676,20 @@ window.oqaviraGetConversationKey = async function (conversationId) {
             .eq("recipient_device_id", identity.deviceId)
             .order("created_at", { ascending: false })
             .limit(1);
+      if (error) {
+    throw error;
+}
 
-        if (error) throw error;
+if (!packages || packages.length === 0) {
 
-        if (!packages || packages.length === 0) {
-            throw new Error(
-                "No encryption key found for this device."
-            );
-        }
+    console.warn(
+        "No Supabase device key found. Checking local recovery backup..."
+    );
 
+    return await window.oqaviraGetConversationKeyFromLocalBackup(
+        conversationId
+    );
+} 
         const keyRow = packages[0];
 
         const senderDevices =
@@ -8178,9 +9720,9 @@ window.oqaviraGetConversationKey = async function (conversationId) {
         senderDevice.signingPublicKey,
         identity,
         conversationId,
-        keyRow.key_version
+        keyRow.key_version,
+        options
     );
-            
 
         console.log("Conversation key retrieved successfully.");
 
@@ -8197,14 +9739,132 @@ window.oqaviraGetConversationKey = async function (conversationId) {
 };
 
 console.log("OQAVIRA conversation key retrieval ready.");
+// REBUILD LOCAL ENCRYPTED CONVERSATION BACKUP
+window.oqaviraRebuildLocalRecoveryBackup = async function () {
 
+    const { data: authData, error: authError } =
+        await supabaseClient.auth.getUser();
 
+    if (authError) throw authError;
 
+    const user = authData.user;
 
+    if (!user) {
+        throw new Error("Please log in first.");
+    }
 
+    const identity =
+        await window.oqaviraEnsureSigningIdentity();
 
+    if (!identity || !identity.deviceId) {
+        throw new Error("Device identity is unavailable.");
+    }
 
+    if (identity.userId !== user.id) {
+        throw new Error("Device identity does not match this account.");
+    }
 
+    const { data: packages, error } =
+        await supabaseClient
+            .from("conversation_device_keys")
+            .select("conversation_id")
+            .eq("recipient_user_id", user.id)
+            .eq("recipient_device_id", identity.deviceId);
+
+    if (error) throw error;
+
+    const conversationIds = [
+        ...new Set(
+            (packages || [])
+                .map(item => item.conversation_id)
+                .filter(Boolean)
+        )
+    ];
+
+    if (!conversationIds.length) {
+        throw new Error(
+            "No existing conversation keys were found for this device."
+        );
+    }
+
+    let successful = 0;
+    let failed = 0;
+
+    for (const conversationId of conversationIds) {
+
+        try {
+
+   await window.oqaviraGetConversationKey(
+    conversationId,
+    { localOnly: true }
+);
+
+// Confirm the key can actually be read from the encrypted backup.
+await window.oqaviraGetConversationKeyFromLocalBackup(
+    conversationId
+);
+
+successful++;
+        } catch (error) {
+
+            failed++;
+
+            console.warn(
+                "Could not recover one conversation key:",
+                error.message
+            );
+        }
+    }
+
+    return {
+        total: conversationIds.length,
+        successful,
+        failed
+    };
+};
+
+console.log("OQAVIRA local recovery rebuild function ready.");
+// CONNECT LOCAL RECOVERY BACKUP REBUILD BUTTON
+const rebuildLocalBackupBtn = document.getElementById(
+    "rebuildLocalRecoveryBackupBtn"
+);
+
+const rebuildBackupStatus = document.getElementById(
+    "rebuildRecoveryBackupStatus"
+);
+
+if (rebuildLocalBackupBtn && rebuildBackupStatus) {
+
+    rebuildLocalBackupBtn.addEventListener("click", async function () {
+
+        rebuildLocalBackupBtn.disabled = true;
+        rebuildBackupStatus.textContent =
+            "Rebuilding encrypted local backup. Please wait...";
+
+        try {
+
+            const result =
+                await window.oqaviraRebuildLocalRecoveryBackup();
+
+            rebuildBackupStatus.textContent =
+                `Finished: ${result.successful} of ${result.total} conversations saved. ${result.failed} failed.`;
+
+        } catch (error) {
+
+            console.error("Recovery rebuild failed:", error);
+
+            rebuildBackupStatus.textContent =
+                "Rebuild failed: " + error.message;
+
+        } finally {
+
+            rebuildLocalBackupBtn.disabled = false;
+
+        }
+
+    });
+
+}
 
 
 window.testOqaviraMessagingEncryption = async function () {
@@ -8354,15 +10014,99 @@ const recoveryPhrasePanel =
     document.getElementById("recoveryPhrasePanel");
 
 if (openRecoverySetupBtn && recoveryPhrasePanel) {
-
-    openRecoverySetupBtn.addEventListener("click", function () {
+    openRecoverySetupBtn.addEventListener("click", async function () {
 
         recoveryPhrasePanel.classList.toggle("hidden");
 
+        const restoreCard = document.getElementById("restoreRecoveryCard");
+
+        if (!recoveryPhrasePanel.classList.contains("hidden")) {
+            restoreCard?.classList.remove("hidden");
+
+            if (window.oqaviraLoadRecoveryQuestions) {
+                await window.oqaviraLoadRecoveryQuestions();
+            }
+        }
+
     });
-
 }
+// TEMPORARY READ-ONLY RECOVERY BACKUP CHECK
+const checkRecoveryBackupBtn =
+    document.getElementById("checkRecoveryBackupBtn");
 
+const recoveryBackupCheckStatus =
+    document.getElementById("recoveryBackupCheckStatus");
+
+if (checkRecoveryBackupBtn && recoveryBackupCheckStatus) {
+
+    checkRecoveryBackupBtn.addEventListener("click", async function () {
+
+        recoveryBackupCheckStatus.textContent = "Checking backup...";
+
+        try {
+            const { data, error } =
+                await supabaseClient.auth.getUser();
+
+            if (error) throw error;
+
+            const user = data.user;
+
+            if (!user) {
+                throw new Error("Please log in first.");
+            }
+
+            const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(
+                    "OQAVIRA_SECURE_KEYS",
+                    1
+                );
+
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+
+            if (!db.objectStoreNames.contains("identities")) {
+                db.close();
+                throw new Error("Local recovery storage is unavailable.");
+            }
+
+            const record = await new Promise((resolve, reject) => {
+                const transaction = db.transaction(
+                    "identities",
+                    "readonly"
+                );
+
+                const request = transaction
+                    .objectStore("identities")
+                    .get("recovery-backup:" + user.id);
+
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+
+            db.close();
+
+            if (!record || record.userId !== user.id) {
+                recoveryBackupCheckStatus.textContent =
+                    "No recovery backup record found on this device.";
+                return;
+            }
+
+            recoveryBackupCheckStatus.textContent =
+                "Record found. Recovery key: " +
+                (record.key ? "Present" : "Missing") +
+                ". Encrypted backup: " +
+                (record.localBackup ? "Present" : "Missing") +
+                ". Salt: " +
+                (record.salt ? "Present" : "Missing") + ".";
+        } catch (error) {
+            console.error("Recovery diagnostic failed:", error);
+
+            recoveryBackupCheckStatus.textContent =
+                "Check failed: " + error.message;
+        }
+    });
+}
 /* =====================================
    OQAVIRA RECOVERY PHRASE SCREEN
 ===================================== */
@@ -8453,6 +10197,50 @@ async function (phrase) {
                 "A recovery backup key already exists on this device."
             );
         }
+        
+// Create the same 256-bit key as the existing V1 backup key.
+const seed = await window.oqaviraBip39.mnemonicToSeed(
+    phrase.trim().normalize("NFKD")
+);
+
+const baseKey = await crypto.subtle.importKey(
+    "raw",
+    seed,
+    "HKDF",
+    false,
+    ["deriveBits"]
+);
+
+const rawRecoveryKey = await crypto.subtle.deriveBits(
+    {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: salt,
+        info: new TextEncoder().encode(
+            "OQAVIRA-RECOVERY-BACKUP-V1"
+        )
+    },
+    baseKey,
+    256
+);
+
+// Store the encrypted key on the server for V2 restoration.
+const { error: wrappedKeyError } =
+    await supabaseClient.functions.invoke(
+        "recovery-security",
+        {
+            body: {
+                action: "save_wrapped_key",
+                recovery_key_base64: oqaviraToBase64(rawRecoveryKey),
+                key_salt_base64: oqaviraToBase64(salt)
+            }
+        }
+    );
+
+if (wrappedKeyError) {
+    throw wrappedKeyError;
+}
+
 
         const record = {
             userId: user.id,
@@ -8631,6 +10419,232 @@ async function (conversationId, rawKey, keyVersion = 1) {
     }
 };
 
+
+/* =====================================
+   OQAVIRA ADD NEW DEVICE TO EXISTING
+   ENCRYPTED CONVERSATION
+===================================== */
+
+window.oqaviraAddDeviceToExistingConversation =
+async function (conversationId, recipientUserId) {
+
+    let db;
+
+    try {
+        const { data: authData, error: authError } =
+            await supabaseClient.auth.getUser();
+
+        if (authError) throw authError;
+
+        const user = authData.user;
+
+        if (!user) throw new Error("Please log in first.");
+
+        if (!conversationId || !recipientUserId ||
+            recipientUserId === user.id) {
+            throw new Error("Invalid conversation information.");
+        }
+
+        // Confirm both users belong to this conversation.
+        const { data: members, error: memberError } =
+            await supabaseClient
+                .from("conversation_members")
+                .select("user_id")
+                .eq("conversation_id", conversationId);
+
+        if (memberError) throw memberError;
+
+        const memberIds = (members || []).map(m => m.user_id);
+
+        if (!memberIds.includes(user.id) ||
+            !memberIds.includes(recipientUserId)) {
+            throw new Error("Conversation membership could not be verified.");
+        }
+
+        // Load the existing device identity.
+        const identity =
+            await window.oqaviraEnsureSigningIdentity();
+
+        if (!identity?.verified ||
+            !identity.privateKey ||
+            !identity.signingPrivateKey) {
+            throw new Error("Your verified device identity is not ready.");
+        }
+
+        // Confirm this sender device is registered.
+        const senderDevices =
+            await window.oqaviraGetUserDeviceKeys(user.id);
+
+        const senderDevice = senderDevices.find(
+            device => device.deviceId === identity.deviceId
+        );
+
+        if (!senderDevice) {
+            throw new Error("Your current device is not verified.");
+        }
+
+        // Find the recipient's verified devices.
+        const recipientDevices =
+            await window.oqaviraGetUserDeviceKeys(recipientUserId);
+
+        if (!recipientDevices.length) {
+            throw new Error("Recipient has no verified registered device.");
+        }
+
+        // Open the existing encrypted local backup.
+        db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(
+                "OQAVIRA_SECURE_KEYS",
+                1
+            );
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+
+        const record = await new Promise((resolve, reject) => {
+            const request = db
+                .transaction("identities", "readonly")
+                .objectStore("identities")
+                .get("recovery-backup:" + user.id);
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+
+        if (!record?.key || !record?.localBackup) {
+            throw new Error(
+                "No encrypted local conversation backup is available on this device."
+            );
+        }
+
+        const aad = new TextEncoder().encode(
+            "OQAVIRA-LOCAL-BACKUP-V1|" + user.id
+        );
+
+        const decryptedBackup = await crypto.subtle.decrypt(
+            {
+                name: "AES-GCM",
+                iv: oqaviraFromBase64(record.localBackup.iv),
+                additionalData: aad
+            },
+            record.key,
+            oqaviraFromBase64(record.localBackup.ciphertext)
+        );
+
+        const backupData = JSON.parse(
+            new TextDecoder().decode(decryptedBackup)
+        );
+
+        if (backupData.userId !== user.id) {
+            throw new Error("Backup account verification failed.");
+        }
+
+        const savedConversation =
+            backupData.conversations?.[conversationId];
+
+        if (!savedConversation?.key) {
+            throw new Error(
+                "This device does not have the existing conversation key in its backup."
+            );
+        }
+
+        const rawConversationKey =
+            oqaviraFromBase64(savedConversation.key);
+
+        const keyVersion =
+            savedConversation.keyVersion || 1;
+
+        // Find devices that do not already have a key package.
+        const { data: existingPackages, error: packageError } =
+            await supabaseClient
+                .from("conversation_device_keys")
+                .select("recipient_device_id")
+                .eq("conversation_id", conversationId)
+                .eq("recipient_user_id", recipientUserId);
+
+        if (packageError) throw packageError;
+
+        const existingDeviceIds = new Set(
+            (existingPackages || []).map(
+                item => item.recipient_device_id
+            )
+        );
+
+        const newDevices = recipientDevices.filter(
+            device => !existingDeviceIds.has(device.deviceId)
+        );
+
+        if (!newDevices.length) {
+            return {
+                added: 0,
+                message: "All verified recipient devices already have key packages."
+            };
+        }
+
+        const rows = [];
+
+        // Wrap the SAME existing key for each missing device.
+        for (const device of newDevices) {
+            const keyPackage =
+                await window.oqaviraCreateDeviceKeyPackage(
+                    device.ecdhPublicKey,
+                    rawConversationKey,
+                    identity,
+                    conversationId,
+                    device.deviceId
+                );
+
+            rows.push({
+                conversation_id: conversationId,
+                sender_user_id: user.id,
+                sender_device_id: identity.deviceId,
+                recipient_user_id: recipientUserId,
+                recipient_device_id: device.deviceId,
+                encrypted_key: {
+                    iv: keyPackage.iv,
+                    data: keyPackage.data,
+                    senderDeviceId: keyPackage.senderDeviceId,
+                    recipientDeviceId: keyPackage.recipientDeviceId,
+                    version: keyPackage.version
+                },
+                key_signature: keyPackage.keySignature,
+                key_version: keyVersion
+            });
+        }
+
+        const { error: insertError } =
+            await supabaseClient
+                .from("conversation_device_keys")
+                .insert(rows);
+
+        if (insertError) throw insertError;
+
+        console.log(
+            "Existing conversation key securely added to new device(s):",
+            rows.length
+        );
+
+        return {
+            added: rows.length,
+            message: "Existing conversation key distributed successfully."
+        };
+
+    } catch (error) {
+        console.error(
+            "Adding device to existing conversation failed:",
+            error
+        );
+
+        throw error;
+
+    } finally {
+        if (db) db.close();
+    }
+};
+
+console.log("OQAVIRA existing conversation device sharing ready.");
+
 /* =====================================
    OQAVIRA CLOUD ENCRYPTED BACKUP
    VERSION 1
@@ -8752,7 +10766,6 @@ async function () {
         if (db) db.close();
     }
 };
-{{{}}}
 
 
 const generateRecoveryBtn =
@@ -8918,20 +10931,26 @@ continueRecoveryBtn.disabled = true;
         const words = oqaviraCurrentRecoveryPhrase.split(" ");
 
         recoveryVerificationPositions = [];
+while (recoveryVerificationPositions.length < 3) {
 
-        while (recoveryVerificationPositions.length < 3) {
-            const position = Math.floor(Math.random() * 24);
+    const randomValues = new Uint32Array(1);
+    crypto.getRandomValues(randomValues);
 
-            if (!recoveryVerificationPositions.includes(position)) {
-                recoveryVerificationPositions.push(position);
-            }
-        }
+    const limit = Math.floor(0x100000000 / 24) * 24;
 
-        recoveryVerificationPositions.sort((a, b) => a - b);
+    if (randomValues[0] >= limit) {
+        continue;
+    }
+
+    const position = randomValues[0] % 24;
+
+    if (!recoveryVerificationPositions.includes(position)) {
+        recoveryVerificationPositions.push(position);
+    }
+ }       recoveryVerificationPositions.sort((a, b) => a - b);
 
         recoveryVerificationQuestions.innerHTML = "";
-
-        recoveryVerificationPositions.forEach(function (position) {
+       recoveryVerificationPositions.forEach(function (position) {
 
             const label = document.createElement("label");
             label.textContent = "Word " + (position + 1);
@@ -8961,7 +10980,7 @@ input.style.resize = "none";
 
 if (verifyRecoveryPhraseBtn) {
 
-    verifyRecoveryPhraseBtn.addEventListener("click", function () {
+    verifyRecoveryPhraseBtn.addEventListener("click", async function () {
 
         if (!oqaviraCurrentRecoveryPhrase) return;
 
@@ -8976,22 +10995,2491 @@ if (verifyRecoveryPhraseBtn) {
                 input.value.trim().toLowerCase() === words[position];
         });
 
-if (correct) {
-    recoveryPhraseVerified = true;
-    continueRecoveryBtn.disabled = false;
+        if (!correct) {
+            recoveryPhraseVerified = false;
+            continueRecoveryBtn.disabled = true;
 
-    recoveryVerificationStatus.textContent =
-        "Phrase verified successfully on this device.";
-    recoveryVerificationStatus.style.color = "green";
+            recoveryVerificationStatus.textContent =
+                "One or more words are incorrect. Please try again.";
 
-} else {
-    recoveryPhraseVerified = false;
-    continueRecoveryBtn.disabled = true;
+            recoveryVerificationStatus.style.color = "red";
+            return;
+        }
 
-    recoveryVerificationStatus.textContent =
-        "One or more words are incorrect. Please try again.";
-    recoveryVerificationStatus.style.color = "red";
+        verifyRecoveryPhraseBtn.disabled = true;
+
+        recoveryVerificationStatus.textContent =
+            "Saving your recovery configuration...";
+
+        try {
+
+            const { error } = await supabaseClient.functions.invoke(
+                "recovery-security",
+                {
+                   
+                   
+           body: {
+    action: "save_positions",
+
+    word_positions: recoveryVerificationPositions,
+
+    word_answers: recoveryVerificationPositions.map(
+        function (position) {
+            const input = document.getElementById(
+                "recoveryAnswer" + position
+            );
+
+            return input.value.trim().toLowerCase();
+        }
+    )
+}        
+}
+);                
+                   
+                   
+                   
+                   
+                   
+            
+            if (error) {
+                throw error;
+            }
+
+            recoveryPhraseVerified = true;
+            continueRecoveryBtn.disabled = false;
+
+            recoveryVerificationStatus.textContent =
+                "Three recovery words verified and positions saved successfully.";
+
+            recoveryVerificationStatus.style.color = "green";
+
+        } catch (error) {
+
+            recoveryPhraseVerified = false;
+            continueRecoveryBtn.disabled = true;
+
+            console.error("Recovery position save failed:", error);
+
+            recoveryVerificationStatus.textContent =
+                "Could not save recovery configuration. Please try again.";
+
+            recoveryVerificationStatus.style.color = "red";
+
+        } finally {
+
+            verifyRecoveryPhraseBtn.disabled = false;
+
+        }
+
+    });
+
 }
 
- });
+/* =========================================
+   OQAVIRA HELP CENTRE
+========================================= */
+
+const openHelpCentreBtn =
+    document.getElementById("openHelpCentreBtn");
+
+const closeHelpCentreBtn =
+    document.getElementById("closeHelpCentreBtn");
+
+const helpCentrePage =
+    document.getElementById("helpCentrePage");
+
+const helpSearchInput =
+    document.getElementById("helpSearchInput");
+
+const helpTopicCards =
+    document.querySelectorAll(".help-topic-card");
+
+
+// OPEN HELP CENTRE
+if (openHelpCentreBtn && helpCentrePage) {
+
+    openHelpCentreBtn.addEventListener("click", function () {
+
+        helpCentrePage.classList.remove("hidden");
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+
+    });
+
 }
+
+
+// CLOSE HELP CENTRE
+if (closeHelpCentreBtn && helpCentrePage) {
+
+    closeHelpCentreBtn.addEventListener("click", function () {
+
+        helpCentrePage.classList.add("hidden");
+
+    });
+
+}
+
+
+// SEARCH HELP TOPICS
+if (helpSearchInput) {
+
+    helpSearchInput.addEventListener("input", function () {
+
+        const searchText =
+            helpSearchInput.value.trim().toLowerCase();
+
+        helpTopicCards.forEach(function (card) {
+
+            const topicText =
+                card.textContent.toLowerCase();
+
+            card.classList.toggle(
+                "hidden",
+                !topicText.includes(searchText)
+            );
+
+        });
+
+    });
+
+}
+/* =========================================
+   OQAVIRA HELP TOPIC CONTENT
+========================================= */
+
+const helpTopicDetails =
+    document.getElementById("helpTopicDetails");
+
+const helpTopicTitle =
+    document.getElementById("helpTopicTitle");
+
+const helpTopicContent =
+    document.getElementById("helpTopicContent");
+
+const backToHelpTopics =
+    document.getElementById("backToHelpTopics");
+
+const helpTopicList =
+    document.querySelector(".help-topic-list");
+
+const helpContactCard =
+    document.querySelector(".help-contact-card");
+
+const helpSearchBox =
+    document.querySelector(".help-search-box");
+
+const helpTopicsHeading =
+    document.querySelector(".help-centre-content > h2");
+
+
+const helpArticles = {
+
+    "Account & Profile": [
+        {
+            question: "How do I create an OQAVIRA account?",
+            answer: "Choose Get Started, select your intended roles, and complete the registration form with your details."
+        },
+        {
+            question: "How do I log in?",
+            answer: "Open the Login page and enter the email address and password linked to your account."
+        },
+        {
+            question: "What if I forget my password?",
+            answer: "Use the Forgot Password option on the login screen to request a password reset link."
+        },
+        {
+            question: "Can I use more than one role?",
+            answer: "Yes. OQAVIRA allows users to request multiple supported roles. Some roles require approval."
+        }
+    ],
+
+    "Jobs & Applications": [
+        {
+            question: "How do I find a job?",
+            answer: "Open the Jobs section and browse available opportunities. You can search by keywords, category and location."
+        },
+        {
+            question: "How do I apply for a job?",
+            answer: "Open a job listing, review its details, complete the application form and submit your CV where required."
+        },
+        {
+            question: "How can I track my applications?",
+            answer: "Open My Applications from your dashboard to review your submitted applications."
+        },
+        {
+            question: "How can I contact an employer?",
+            answer: "When an application conversation is available, you can use OQAVIRA Messages to communicate with the employer."
+        }
+    ],
+
+    "Services & Bookings": [
+        {
+            question: "How do I find a service provider?",
+            answer: "Open Services, browse the available listings, or search by service category and location."
+        },
+        {
+            question: "How do I request a service?",
+            answer: "Select a service, provide your preferred date and location, add any relevant message, and submit your booking request."
+        },
+        {
+            question: "How do I become a service provider?",
+            answer: "Request the Service Provider role. After approval, you can access the provider features and submit your service listing."
+        },
+        {
+            question: "What does provider verification mean?",
+            answer: "Verification involves submitting professional details and documents for review. Look for the verification status shown by OQAVIRA."
+        }
+    ],
+
+    "Messaging & Security": [
+        {
+            question: "How do I send a message?",
+            answer: "Open Messages, select an existing conversation or use New to find another OQAVIRA user."
+        },
+        {
+            question: "Are my conversations private?",
+            answer: "OQAVIRA is designed to protect private conversations using encryption. Keep your account and device secure."
+        },
+        {
+            question: "What is the recovery phrase?",
+            answer: "It is a 24-word phrase intended to help restore access to your backed-up encryption keys. Store it somewhere safe and private."
+        },
+        {
+            question: "What happens if I lose my recovery phrase?",
+            answer: "If you lose both your device and recovery phrase, your encrypted conversations cannot be recovered. Never share your phrase with anyone."
+        }
+    ],
+
+    "Safety & Privacy": [
+        {
+            question: "How can I stay safe when using OQAVIRA?",
+            answer: "Check provider and employer information carefully. Discuss important details before making commitments, and be cautious of unusual payment requests."
+        },
+        {
+            question: "What should I do if I suspect a scam?",
+            answer: "Stop communicating if you feel unsafe. Keep relevant evidence and report the account or incident through an available OQAVIRA reporting channel."
+        },
+        {
+            question: "Should I share my password or recovery phrase?",
+            answer: "No. Never share your password, recovery phrase or private account credentials with anyone."
+        },
+        {
+            question: "How does OQAVIRA handle my personal information?",
+            answer: "Please refer to the published OQAVIRA Privacy Policy for details about personal information and how it is handled."
+        }
+    ]
+
+};
+
+
+// OPEN A HELP TOPIC
+helpTopicCards.forEach(function (card) {
+
+    card.addEventListener("click", function () {
+
+        const topicName =
+            card.querySelector("strong").textContent.trim();
+
+        const questions = helpArticles[topicName];
+
+        if (!questions) return;
+
+        helpTopicTitle.textContent = topicName;
+        helpTopicContent.replaceChildren();
+
+        questions.forEach(function (item) {
+
+            const article = document.createElement("details");
+            article.className = "help-faq-item";
+
+            const question = document.createElement("summary");
+            question.textContent = item.question;
+
+            const answer = document.createElement("p");
+            answer.textContent = item.answer;
+
+            article.append(question, answer);
+            helpTopicContent.appendChild(article);
+
+        });
+
+        helpTopicList.classList.add("hidden");
+        helpTopicDetails.classList.remove("hidden");
+
+        helpSearchBox.classList.add("hidden");
+        helpTopicsHeading.classList.add("hidden");
+        helpContactCard.classList.add("hidden");
+
+        helpTopicDetails.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
+
+    });
+
+});
+
+
+// RETURN TO ALL HELP TOPICS
+if (backToHelpTopics) {
+
+    backToHelpTopics.addEventListener("click", function () {
+
+        helpTopicDetails.classList.add("hidden");
+        helpTopicList.classList.remove("hidden");
+
+        helpSearchBox.classList.remove("hidden");
+        helpTopicsHeading.classList.remove("hidden");
+        helpContactCard.classList.remove("hidden");
+
+        helpTopicContent.replaceChildren();
+
+        if (helpSearchInput) {
+            helpSearchInput.value = "";
+            helpTopicCards.forEach(function (card) {
+                card.classList.remove("hidden");
+            });
+        }
+
+    });
+
+}
+/* =========================================
+   OQAVIRA CONTACT SUPPORT
+========================================= */
+
+const contactSupportBtn =
+    document.getElementById("contactSupportBtn");
+
+if (contactSupportBtn) {
+
+    contactSupportBtn.addEventListener("click", function () {
+
+        const supportEmail = "oqavira.support@gmail.com";
+
+        const subject = encodeURIComponent(
+            "OQAVIRA Customer Support Request"
+        );
+
+        const body = encodeURIComponent(
+            "Hello OQAVIRA Support Team,\n\n" +
+            "I need assistance with:\n\n\n" +
+            "My registered email:\n\n" +
+            "Thank you."
+        );
+
+        window.location.href =
+            `mailto:${supportEmail}?subject=${subject}&body=${body}`;
+
+    });
+
+}
+
+/* =========================================
+   OQAVIRA TERMS & PRIVACY NAVIGATION
+========================================= */
+
+const termsPage = document.getElementById("termsOfUsePage");
+const privacyPage = document.getElementById("privacyPolicyPage");
+
+const closeTermsBtn = document.getElementById("closeTermsPageBtn");
+const closePrivacyBtn = document.getElementById("closePrivacyPageBtn");
+
+const termsSummary = document.querySelector(
+    '#profilePanel .oq-support-card summary'
+);
+
+const supportCards = document.querySelectorAll(
+    '#profilePanel .oq-support-card'
+);
+
+const termsCard = supportCards[4];
+const privacyCard = supportCards[5];
+
+function openLegalPage(page) {
+    if (!page) return;
+
+    page.classList.remove("hidden");
+
+    if (termsPage) termsPage.classList.add("hidden");
+    if (privacyPage) privacyPage.classList.add("hidden");
+
+    page.classList.remove("hidden");
+    window.scrollTo(0, 0);
+}
+
+function closeLegalPages() {
+    if (termsPage) termsPage.classList.add("hidden");
+    if (privacyPage) privacyPage.classList.add("hidden");
+}
+
+if (termsCard) {
+    termsCard.addEventListener("click", function (event) {
+        if (event.target.closest("summary")) {
+            setTimeout(function () {
+                openLegalPage(termsPage);
+            }, 0);
+        }
+    });
+}
+
+if (privacyCard) {
+    privacyCard.addEventListener("click", function (event) {
+        if (event.target.closest("summary")) {
+            setTimeout(function () {
+                openLegalPage(privacyPage);
+            }, 0);
+        }
+    });
+}
+
+if (closeTermsBtn) {
+    closeTermsBtn.addEventListener("click", closeLegalPages);
+}
+
+if (closePrivacyBtn) {
+    closePrivacyBtn.addEventListener("click", closeLegalPages);
+}
+
+
+/* =====================================================
+   OQAVIRA BUSINESS
+   Directory • Business profiles • Customer enquiries
+   Requires the SQL in oqavira-business.sql
+===================================================== */
+
+const BUSINESS_LOGO_BUCKET = "business-logos";
+const BUSINESS_LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+const BUSINESS_CATEGORIES = [
+    "Retail & Shops",
+    "Food & Restaurants",
+    "Fashion & Beauty",
+    "Agriculture",
+    "Health & Wellness",
+    "Education & Training",
+    "Technology",
+    "Construction & Real Estate",
+    "Transport & Logistics",
+    "Finance & Consulting",
+    "Events & Entertainment",
+    "Other"
+];
+
+let availableBusinesses = [];
+let activeBusiness = null;      // business open in the details card
+let editingBusinessId = null;   // business being edited in the form
+let myBusinessIds = [];
+
+const businessMarketplace = getElement("businessMarketplace");
+
+
+/* ---------- small helpers ---------- */
+
+function bizEl(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+}
+
+function bizSafeUrl(value) {
+    try {
+        const url = new URL(value);
+        return (url.protocol === "http:" || url.protocol === "https:")
+            ? url.href
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+function bizSetMessage(id, text, isError = false) {
+    const node = getElement(id);
+    if (!node) return;
+    node.textContent = text || "";
+    node.style.color = isError ? "#d83b3b" : "#168653";
+}
+
+async function bizGetUser() {
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (error) throw error;
+    if (!data.user) throw new Error("Please sign in first.");
+    return data.user;
+}
+
+function bizDirectoryParts() {
+    return businessMarketplace.querySelectorAll(
+        ":scope > .biz-owner-action, :scope > .biz-search, :scope > .biz-list-container"
+    );
+}
+
+// Show exactly one view: "directory" | "details" | "form" | "mine"
+function showBusinessView(view) {
+
+    bizDirectoryParts().forEach(part =>
+        part.classList.toggle("hidden", view !== "directory")
+    );
+
+    getElement("businessDetailsCard")
+        .classList.toggle("hidden", view !== "details");
+
+    getElement("businessFormCard")
+        .classList.toggle("hidden", view !== "form");
+
+    getElement("myBusinessPanel")
+        .classList.toggle("hidden", view !== "mine");
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function bizFillCategorySelects() {
+
+    const filter = getElement("businessCategoryFilter");
+    const form = getElement("businessCategory");
+
+    [filter, form].forEach(select => {
+        if (!select || select.dataset.filled) return;
+
+        BUSINESS_CATEGORIES.forEach(name => {
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = name;
+            select.appendChild(option);
+        });
+
+        select.dataset.filled = "true";
+    });
+}
+
+
+/* ---------- open / close the section ---------- */
+
+function openBusinessSection() {
+
+    dashboardGrid.classList.add("hidden");
+    dashboardWelcome.classList.add("hidden");
+
+    businessMarketplace.classList.remove("hidden");
+
+    bizFillCategorySelects();
+    showBusinessView("directory");
+
+    loadBusinesses();
+    refreshBusinessUnreadBadge();
+}
+
+addClickListener("backFromBusiness", () => {
+
+    businessMarketplace.classList.add("hidden");
+
+    dashboardGrid.classList.remove("hidden");
+    dashboardWelcome.classList.remove("hidden");
+
+});
+
+
+/* ---------- directory ---------- */
+
+async function loadBusinesses() {
+
+    const list = getElement("businessList");
+    if (!list) return;
+
+    list.textContent = "Loading businesses...";
+
+    const { data, error } = await supabaseClient
+        .from("businesses")
+        .select(
+            "id, owner_id, name, category, description, phone, email, " +
+            "website, state, city, address, opening_hours, logo_url, created_at"
+        )
+        .eq("status", "approved")
+        .order("created_at", { ascending: false })
+        .limit(200);
+
+    if (error) {
+        console.error("Business load error:", error);
+        list.textContent =
+            "Unable to load businesses right now. Please try again.";
+        return;
+    }
+
+    availableBusinesses = data || [];
+    displayBusinesses();
+}
+
+function displayBusinesses() {
+
+    const list = getElement("businessList");
+    if (!list) return;
+
+    list.replaceChildren();
+
+    const text = (getElement("businessSearchInput")?.value || "")
+        .trim().toLowerCase();
+    const category = getElement("businessCategoryFilter")?.value || "";
+    const place = (getElement("businessLocationFilter")?.value || "")
+        .trim().toLowerCase();
+
+    const matches = availableBusinesses.filter(b => {
+
+        const matchesText =
+            !text ||
+            b.name?.toLowerCase().includes(text) ||
+            b.description?.toLowerCase().includes(text) ||
+            b.category?.toLowerCase().includes(text);
+
+        const matchesCategory = !category || b.category === category;
+
+        const matchesPlace =
+            !place ||
+            b.city?.toLowerCase().includes(place) ||
+            b.state?.toLowerCase().includes(place);
+
+        return matchesText && matchesCategory && matchesPlace;
+    });
+
+    if (!matches.length) {
+        list.textContent = availableBusinesses.length
+            ? "No businesses match your search."
+            : "No businesses have been listed yet. Be the first!";
+        return;
+    }
+
+    matches.forEach(b => {
+
+        const card = bizEl("article", "biz-card");
+
+        const top = bizEl("div", "biz-card-top");
+
+        const logo = bizEl("div", "biz-logo");
+        const logoUrl = bizSafeUrl(b.logo_url);
+        if (logoUrl) {
+            const img = document.createElement("img");
+            img.src = logoUrl;
+            img.alt = "";
+            img.loading = "lazy";
+            logo.appendChild(img);
+        } else {
+            logo.textContent = (b.name || "?").charAt(0).toUpperCase();
+        }
+
+        const heading = bizEl("div", "biz-card-heading");
+        heading.append(
+            bizEl("h4", "", b.name),
+            bizEl("span", "biz-tag", b.category || "General")
+        );
+
+        top.append(logo, heading);
+
+        const place2 = bizEl(
+            "p", "biz-place",
+            "📍 " + [b.city, b.state].filter(Boolean).join(", ")
+        );
+
+        const about = bizEl(
+            "p", "biz-about",
+            (b.description || "").length > 140
+                ? b.description.slice(0, 140) + "…"
+                : (b.description || "")
+        );
+
+        const view = bizEl("button", "btn btn-outline", "View Business");
+        view.type = "button";
+        view.addEventListener("click", () => openBusinessDetails(b));
+
+        card.append(top, place2, about, view);
+        card.appendChild(makeReportButton("business", b.id, b.owner_id));
+        list.appendChild(card);
+    });
+}
+
+["businessSearchInput", "businessLocationFilter"].forEach(id => {
+    getElement(id)?.addEventListener("input", displayBusinesses);
+});
+getElement("businessCategoryFilter")
+    ?.addEventListener("change", displayBusinesses);
+getElement("searchBusinessBtn")
+    ?.addEventListener("click", displayBusinesses);
+
+
+/* ---------- details + enquiry ---------- */
+
+async function openBusinessDetails(business) {
+
+    activeBusiness = business;
+
+    const content = getElement("businessDetailsContent");
+    content.replaceChildren();
+
+    const head = bizEl("div", "biz-detail-head");
+
+    const logo = bizEl("div", "biz-logo biz-logo-large");
+    const logoUrl = bizSafeUrl(business.logo_url);
+    if (logoUrl) {
+        const img = document.createElement("img");
+        img.src = logoUrl;
+        img.alt = "";
+        logo.appendChild(img);
+    } else {
+        logo.textContent =
+            (business.name || "?").charAt(0).toUpperCase();
+    }
+
+    const title = bizEl("div", "");
+    title.append(
+        bizEl("h3", "biz-detail-name", business.name),
+        bizEl("span", "biz-tag", business.category || "General")
+    );
+
+    head.append(logo, title);
+    content.appendChild(head);
+
+    content.appendChild(bizEl("p", "biz-detail-about", business.description));
+
+    const facts = bizEl("ul", "biz-facts");
+
+    const addFact = (label, value, href) => {
+        if (!value) return;
+        const li = document.createElement("li");
+        li.appendChild(bizEl("strong", "", label + ": "));
+        if (href) {
+            const a = document.createElement("a");
+            a.href = href;
+            a.textContent = value;
+            a.rel = "noopener noreferrer";
+            if (href.startsWith("http")) a.target = "_blank";
+            li.appendChild(a);
+        } else {
+            li.appendChild(document.createTextNode(value));
+        }
+        facts.appendChild(li);
+    };
+
+    addFact(
+        "Location",
+        [business.address, business.city, business.state]
+            .filter(Boolean).join(", ")
+    );
+    addFact("Hours", business.opening_hours);
+    addFact(
+        "Phone", business.phone,
+        business.phone
+            ? "tel:" + business.phone.replace(/[^\d+]/g, "")
+            : null
+    );
+    addFact(
+        "Email", business.email,
+        business.email ? "mailto:" + encodeURIComponent(business.email).replace("%40", "@") : null
+    );
+    const site = bizSafeUrl(business.website);
+    addFact("Website", site ? business.website : null, site);
+
+    content.appendChild(facts);
+
+    // Owners cannot enquire to themselves
+    let isOwner = false;
+    try {
+        const user = await bizGetUser();
+        isOwner = user.id === business.owner_id;
+    } catch { /* not signed in: form will explain on submit */ }
+
+    getElement("businessEnquiryForm")
+        .classList.toggle("hidden", isOwner);
+
+    bizSetMessage("businessEnquiryMessage", "");
+    getElement("businessEnquiryForm").reset();
+
+    showBusinessView("details");
+}
+
+addClickListener("closeBusinessDetails", () => {
+    activeBusiness = null;
+    showBusinessView("directory");
+});
+
+getElement("businessEnquiryForm")
+    ?.addEventListener("submit", async (event) => {
+
+        event.preventDefault();
+
+        const form = event.currentTarget;
+        const button = form.querySelector('button[type="submit"]');
+
+        try {
+
+            if (!activeBusiness) throw new Error("No business selected.");
+
+            const user = await bizGetUser();
+
+            if (user.id === activeBusiness.owner_id) {
+                throw new Error("You cannot send an enquiry to your own business.");
+            }
+
+            const message = getElement("enquiryMessage").value.trim();
+            const contact = getElement("enquiryContact").value.trim();
+
+            if (!message || !contact) {
+                throw new Error("Please enter your message and contact details.");
+            }
+
+            button.disabled = true;
+            button.textContent = "Sending...";
+const { error } = await supabaseClient
+    .from("business_enquiries")
+    .insert({
+        business_id: activeBusiness.id,
+        sender_id: user.id,
+        message,
+        contact
+    });
+            
+            if (error) throw error;
+
+            form.reset();
+            bizSetMessage(
+                "businessEnquiryMessage",
+                "Enquiry sent! The business will contact you."
+            );
+
+        } catch (error) {
+
+            console.error("Enquiry error:", error);
+            bizSetMessage(
+                "businessEnquiryMessage",
+                error.message || "Unable to send enquiry.",
+                true
+            );
+
+        } finally {
+            button.disabled = false;
+            button.textContent = "Send Enquiry";
+        }
+    });
+
+
+/* ---------- register / edit a business ---------- */
+
+async function bizUserIsBusinessOwner(user) {
+
+    const { data, error } = await supabaseClient
+        .from("user_roles")
+        .select("status, roles(name)")
+        .eq("user_id", user.id);
+
+    if (error) throw error;
+
+    return (data || []).some(
+        r => r.roles?.name === "business_owner" && r.status === "active"
+    );
+}
+
+function openBusinessForm(business = null) {
+
+    editingBusinessId = business ? business.id : null;
+
+    getElement("businessFormTitle").textContent =
+        business ? "Edit Your Business" : "Register Your Business";
+
+    const form = getElement("businessForm");
+    form.reset();
+    bizSetMessage("businessFormMessage", "");
+
+    if (business) {
+        getElement("businessName").value = business.name || "";
+        getElement("businessCategory").value = business.category || "";
+        getElement("businessDescription").value = business.description || "";
+        getElement("businessPhone").value = business.phone || "";
+        getElement("businessEmail").value = business.email || "";
+        getElement("businessWebsite").value = business.website || "";
+        getElement("businessState").value = business.state || "";
+        getElement("businessCity").value = business.city || "";
+        getElement("businessAddress").value = business.address || "";
+        getElement("businessHours").value = business.opening_hours || "";
+        bizSetMessage(
+            "businessFormMessage",
+            "Saving changes sends this listing back for admin review.",
+            false
+        );
+    }
+
+    showBusinessView("form");
+}
+
+getElement("openBusinessForm")?.addEventListener("click", async () => {
+
+    try {
+        const user = await bizGetUser();
+
+        if (!(await bizUserIsBusinessOwner(user))) {
+            alert(
+                "To register a business you need an approved Business Owner role.\n\n" +
+                "Add the Business Owner role in My Profile, then wait for admin approval."
+            );
+            return;
+        }
+
+        openBusinessForm();
+
+    } catch (error) {
+        alert(error.message || "Please sign in first.");
+    }
+});
+
+addClickListener("cancelBusinessForm", () => {
+    editingBusinessId = null;
+    showBusinessView("directory");
+});
+
+getElement("businessForm")?.addEventListener("submit", async (event) => {
+
+    event.preventDefault();
+
+    const button = getElement("businessFormSubmit");
+
+    try {
+
+        const user = await bizGetUser();
+
+        const get = id => getElement(id).value.trim();
+
+        const website = get("businessWebsite");
+        if (website && !bizSafeUrl(website)) {
+            throw new Error("Website must start with http:// or https://");
+        }
+
+        const record = {
+            name: get("businessName"),
+            category: getElement("businessCategory").value,
+            description: get("businessDescription"),
+            phone: get("businessPhone") || null,
+            email: get("businessEmail") || null,
+            website: website || null,
+            state: get("businessState"),
+            city: get("businessCity"),
+            address: get("businessAddress") || null,
+            opening_hours: get("businessHours") || null,
+            status: "pending"
+        };
+
+        if (!record.name || !record.category || !record.description ||
+            !record.state || !record.city) {
+            throw new Error("Please complete all required fields.");
+        }
+
+        button.disabled = true;
+        button.textContent = "Submitting...";
+
+        // optional logo upload
+        const file = getElement("businessLogo").files[0];
+
+        if (file) {
+
+            const types = {
+                "image/png": "png",
+                "image/jpeg": "jpg",
+                "image/webp": "webp"
+            };
+
+            if (!types[file.type]) {
+                throw new Error("Logo must be a PNG, JPG or WebP image.");
+            }
+            if (file.size > BUSINESS_LOGO_MAX_BYTES) {
+                throw new Error("Logo must be 2 MB or smaller.");
+            }
+
+            const path = `${user.id}/${Date.now()}.${types[file.type]}`;
+
+            const { error: uploadError } = await supabaseClient.storage
+                .from(BUSINESS_LOGO_BUCKET)
+                .upload(path, file, { contentType: file.type });
+
+            if (uploadError) throw uploadError;
+
+            record.logo_url = supabaseClient.storage
+                .from(BUSINESS_LOGO_BUCKET)
+                .getPublicUrl(path).data.publicUrl;
+        }
+
+        if (editingBusinessId) {
+
+            const { error } = await supabaseClient
+                .from("businesses")
+                .update(record)
+                .eq("id", editingBusinessId)
+                .eq("owner_id", user.id);
+
+            if (error) throw error;
+
+        } else {
+
+            const { error } = await supabaseClient
+                .from("businesses")
+                .insert({ ...record, owner_id: user.id });
+
+            if (error) throw error;
+        }
+
+        editingBusinessId = null;
+
+        await openMyBusinesses(
+            "Submitted! An admin will review your business shortly."
+        );
+
+    } catch (error) {
+
+        console.error("Business save error:", error);
+        bizSetMessage(
+            "businessFormMessage",
+            error.message || "Unable to save business.",
+            true
+        );
+
+    } finally {
+        button.disabled = false;
+        button.textContent = "Submit for Review";
+    }
+});
+
+
+/* ---------- my businesses + enquiry inbox ---------- */
+
+async function openMyBusinesses(notice = "") {
+
+    showBusinessView("mine");
+    bizSetMessage("myBusinessMessage", notice);
+
+    await loadMyBusinesses();
+    await loadBusinessEnquiries();
+    await refreshBusinessUnreadBadge();
+}
+
+addClickListener("openMyBusinesses", async () => {
+    try {
+        await bizGetUser();
+        await openMyBusinesses();
+    } catch (error) {
+        alert(error.message || "Please sign in first.");
+    }
+});
+
+addClickListener("closeMyBusinesses", () => {
+    showBusinessView("directory");
+    loadBusinesses();
+});
+
+async function loadMyBusinesses() {
+
+    const list = getElement("myBusinessList");
+    list.textContent = "Loading your businesses...";
+
+    try {
+        const user = await bizGetUser();
+
+        const { data, error } = await supabaseClient
+            .from("businesses")
+            .select("*")
+            .eq("owner_id", user.id)
+            .order("created_at", { ascending: false });
+
+        if (error) throw error;
+
+        myBusinessIds = (data || []).map(b => b.id);
+        list.replaceChildren();
+
+        if (!data.length) {
+            list.textContent =
+                "You have not registered a business yet.";
+            return;
+        }
+
+        data.forEach(b => {
+
+            const row = bizEl("div", "biz-mine-row");
+
+            const info = bizEl("div", "biz-mine-info");
+            info.append(
+                bizEl("strong", "", b.name),
+                bizEl(
+                    "span",
+                    "biz-status biz-status-" + b.status,
+                    b.status === "approved" ? "Live"
+                        : b.status === "rejected" ? "Rejected"
+                        : "Awaiting review"
+                )
+            );
+
+            const actions = bizEl("div", "biz-mine-actions");
+
+            const edit = bizEl("button", "btn btn-outline", "Edit");
+            edit.type = "button";
+            edit.addEventListener("click", () => openBusinessForm(b));
+
+            const remove = bizEl("button", "btn btn-outline", "Delete");
+            remove.type = "button";
+            remove.addEventListener("click", async () => {
+
+                if (!confirm(
+                    "Delete \"" + b.name + "\" and all its enquiries? " +
+                    "This cannot be undone."
+                )) return;
+
+                const { error: delError } = await supabaseClient
+                    .from("businesses")
+                    .delete()
+                    .eq("id", b.id)
+                    .eq("owner_id", user.id);
+
+                if (delError) {
+                    bizSetMessage("myBusinessMessage", delError.message, true);
+                    return;
+                }
+
+                await openMyBusinesses("Business deleted.");
+            });
+
+            actions.append(edit, remove);
+            row.append(info, actions);
+            if (b.status === "rejected" && b.rejection_reason) {
+                row.appendChild(bizEl("p", "biz-reject-note",
+                    "Reason: " + b.rejection_reason));
+            }
+            list.appendChild(row);
+        });
+
+    } catch (error) {
+        console.error("My businesses error:", error);
+        list.textContent = "Unable to load your businesses.";
+    }
+}
+
+async function loadBusinessEnquiries() {
+
+    const list = getElement("businessEnquiriesList");
+    list.textContent = "Loading enquiries...";
+
+    if (!myBusinessIds.length) {
+        list.textContent = "No enquiries yet.";
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from("business_enquiries")
+       .select(
+    "id, business_id, sender_id, message, contact, status, " +
+    "created_at, businesses(name)"
+)               
+        .in("business_id", myBusinessIds)
+        .order("created_at", { ascending: false })
+        .limit(100);
+
+    if (error) {
+        console.error("Enquiries error:", error);
+        list.textContent = "Unable to load enquiries.";
+        return;
+    }
+    if (!data.length) {
+    list.textContent = "No enquiries yet.";
+    return;
+}
+const senderIds = [
+    ...new Set(data.map(q => q.sender_id))
+];
+
+const { data: profiles, error: profileError } =
+    await supabaseClient
+        .from("profiles")
+        .select("user_id, first_name, last_name")
+        .in("user_id", senderIds);
+
+if (profileError) {
+    console.error("Sender profiles error:", profileError);
+}
+
+const senderNames = new Map(
+    (profiles || []).map(profile => [
+        profile.user_id,
+        [profile.first_name, profile.last_name]
+            .filter(Boolean)
+            .join(" ")
+    ])
+);
+
+    list.replaceChildren();
+
+    if (!data.length) {
+        list.textContent = "No enquiries yet.";
+        return;
+    }
+
+    data.forEach(q => {
+
+        const card = bizEl(
+            "div",
+            "biz-enquiry" + (q.status === "new" ? " biz-enquiry-new" : "")
+        );
+
+        card.append(
+            bizEl(
+    "strong",
+    "",
+    senderNames.get(q.sender_id) || "OQAVIRA user"
+),
+            bizEl(
+                "small", "",
+                (q.businesses?.name || "Your business") + " • " +
+                new Date(q.created_at).toLocaleString()
+            ),
+            bizEl("p", "", q.message),
+            bizEl("p", "biz-enquiry-contact", "Reply to: " + q.contact)
+        );
+
+        const actions = bizEl("div", "biz-mine-actions");
+
+        const setStatus = async (status) => {
+            const { error: updError } = await supabaseClient
+                .from("business_enquiries")
+                .update({ status })
+                .eq("id", q.id);
+
+            if (updError) {
+                bizSetMessage("myBusinessMessage", updError.message, true);
+                return;
+            }
+            await loadBusinessEnquiries();
+            await refreshBusinessUnreadBadge();
+        };
+
+        if (q.status === "new") {
+            const read = bizEl("button", "btn btn-outline", "Mark as read");
+            read.type = "button";
+            read.addEventListener("click", () => setStatus("read"));
+            actions.appendChild(read);
+        }
+
+        if (q.status !== "replied") {
+            const replied = bizEl("button", "btn btn-outline", "Mark as replied");
+            replied.type = "button";
+            replied.addEventListener("click", () => setStatus("replied"));
+            actions.appendChild(replied);
+        } else {
+            actions.appendChild(bizEl("span", "biz-status biz-status-approved", "Replied"));
+        }
+
+        card.appendChild(actions);
+        list.appendChild(card);
+    });
+}
+
+async function refreshBusinessUnreadBadge() {
+
+    const badge = getElement("bizUnreadBadge");
+    if (!badge) return;
+
+    try {
+        const user = await bizGetUser();
+
+        const { data: mine, error } = await supabaseClient
+            .from("businesses")
+            .select("id")
+            .eq("owner_id", user.id);
+
+        if (error) throw error;
+
+        myBusinessIds = (mine || []).map(b => b.id);
+
+        if (!myBusinessIds.length) {
+            badge.classList.add("hidden");
+            return;
+        }
+
+        const { count, error: countError } = await supabaseClient
+            .from("business_enquiries")
+            .select("id", { count: "exact", head: true })
+            .in("business_id", myBusinessIds)
+            .eq("status", "new");
+
+        if (countError) throw countError;
+
+        badge.textContent = String(count || 0);
+        badge.classList.toggle("hidden", !count);
+
+    } catch {
+        badge.classList.add("hidden");
+    }
+}
+
+
+/* ---------- admin: approve or reject businesses ---------- */
+
+async function loadPendingBusinesses() {
+
+    const list = getElement("pendingBusinessesList");
+    const count = getElement("pendingBusinessCount");
+
+    if (!list) return;
+
+    list.textContent = "Loading pending businesses...";
+
+    const { data, error } = await supabaseClient
+        .from("businesses")
+        .select("id, name, category, description, city, state, phone, email, created_at")
+        .eq("status", "pending")
+        .order("created_at", { ascending: false });
+
+    if (error) {
+        console.error("Pending businesses error:", error);
+        list.textContent = "Unable to load pending businesses.";
+        return;
+    }
+
+    count.textContent = `${data.length} Pending`;
+    list.replaceChildren();
+
+    if (!data.length) {
+        list.textContent = "No pending business profiles.";
+        return;
+    }
+
+    data.forEach(b => {
+
+        const card = bizEl("div", "pending-service-card");
+
+        const approve = bizEl("button", "btn btn-gold", "Approve");
+        approve.type = "button";
+        approve.addEventListener("click", () =>
+            updateBusinessStatus(b.id, "approved")
+        );
+
+        const reject = bizEl("button", "btn btn-outline", "Reject");
+        reject.type = "button";
+        reject.addEventListener("click", async () => {
+            const why = await askRejectionReason();
+            if (why === null) return;
+            await updateBusinessStatus(b.id, "rejected");
+            await saveRejectionReason("business", b.id, why);
+        });
+
+        card.append(
+            bizEl("h3", "", b.name),
+            bizEl("p", "", b.description),
+            bizEl(
+                "p", "",
+                `${b.category || "General"} • ${[b.city, b.state].filter(Boolean).join(", ")}`
+            ),
+            bizEl(
+                "p", "",
+                "Contact: " + ([b.phone, b.email].filter(Boolean).join(" • ") || "none given")
+            ),
+            approve,
+            reject
+        );
+
+        list.appendChild(card);
+    });
+}
+async function updateBusinessStatus(businessId, status) {
+
+    showAdminMessage("Updating business status...");
+
+    const { error } = await supabaseClient.rpc(
+        "review_business",
+        {
+            p_business_id: businessId,
+            p_status: status
+        }
+    );
+
+    if (error) {
+        console.error("Business approval error:", error);
+        showAdminMessage(error.message, true);
+        return;
+    }
+
+    showAdminMessage(
+        status === "approved"
+            ? "Business approved successfully."
+            : "Business rejected."
+    );
+
+    await loadPendingBusinesses();
+}
+
+
+/* =========================================================
+   OQAVIRA ADMIN CENTRE UPGRADE
+   Reports queue, Audit log, live overview, report buttons.
+   Uses ONLY database functions that already exist:
+   admin_list_reports, admin_resolve_report, admin_list_audit,
+   review_business, get_public_profiles.
+   ========================================================= */
+
+/* ---------- small helpers ---------- */
+function admEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined && text !== null) el.textContent = text;
+    return el;
+}
+
+function admWhen(iso) {
+    try {
+        return new Date(iso).toLocaleString("en-NG", {
+            day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"
+        });
+    } catch (e) { return ""; }
+}
+
+/* name lookup (cached). Falls back to a short id if the profile cannot be read */
+const admNameCache = {};
+async function admName(userId) {
+    if (!userId) return "Unknown";
+    if (admNameCache[userId]) return admNameCache[userId];
+
+    let name = "User ..." + String(userId).slice(-4);
+    try {
+        const { data } = await supabaseClient.rpc("get_public_profiles", { p_user_id: userId });
+        const row = Array.isArray(data) ? data[0] : data;
+        if (row) {
+            const full = [row.first_name, row.last_name].filter(Boolean).join(" ");
+            name = row.display_name || full || row.username || name;
+        }
+    } catch (e) { /* keep fallback */ }
+
+    admNameCache[userId] = name;
+    return name;
+}
+
+/* ---------- reason dialog (replaces prompt()) ----------
+   const reason = await askAdminReason({ title, message, confirmText,
+        danger, quick:[...], required });   -> string, or null if cancelled */
+function askAdminReason(opts) {
+    opts = opts || {};
+    return new Promise(resolve => {
+        const overlay = admEl("div", "adm-overlay");
+        const box = admEl("div", "adm-dialog");
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-modal", "true");
+
+        const input = admEl("textarea", "adm-input");
+        input.rows = 3;
+        input.maxLength = 500;
+        input.placeholder = opts.placeholder || "Write the reason...";
+
+        const err = admEl("p", "adm-error");
+        const ok = admEl("button", opts.danger ? "btn btn-danger" : "btn btn-gold",
+            opts.confirmText || "Confirm");
+        ok.type = "button";
+        const cancel = admEl("button", "btn btn-outline", "Cancel");
+        cancel.type = "button";
+
+        const done = value => { overlay.remove(); resolve(value); };
+
+        box.appendChild(admEl("h3", "", opts.title || "Reason"));
+        if (opts.message) box.appendChild(admEl("p", "adm-note", opts.message));
+
+        if (opts.quick && opts.quick.length) {
+            const chips = admEl("div", "adm-chips");
+            opts.quick.forEach(q => {
+                const chip = admEl("button", "adm-chip", q);
+                chip.type = "button";
+                chip.addEventListener("click", () => { input.value = q; input.focus(); });
+                chips.appendChild(chip);
+            });
+            box.appendChild(chips);
+        }
+
+        const actions = admEl("div", "adm-actions");
+        actions.append(cancel, ok);
+        box.append(input, err, actions);
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+        input.focus();
+
+        cancel.addEventListener("click", () => done(null));
+        overlay.addEventListener("click", e => { if (e.target === overlay) done(null); });
+        ok.addEventListener("click", () => {
+            const value = input.value.trim();
+            if (opts.required !== false && value.length < 3) {
+                err.textContent = "Please write a short reason (at least 3 letters).";
+                return;
+            }
+            done(value);
+        });
+    });
+}
+
+/* ---------- REPORTS QUEUE ---------- */
+let admReportFilter = "open";
+
+async function admLabelFor(report) {
+    const t = report.content_type;
+    const id = report.content_id;
+    try {
+        if (t === "user") return await admName(report.reported_user_id);
+        if (!id) return "(no item attached)";
+
+        const lookup = {
+            post:     ["posts", "content"],
+            comment:  ["post_comments", "content"],
+            service:  ["services", "title"],
+            job:      ["job_listings", "title"],
+            business: ["businesses", "name"]
+        }[t];
+        if (!lookup) return "Reported " + t;
+
+        const { data } = await supabaseClient
+            .from(lookup[0]).select(lookup[1]).eq("id", id).maybeSingle();
+        if (!data) return "(already removed)";
+        const text = String(data[lookup[1]] || "");
+        return text.length > 120 ? text.slice(0, 120) + "..." : text;
+    } catch (e) {
+        return "Reported " + t;
+    }
+}
+
+/* remove the item with the admin rights that already exist, then close the report */
+async function admRemoveReportedItem(report, reason) {
+    const t = report.content_type;
+    const id = report.content_id;
+
+    /* preferred: the database function (SQL stage B) removes anything, incl. posts */
+    const viaDb = await supabaseClient.rpc("admin_remove_reported_content", {
+        p_report_id: report.report_id, p_reason: reason
+    });
+    if (!viaDb.error) return;
+    if (!admFunctionMissing(viaDb.error)) throw viaDb.error;
+
+    /* fallback while stage B has not been run: services, jobs, businesses only */
+
+    if (t === "service") {
+        const { data, error } = await supabaseClient
+            .from("services").update({ is_active: false }).eq("id", id).select("id");
+        if (error) throw error;
+        if (!data || !data.length) throw new Error("The service could not be updated.");
+    } else if (t === "job") {
+        const { data, error } = await supabaseClient
+            .from("job_listings").update({ status: "rejected" }).eq("id", id).select("id");
+        if (error) throw error;
+        if (!data || !data.length) throw new Error("The job could not be updated.");
+    } else if (t === "business") {
+        const { error } = await supabaseClient.rpc("review_business", {
+            p_business_id: id, p_status: "rejected"
+        });
+        if (error) throw error;
+    } else {
+        throw new Error("Removing posts and comments needs SQL stage B to be run first.");
+    }
+
+    const { error: resolveError } = await supabaseClient.rpc("admin_resolve_report", {
+        p_report_id: report.report_id, p_status: "removed", p_reason: reason
+    });
+    if (resolveError) throw resolveError;
+}
+
+async function loadAdminReports() {
+    const list = document.getElementById("adminReportsList");
+    const count = document.getElementById("adminReportCount");
+    if (!list) return;
+
+    list.textContent = "Loading reports...";
+
+    const { data, error } = await supabaseClient.rpc("admin_list_reports", {
+        p_status: admReportFilter
+    });
+
+    if (error) {
+        console.error("Reports error:", error);
+        list.textContent = error.message || "Unable to load reports.";
+        return;
+    }
+
+    const rows = data || [];
+    if (count && admReportFilter === "open") count.textContent = rows.length + " Open";
+    const navCount = document.getElementById("adminReportsNavCount");
+    if (navCount && admReportFilter === "open") {
+        navCount.textContent = rows.length;
+        navCount.classList.toggle("hidden", rows.length === 0);
+    }
+
+    list.replaceChildren();
+    if (!rows.length) {
+        list.textContent = "No reports here. All clear.";
+        return;
+    }
+
+    for (const r of rows) {
+        const card = admEl("div", "adm-card");
+
+        const head = admEl("div", "adm-card-head");
+        head.append(
+            admEl("span", "adm-pill", r.content_type),
+            admEl("span", "adm-pill adm-pill-warn", String(r.reason || "").replace(/_/g, " "))
+        );
+
+        const title = admEl("h4", "", "Loading...");
+        const meta = admEl("p", "adm-note", "Loading...");
+        card.append(head, title, meta);
+        if (r.description) card.appendChild(admEl("p", "", "“" + r.description + "”"));
+        list.appendChild(card);
+
+        admLabelFor(r).then(label => { title.textContent = label; });
+        admName(r.reporter_id).then(name => {
+            meta.textContent = "Reported by " + name + " - " + admWhen(r.created_at);
+        });
+
+        if (r.report_status !== "open") {
+            if (r.resolution_note) {
+                card.appendChild(admEl("p", "adm-note", "Admin note: " + r.resolution_note));
+            }
+            continue;
+        }
+
+        const dismiss = admEl("button", "btn btn-outline", "Dismiss");
+        dismiss.type = "button";
+        dismiss.addEventListener("click", async () => {
+            const note = await askAdminReason({
+                title: "Dismiss this report?", confirmText: "Dismiss",
+                placeholder: "Why is it not a problem?",
+                quick: ["No rule broken", "Not enough evidence", "Duplicate report"]
+            });
+            if (note === null) return;
+            dismiss.disabled = true;
+            const { error: e } = await supabaseClient.rpc("admin_resolve_report", {
+                p_report_id: r.report_id, p_status: "dismissed", p_reason: note
+            });
+            if (e) { showAdminMessage(e.message, true); dismiss.disabled = false; return; }
+            showAdminMessage("Report dismissed.");
+            loadAdminExtras();
+        });
+        card.appendChild(dismiss);
+
+        const removable = ["service", "job", "business", "post", "comment"].includes(r.content_type);
+        if (removable) {
+            const remove = admEl("button", "btn btn-danger", "Remove content");
+            remove.type = "button";
+            remove.addEventListener("click", async () => {
+                const note = await askAdminReason({
+                    title: "Remove this content?",
+                    message: "It will be taken off OQAVIRA. This is saved in the audit log.",
+                    confirmText: "Remove", danger: true,
+                    quick: ["Spam", "Scam or fraud", "Inappropriate", "Fake listing"]
+                });
+                if (note === null) return;
+                remove.disabled = true;
+                try {
+                    await admRemoveReportedItem(r, note);
+                    showAdminMessage("Content removed.");
+                    loadAdminExtras();
+                } catch (e) {
+                    console.error(e);
+                    showAdminMessage(e.message || "Unable to remove content.", true);
+                    remove.disabled = false;
+                }
+            });
+            card.appendChild(remove);
+        } else if (r.content_type === "user") {
+            card.appendChild(admEl("p", "adm-note",
+                "To act on this person, suspend them from User Management."));
+        } else {
+            card.appendChild(admEl("p", "adm-note",
+                "This kind of report can only be dismissed."));
+        }
+    }
+}
+
+document.querySelectorAll("[data-report-filter]").forEach(chip => {
+    chip.addEventListener("click", () => {
+        admReportFilter = chip.dataset.reportFilter;
+        document.querySelectorAll("[data-report-filter]")
+            .forEach(c => c.classList.toggle("active", c === chip));
+        loadAdminReports();
+    });
+});
+
+/* ---------- AUDIT LOG ---------- */
+const ADM_ACTION_LABELS = {
+    account_suspended: "suspended",
+    account_active: "restored",
+    report_removed: "removed reported content",
+    report_dismissed: "dismissed a report",
+    service_rejected: "gave a rejection reason for a service",
+    job_rejected: "gave a rejection reason for a job",
+    business_rejected: "gave a rejection reason for a business",
+    admin_promoted: "made an admin:",
+    admin_demoted: "removed admin access from"
+};
+
+async function loadAdminAudit() {
+    const list = document.getElementById("adminAuditList");
+    if (!list) return;
+
+    const { data, error } = await supabaseClient.rpc("admin_list_audit");
+    if (error) {
+        console.error("Audit error:", error);
+        list.textContent = error.message || "Unable to load the audit log.";
+        return;
+    }
+
+    list.replaceChildren();
+    if (!data || !data.length) {
+        list.textContent = "No admin activity yet.";
+        return;
+    }
+
+    for (const a of data) {
+        const row = admEl("div", "adm-audit-row");
+        const who = admEl("strong", "", "Admin");
+        const what = admEl("span", "", "");
+        const when = admEl("small", "", admWhen(a.created_at));
+        row.append(who, what, when);
+        list.appendChild(row);
+
+        const label = ADM_ACTION_LABELS[a.action] || String(a.action || "").replace(/_/g, " ");
+        const reason = a.reason ? " - " + a.reason : "";
+        what.textContent = " " + label + reason;
+
+        admName(a.admin_id).then(n => { who.textContent = n; });
+        if (a.target_user_id) {
+            admName(a.target_user_id).then(n => {
+                what.textContent = " " + label + " " + n + reason;
+            });
+        }
+    }
+}
+
+/* ---------- LIVE OVERVIEW COUNTS ---------- */
+async function loadAdminOverviewCounts() {
+
+    async function headCount(table, column, value) {
+        const { count, error } = await supabaseClient
+            .from(table).select("id", { count: "exact", head: true }).eq(column, value);
+        if (error) throw error;
+        return count || 0;
+    }
+
+    const jobs = [
+        ["ovJobs",      () => headCount("job_listings", "status", "pending")],
+        ["ovBusinesses",() => headCount("businesses", "status", "pending")],
+        ["ovRoles",     async () => {
+            const { data, error } = await supabaseClient.rpc("admin_list_pending_role_requests");
+            if (error) throw error; return (data || []).length; }],
+        ["ovProviders", async () => {
+            const { data, error } = await supabaseClient.rpc("admin_list_pending_provider_applications");
+            if (error) throw error; return (data || []).length; }],
+        ["ovReports",   async () => {
+            const { data, error } = await supabaseClient.rpc("admin_list_reports", { p_status: "open" });
+            if (error) throw error; return (data || []).length; }],
+        ["ovSuspended", async () => {
+            const { data, error } = await supabaseClient.rpc("admin_list_suspended_accounts");
+            if (error) throw error; return (data || []).length; }]
+    ];
+
+    await Promise.all(jobs.map(async ([id, fn]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        try { el.textContent = String(await fn()); }
+        catch (e) { el.textContent = "-"; }
+    }));
+}
+
+/* tap a card on the overview to open that section */
+document.querySelectorAll("[data-admin-view]").forEach(card => {
+    card.addEventListener("click", () => {
+        const link = document.querySelector(
+            '#adminDashboard .admin-nav-link[href="#' + card.dataset.adminView + '"]');
+        if (link) link.click();
+    });
+});
+
+/* global search box: opens User Management and searches */
+document.getElementById("adminGlobalSearch")?.addEventListener("keydown", event => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const term = event.target.value.trim();
+    if (!term) return;
+    const link = document.querySelector('#adminDashboard .admin-nav-link[href="#adminUsers"]');
+    if (link) link.click();
+    if (adminUserSearch) adminUserSearch.value = term;
+    searchAdminUsers();
+});
+
+async function loadAdminExtras() {
+    await Promise.all([loadAdminReports(), loadAdminAudit(), loadAdminOverviewCounts()]);
+    await applySuperAdminMode();
+}
+
+/* ---------- TOAST (admin messages are now visible in every section) ---------- */
+function admToast(message, isError) {
+    document.querySelectorAll(".adm-toast").forEach(t => t.remove());
+    const toast = admEl("div", "adm-toast" + (isError ? " adm-toast-error" : ""), message);
+    toast.setAttribute("role", "status");
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3800);
+}
+
+/* ---------- REPORT BUTTON FOR USERS ----------
+   card.appendChild(makeReportButton("post", post.id, post.user_id));
+   types: post | comment | service | job | business | user                */
+function makeReportButton(type, id, ownerId) {
+    const btn = admEl("button", "adm-report-btn", "Report");
+    btn.type = "button";
+    btn.addEventListener("click", async event => {
+        event.stopPropagation();
+
+        const { data: sess } = await supabaseClient.auth.getUser();
+        const me = sess && sess.user;
+        if (!me) { alert("Please sign in to report."); return; }
+
+        const reasons = ["spam", "scam or fraud", "inappropriate", "harassment", "fake listing", "other"];
+        const picked = prompt(
+            "Why are you reporting this?\n" +
+            reasons.map((v, i) => (i + 1) + ". " + v).join("\n") +
+            "\n\nType a number (1-6):"
+        );
+        const reason = reasons[Number(picked) - 1];
+        if (!reason) return;
+
+        const row = { reporter_id: me.id, content_type: type, reason: reason, status: "open" };
+        if (type === "user") {
+            row.reported_user_id = id;
+        } else {
+            row.content_id = id;
+            if (ownerId) row.reported_user_id = ownerId;
+        }
+        
+        
+         btn.disabled = true;
+        const { error } = await supabaseClient.from("platform_reports").insert(row);
+        if (error) {
+            console.error("Report error:", error);
+            btn.disabled = false;
+            if (error.code === "23505") {
+                btn.textContent = "Reported";
+                btn.disabled = true;
+                return;
+            }
+            alert(error.code === "23514"
+                ? "Reporting this kind of item is not switched on yet."
+                : "Could not send the report. Please try again.");
+            return;
+        }
+        btn.textContent = "Reported";
+    });
+    return btn;
+}
+
+
+/* ---------- REJECTION REASONS (needs SQL stage B; harmless without it) ---------- */
+function askRejectionReason() {
+    return askAdminReason({
+        title: "Why is it being rejected?",
+        message: "The owner will see this so they can fix it and resubmit.",
+        confirmText: "Reject",
+        danger: true,
+        quick: ["Missing details", "Unclear photos", "Looks like a duplicate", "Not allowed on OQAVIRA"]
+    });
+}
+
+async function saveRejectionReason(type, id, reason) {
+    const { error } = await supabaseClient.rpc("admin_set_rejection_reason", {
+        p_type: type, p_id: id, p_reason: reason
+    });
+    if (error && !admFunctionMissing(error)) {
+        console.error("Rejection reason error:", error);
+        showAdminMessage(error.message || "The reason could not be saved.", true);
+    }
+}
+
+/* true when a database function has not been created yet (SQL stage not run) */
+function admFunctionMissing(error) {
+    const text = String((error && (error.code || "")) + " " + (error && error.message || ""));
+    return /PGRST202|42883|Could not find the function|does not exist/i.test(text);
+}
+
+/* ---------- SUPER ADMIN (needs SQL stage C; invisible without it) ---------- */
+let isSuperAdminUser = false;
+
+async function applySuperAdminMode() {
+    isSuperAdminUser = false;
+    try {
+        const { data, error } = await supabaseClient.rpc("is_super_admin");
+        if (!error && data === true) isSuperAdminUser = true;
+    } catch (e) { /* regular admin */ }
+
+    document.querySelectorAll("#adminDashboard .adm-super-only, #superAdminBadge")
+        .forEach(el => el.classList.toggle("hidden", !isSuperAdminUser));
+
+    if (isSuperAdminUser) await loadAdminTeam();
+}
+
+async function loadAdminTeam() {
+    const list = document.getElementById("superAdminTeamList");
+    const count = document.getElementById("superAdminTeamCount");
+    if (!list) return;
+
+    const { data, error } = await supabaseClient.rpc("admin_list_team");
+    if (error) { list.textContent = error.message; return; }
+
+    const rows = data || [];
+    if (count) count.textContent = rows.length + " Admins";
+    list.replaceChildren();
+
+    rows.forEach(a => {
+        const isSuper = (a.roles || []).includes("super_admin");
+        const card = admEl("div", "adm-card");
+        const head = admEl("div", "adm-card-head");
+        head.appendChild(admEl("span", isSuper ? "adm-pill adm-pill-gold" : "adm-pill",
+            isSuper ? "Super admin" : "Admin"));
+        card.append(
+            head,
+            admEl("h4", "", a.full_name || a.email || "Unnamed"),
+            admEl("p", "adm-note", a.email || ""),
+            admEl("p", "adm-note",
+                "Last sign-in: " + (a.last_sign_in_at ? admWhen(a.last_sign_in_at) : "never") +
+                " - " + a.actions_7d + " actions this week")
+        );
+        if (!isSuper) {
+            const demote = admEl("button", "btn btn-danger", "Remove admin access");
+            demote.type = "button";
+            demote.addEventListener("click", () =>
+                changeAdminRole(a.user_id, false, a.full_name || a.email || "this person"));
+            card.appendChild(demote);
+        }
+        list.appendChild(card);
+    });
+}
+
+async function changeAdminRole(userId, makeAdmin, label) {
+    const reason = await askAdminReason({
+        title: makeAdmin ? "Make " + label + " an admin?" : "Remove admin access?",
+        message: makeAdmin
+            ? "They will be able to review users, reports and approvals."
+            : label + " will lose all admin access immediately.",
+        confirmText: makeAdmin ? "Make admin" : "Remove access",
+        danger: !makeAdmin,
+        placeholder: "Reason (saved in the audit log)"
+    });
+    if (reason === null) return false;
+
+    const { error } = await supabaseClient.rpc("admin_set_admin_role", {
+        p_user_id: userId, p_make_admin: makeAdmin, p_reason: reason
+    });
+    if (error) { showAdminMessage(error.message, true); return false; }
+
+    showAdminMessage(makeAdmin ? "Admin added." : "Admin access removed.");
+    await loadAdminTeam();
+    loadAdminAudit();
+    return true;
+}
+
+async function superAdminSearchUsers() {
+    const box = document.getElementById("superAdminResults");
+    const input = document.getElementById("superAdminSearch");
+    if (!box || !input) return;
+
+    const term = input.value.trim();
+    if (term.length < 2) { box.textContent = "Type at least 2 letters."; return; }
+    box.textContent = "Searching...";
+
+    const { data, error } = await supabaseClient.rpc("admin_search_users", { p_search: term });
+    if (error) { box.textContent = error.message; return; }
+
+    box.replaceChildren();
+    const rows = (data || []).filter(u => !(u.assigned_roles || []).includes("admin"));
+    if (!rows.length) { box.textContent = "No matching non-admin users."; return; }
+
+    rows.forEach(u => {
+        const name = [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username || "Unnamed";
+        const card = admEl("div", "adm-card");
+        card.append(admEl("h4", "", name), admEl("p", "adm-note", u.username ? "@" + u.username : ""));
+        const btn = admEl("button", "btn btn-gold", "Make admin");
+        btn.type = "button";
+        btn.addEventListener("click", async () => {
+            if (await changeAdminRole(u.user_id, true, name)) box.replaceChildren();
+        });
+        card.appendChild(btn);
+        box.appendChild(card);
+    });
+}
+
+document.getElementById("superAdminSearchBtn")
+    ?.addEventListener("click", superAdminSearchUsers);
+document.getElementById("superAdminSearch")
+    ?.addEventListener("keydown", e => {
+        if (e.key === "Enter") { e.preventDefault(); superAdminSearchUsers(); }
+    });
+
+
+/* =====================================
+   OQAVIRA THREE-WORD CLOUD RESTORE
+===================================== */
+
+window.oqaviraRecoveryRestorePositions = [];
+
+window.oqaviraLoadRecoveryQuestions = async function () {
+
+    const questions = document.getElementById("restoreRecoveryQuestions");
+    const status = document.getElementById("restoreRecoveryStatus");
+
+    if (!questions) return;
+
+    questions.textContent = "Loading recovery questions...";
+
+    try {
+
+        const { data, error } =
+            await supabaseClient.functions.invoke(
+                "recovery-security",
+                {
+                    body: {
+                        action: "get_positions"
+                    }
+                }
+            );
+
+        if (error) throw error;
+
+        const positions = data?.word_positions;
+
+        if (
+            !Array.isArray(positions) ||
+            positions.length !== 3 ||
+            positions.some(p =>
+                !Number.isInteger(p) || p < 0 || p > 23
+            ) ||
+            new Set(positions).size !== 3
+        ) {
+            throw new Error("Invalid recovery questions received.");
+        }
+
+        window.oqaviraRecoveryRestorePositions = positions;
+
+        questions.replaceChildren();
+
+        positions.forEach(position => {
+
+            const label = document.createElement("label");
+            label.textContent = "Word " + (position + 1);
+
+            const input = document.createElement("input");
+            input.type = "text";
+            input.autocomplete = "off";
+            input.spellcheck = false;
+            input.dataset.recoveryPosition = String(position);
+            input.placeholder = "Enter recovery word " + (position + 1);
+            input.required = true;
+
+            label.appendChild(input);
+            questions.appendChild(label);
+
+        });
+
+        if (status) status.textContent = "";
+
+    } catch (error) {
+
+        console.error("Recovery questions failed:", error);
+
+        questions.textContent =
+            error.message || "Could not load recovery questions.";
+
+    }
+};
+
+
+window.oqaviraRestoreEncryptedRecoveryBackup =
+async function (answers) {
+
+    let db;
+
+    try {
+
+        const { data: authData, error: authError } =
+            await supabaseClient.auth.getUser();
+
+        if (authError) throw authError;
+
+        const user = authData.user;
+
+        if (!user) {
+            throw new Error("Please log in first.");
+        }
+
+        if (
+            !Array.isArray(answers) ||
+            answers.length !== 3 ||
+            answers.some(word => !word.trim())
+        ) {
+            throw new Error("Enter all three requested recovery words.");
+        }
+
+        // STEP 1: Verify the three recovery words.
+        const { data: verifyData, error: verifyError } =
+            await supabaseClient.functions.invoke(
+                "recovery-security",
+                {
+                    body: {
+                        action: "verify_positions",
+                        word_answers: answers.map(word =>
+                            word.trim().normalize("NFKD").toLowerCase()
+                        )
+                    }
+                }
+            );
+
+        if (verifyError) throw verifyError;
+
+        if (
+            !verifyData ||
+            verifyData.status !== "success" ||
+            verifyData.verified !== true ||
+            !verifyData.recovery_token
+        ) {
+            throw new Error(
+                verifyData?.message || "Recovery verification failed."
+            );
+        }
+
+        // STEP 2: Exchange the verified token exactly once.
+        const { data: keyData, error: keyError } =
+            await supabaseClient.functions.invoke(
+                "recovery-security",
+                {
+                    body: {
+                        action: "restore_wrapped_key",
+                        recovery_token: verifyData.recovery_token
+                    }
+                }
+            );
+
+        if (keyError) throw keyError;
+
+        if (
+            !keyData ||
+            keyData.status !== "success" ||
+            !keyData.recovery_key_base64 ||
+            !keyData.key_salt_base64
+        ) {
+            throw new Error("The recovery key could not be retrieved.");
+        }
+
+        // STEP 3: Import the recovered encryption key.
+        const rawKey = oqaviraFromBase64(
+            keyData.recovery_key_base64
+        );
+
+        const salt = oqaviraFromBase64(
+            keyData.key_salt_base64
+        );
+
+        if (rawKey.length !== 32 || salt.length !== 16) {
+            throw new Error("Invalid recovered encryption key.");
+        }
+
+        const backupKey = await crypto.subtle.importKey(
+            "raw",
+            rawKey,
+            { name: "AES-GCM" },
+            false,
+            ["encrypt", "decrypt"]
+        );
+
+        // STEP 4: Retrieve the existing encrypted cloud backup.
+        const { data: backupRow, error: backupError } =
+            await supabaseClient
+                .from("user_encrypted_backups")
+                .select("encrypted_payload, backup_version")
+                .eq("user_id", user.id)
+                .maybeSingle();
+
+        if (backupError) throw backupError;
+
+        if (!backupRow) {
+            throw new Error("No cloud recovery backup was found.");
+        }
+
+        if (Number(backupRow.backup_version) !== 1) {
+            throw new Error("Unsupported backup version.");
+        }
+
+        const payload =
+            typeof backupRow.encrypted_payload === "string"
+                ? JSON.parse(backupRow.encrypted_payload)
+                : backupRow.encrypted_payload;
+
+        if (
+            !payload ||
+            payload.version !== 1 ||
+            !payload.iv ||
+            !payload.ciphertext
+        ) {
+            throw new Error("The cloud backup is incomplete.");
+        }
+
+        // STEP 5: Decrypt the existing backup.
+        const aad = new TextEncoder().encode(
+            "OQAVIRA-LOCAL-BACKUP-V1|" + user.id
+        );
+
+        const decrypted = await crypto.subtle.decrypt(
+            {
+                name: "AES-GCM",
+                iv: oqaviraFromBase64(payload.iv),
+                additionalData: aad
+            },
+            backupKey,
+            oqaviraFromBase64(payload.ciphertext)
+        );
+
+        const backupData = JSON.parse(
+            new TextDecoder().decode(decrypted)
+        );
+
+        // STEP 6: Confirm the backup belongs to this user.
+        if (
+            backupData.version !== 1 ||
+            backupData.userId !== user.id ||
+            !backupData.conversations ||
+            typeof backupData.conversations !== "object" ||
+            Array.isArray(backupData.conversations)
+        ) {
+            throw new Error("Recovered backup account verification failed.");
+        }
+
+        // STEP 7: Open secure IndexedDB storage.
+        db = await new Promise((resolve, reject) => {
+
+            const request = indexedDB.open(
+                "OQAVIRA_SECURE_KEYS",
+                1
+            );
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+
+            request.onupgradeneeded = () => {
+
+                const database = request.result;
+
+                if (!database.objectStoreNames.contains("identities")) {
+                    database.createObjectStore("identities");
+                }
+
+            };
+        });
+
+        if (!db.objectStoreNames.contains("identities")) {
+            throw new Error("OQAVIRA secure storage is unavailable.");
+        }
+
+        const recordKey = "recovery-backup:" + user.id;
+
+        // Never overwrite an existing local recovery record.
+        const existing = await new Promise((resolve, reject) => {
+
+            const request = db
+                .transaction("identities", "readonly")
+                .objectStore("identities")
+                .get(recordKey);
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+
+        });
+
+        if (existing) {
+            throw new Error(
+                "A recovery backup already exists on this device. Nothing was changed."
+            );
+        }
+
+        // STEP 8: Restore the original local record structure.
+        const restoredRecord = {
+            userId: user.id,
+            key: backupKey,
+            salt: salt,
+            version: 1,
+            createdAt: new Date().toISOString(),
+            localBackup: {
+                iv: payload.iv,
+                ciphertext: payload.ciphertext,
+                version: 1,
+                updatedAt: payload.encryptedAt ||
+                    new Date().toISOString()
+            }
+        };
+
+        await new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "identities",
+                "readwrite"
+            );
+
+            transaction.objectStore("identities").put(
+                restoredRecord,
+                recordKey
+            );
+
+            transaction.oncomplete = resolve;
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+
+        });
+
+        return {
+            success: true,
+            conversationCount:
+                Object.keys(backupData.conversations).length
+        };
+
+    } catch (error) {
+
+        console.error("OQAVIRA recovery failed:", error);
+        throw error;
+
+    } finally {
+
+        if (db) db.close();
+
+    }
+};
+
+
+/* =====================================
+   THREE-WORD RESTORE BUTTON
+===================================== */
+
+const restoreRecoveryBtn =
+    document.getElementById("restoreRecoveryBtn");
+
+const restoreRecoveryStatus =
+    document.getElementById("restoreRecoveryStatus");
+
+if (restoreRecoveryBtn) {
+
+    restoreRecoveryBtn.addEventListener("click", async function () {
+
+        const questions =
+            document.getElementById("restoreRecoveryQuestions");
+
+        const positions =
+            window.oqaviraRecoveryRestorePositions;
+
+        const inputs = questions
+            ? Array.from(questions.querySelectorAll("input"))
+            : [];
+
+        if (!positions || positions.length !== 3 || inputs.length !== 3) {
+            restoreRecoveryStatus.textContent =
+                "Recovery questions are not ready. Please reload them.";
+            return;
+        }
+
+        const answers = inputs.map(input => input.value.trim());
+
+        if (answers.some(word => !word)) {
+            restoreRecoveryStatus.textContent =
+                "Please enter all three recovery words.";
+            return;
+        }
+
+        restoreRecoveryBtn.disabled = true;
+
+        restoreRecoveryStatus.textContent =
+            "Verifying your recovery words...";
+
+        try {
+
+            const result =
+                await window.oqaviraRestoreEncryptedRecoveryBackup(answers);
+
+            inputs.forEach(input => input.value = "");
+
+            restoreRecoveryStatus.textContent =
+                "Recovery successful! " +
+                result.conversationCount +
+                " conversations restored.";
+
+        } catch (error) {
+
+            console.error("Recovery button failed:", error);
+
+            restoreRecoveryStatus.textContent =
+                error.message || "Recovery failed. Please try again.";
+
+        } finally {
+
+            restoreRecoveryBtn.disabled = false;
+
+        }
+
+    });
+
+}
+
+console.log("OQAVIRA three-word recovery restoration ready.");
+
+
+/* OQAVIRA — ANDROID CHROME VISUAL VIEWPORT */
+
+(function () {
+
+    function updateOqaviraChatViewport() {
+
+        const viewport = window.visualViewport;
+
+        const height = viewport
+            ? viewport.height
+            : window.innerHeight;
+
+        const offsetTop = viewport
+            ? viewport.offsetTop
+            : 0;
+
+        document.documentElement.style.setProperty(
+            "--oq-chat-vh",
+            Math.round(height) + "px"
+        );
+
+        document.documentElement.style.setProperty(
+            "--oq-chat-vtop",
+            Math.round(offsetTop) + "px"
+        );
+    }
+
+    updateOqaviraChatViewport();
+
+    window.addEventListener(
+        "resize",
+        updateOqaviraChatViewport
+    );
+
+    if (window.visualViewport) {
+
+        window.visualViewport.addEventListener(
+            "resize",
+            updateOqaviraChatViewport
+        );
+
+        window.visualViewport.addEventListener(
+            "scroll",
+            updateOqaviraChatViewport
+        );
+
+    }
+
+})();
+
+
+
+
+
+
+
