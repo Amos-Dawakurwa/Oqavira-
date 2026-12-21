@@ -1,3 +1,513 @@
+/* =====================================================
+   OQAVIRA SAVED ITEMS + RECENTLY VIEWED
+   Stored on the user's own device (localStorage).
+   Loaded before share-kit.js and app.js.
+===================================================== */
+
+(function () {
+
+    const SAVED_KEY = "oq_saved_v1";
+    const RECENT_KEY = "oq_recent_v1";
+    const MAX_RECENT = 12;
+    const MAX_SAVED = 200;
+
+    function read(key) {
+        try {
+            const value = JSON.parse(localStorage.getItem(key));
+            return Array.isArray(value) ? value : [];
+        } catch (error) {
+            return [];
+        }
+    }
+
+    function write(key, value) {
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+        } catch (error) {
+            /* storage full or blocked: ignore */
+        }
+    }
+
+    function same(a, b) {
+        return a.kind === b.kind && String(a.id) === String(b.id);
+    }
+
+    function changed() {
+        window.dispatchEvent(new CustomEvent("oq:saved-changed"));
+    }
+
+    function joinParts(parts, separator) {
+        return parts.filter(Boolean).join(separator);
+    }
+
+    /* Turns a service, job or business row into a small saved entry */
+    function describe(kind, item) {
+
+        item = item || {};
+
+        if (kind === "job") {
+            return {
+                kind: "job",
+                id: item.id,
+                title: item.title || "Job",
+                sub: joinParts([item.location, item.job_type
+                    ? String(item.job_type).replace(/_/g, " ") : ""], " · "),
+                data: { title: item.title, location: item.location }
+            };
+        }
+
+        if (kind === "business") {
+            return {
+                kind: "business",
+                id: item.id,
+                title: item.name || "Business",
+                sub: joinParts([item.category, item.city], " · "),
+                data: {
+                    name: item.name,
+                    category: item.category,
+                    city: item.city,
+                    state: item.state,
+                    phone: item.phone
+                }
+            };
+        }
+
+        return {
+            kind: "service",
+            id: item.id,
+            title: item.title || "Service",
+            sub: joinParts([
+                joinParts([item.city, item.state], ", "),
+                item.price != null && item.price !== ""
+                    ? "₦" + Number(item.price).toLocaleString("en-NG") : ""
+            ], " · "),
+            data: {
+                title: item.title,
+                city: item.city,
+                state: item.state
+            }
+        };
+    }
+
+    const api = {
+
+        describe: describe,
+
+        list: function () {
+            return read(SAVED_KEY);
+        },
+
+        isSaved: function (kind, id) {
+            const probe = { kind: kind, id: id };
+            return read(SAVED_KEY).some(entry => same(entry, probe));
+        },
+
+        /* returns true when the item is now saved */
+        toggle: function (entry) {
+
+            if (!entry || entry.id == null) return false;
+
+            let saved = read(SAVED_KEY);
+            const exists = saved.some(item => same(item, entry));
+
+            if (exists) {
+                saved = saved.filter(item => !same(item, entry));
+            } else {
+                saved.unshift(Object.assign({}, entry, { savedAt: Date.now() }));
+                saved = saved.slice(0, MAX_SAVED);
+            }
+
+            write(SAVED_KEY, saved);
+            changed();
+            return !exists;
+        },
+
+        remove: function (kind, id) {
+            const probe = { kind: kind, id: id };
+            write(SAVED_KEY, read(SAVED_KEY).filter(item => !same(item, probe)));
+            changed();
+        },
+
+        recent: function () {
+            return read(RECENT_KEY);
+        },
+
+        addRecent: function (entry) {
+
+            if (!entry || entry.id == null) return;
+
+            const list = read(RECENT_KEY).filter(item => !same(item, entry));
+            list.unshift(Object.assign({}, entry, { viewedAt: Date.now() }));
+            write(RECENT_KEY, list.slice(0, MAX_RECENT));
+            changed();
+        },
+
+        clearRecent: function () {
+            write(RECENT_KEY, []);
+            changed();
+        }
+    };
+
+    window.OqSaved = api;
+
+    /* After app.js has loaded, record what people open */
+    document.addEventListener("DOMContentLoaded", function () {
+
+        function wrap(name, kind) {
+
+            const original = window[name];
+            if (typeof original !== "function") return;
+
+            window[name] = function (item) {
+                try {
+                    api.addRecent(describe(kind, item));
+                } catch (error) { /* never block the real action */ }
+                return original.apply(this, arguments);
+            };
+        }
+
+        wrap("openBusinessDetails", "business");
+        wrap("openBookingForm", "service");
+
+        /* job cards open their details when clicked */
+        document.addEventListener("click", function (event) {
+
+            const card = event.target.closest && event.target.closest(".job-card");
+            if (!card || event.target.closest("button")) return;
+
+            const bar = card.querySelector(".oq-share-bar");
+            if (bar && bar._oqEntry) api.addRecent(bar._oqEntry);
+        });
+    });
+
+})();
+
+;
+/* =====================================================
+   OQAVIRA SHARE KIT
+   Share / WhatsApp / Call buttons for listing cards.
+   Needs no backend. Loaded before app.js.
+===================================================== */
+
+(function () {
+
+    const SITE_NAME = "OQAVIRA";
+
+    /* ---------- helpers ---------- */
+
+    function siteLink() {
+        // Works when the site is hosted. Falls back to the page address.
+        return window.location.origin && window.location.origin !== "null"
+            ? window.location.origin + window.location.pathname
+            : window.location.href.split("#")[0];
+    }
+
+    // Nigerian numbers: 0803... -> 234803..., +234... -> 234...
+    function cleanPhone(raw) {
+        let digits = String(raw || "").replace(/[^\d]/g, "");
+        if (!digits) return "";
+        if (digits.startsWith("00")) digits = digits.slice(2);
+        if (digits.startsWith("0")) digits = "234" + digits.slice(1);
+        return digits;
+    }
+
+    function showShareToast(message) {
+        let toast = document.getElementById("oqShareToast");
+
+        if (!toast) {
+            toast = document.createElement("div");
+            toast.id = "oqShareToast";
+            toast.setAttribute("role", "status");
+            toast.setAttribute("aria-live", "polite");
+            document.body.appendChild(toast);
+        }
+
+        toast.textContent = message;
+        toast.classList.add("show");
+
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(function () {
+            toast.classList.remove("show");
+        }, 2400);
+    }
+
+    async function copyText(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (error) {
+            try {
+                const box = document.createElement("textarea");
+                box.value = text;
+                box.style.position = "fixed";
+                box.style.opacity = "0";
+                document.body.appendChild(box);
+                box.select();
+                const ok = document.execCommand("copy");
+                box.remove();
+                return ok;
+            } catch (err) {
+                return false;
+            }
+        }
+    }
+
+    function buildMessage(kind, item) {
+
+        const place = function (a, b) {
+            return [a, b].filter(Boolean).join(", ");
+        };
+
+        let line = "";
+
+        if (kind === "job") {
+            line = "Job: " + (item.title || "Opportunity") +
+                (item.location ? " — " + item.location : "");
+        } else if (kind === "business") {
+            line = (item.name || "Business") +
+                (item.category ? " (" + item.category + ")" : "") +
+                (place(item.city, item.state)
+                    ? " — " + place(item.city, item.state) : "");
+        } else {
+            line = "Service: " + (item.title || "Service") +
+                (place(item.city, item.state)
+                    ? " — " + place(item.city, item.state) : "");
+        }
+
+        return line + "\nFound on " + SITE_NAME + ":";
+    }
+
+    /* ---------- actions ---------- */
+
+    async function shareListing(kind, item) {
+
+        const text = buildMessage(kind, item);
+        const url = siteLink();
+
+        if (navigator.share) {
+            try {
+                await navigator.share({
+                    title: SITE_NAME,
+                    text: text,
+                    url: url
+                });
+                return;
+            } catch (error) {
+                if (error && error.name === "AbortError") return;
+            }
+        }
+
+        // Fallback: open WhatsApp share; if blocked, copy the text
+        const waLink = "https://wa.me/?text=" +
+            encodeURIComponent(text + "\n" + url);
+
+        const opened = window.open(waLink, "_blank", "noopener");
+
+        if (!opened) {
+            const copied = await copyText(text + "\n" + url);
+            showShareToast(copied ? "Link copied" : "Could not share");
+        }
+    }
+
+    function whatsappBusiness(item) {
+
+        const phone = cleanPhone(item.phone);
+
+        if (!phone) {
+            showShareToast("No phone number listed");
+            return;
+        }
+
+        const message = "Hello " + (item.name || "") +
+            ", I found your business on " + SITE_NAME + ".";
+
+        window.open(
+            "https://wa.me/" + phone + "?text=" + encodeURIComponent(message),
+            "_blank",
+            "noopener"
+        );
+    }
+
+    function callBusiness(item) {
+
+        const phone = cleanPhone(item.phone);
+
+        if (!phone) {
+            showShareToast("No phone number listed");
+            return;
+        }
+
+        window.location.href = "tel:+" + phone;
+    }
+
+    /* ---------- public builder ---------- */
+
+    function makeButton(label, className, handler) {
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "oq-share-btn " + className;
+        button.textContent = label;
+
+        button.addEventListener("click", function (event) {
+            // Job cards open their details when clicked
+            event.stopPropagation();
+            handler();
+        });
+
+        return button;
+    }
+
+    /* Heart button: saves the listing on this device */
+    function makeSaveButton(entry) {
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "oq-share-btn oq-share-save";
+
+        function paint() {
+            const saved = window.OqSaved.isSaved(entry.kind, entry.id);
+            button.textContent = saved ? "♥ Saved" : "♡ Save";
+            button.classList.toggle("is-saved", saved);
+            button.setAttribute("aria-pressed", String(saved));
+        }
+
+        button.addEventListener("click", function (event) {
+            event.stopPropagation();
+            const nowSaved = window.OqSaved.toggle(entry);
+            paint();
+            showShareToast(nowSaved ? "Saved to your list" : "Removed from saved");
+        });
+
+        window.addEventListener("oq:saved-changed", paint);
+        paint();
+
+        return button;
+    }
+
+    // kind: "service" | "job" | "business"
+    window.makeShareBar = function (kind, item) {
+
+        const bar = document.createElement("div");
+        bar.className = "oq-share-bar";
+
+        /* star rating of a service (filled in by the reviews module) */
+        if (kind === "service" && item && item.id != null) {
+            const stars = document.createElement("span");
+            stars.className = "oq-rating hidden";
+            bar.appendChild(stars);
+            if (window.OqRatings) window.OqRatings.request(item.id, stars);
+        }
+
+        if (window.OqSaved && item && item.id != null) {
+            const entry = window.OqSaved.describe(kind, item);
+            bar._oqEntry = entry;
+            bar.appendChild(makeSaveButton(entry));
+        }
+
+        const ownerId = item && (item.provider_id || item.employer_id || item.owner_id || item.user_id);
+
+        /* Message the owner inside OQAVIRA */
+        if (ownerId) {
+            bar.appendChild(
+                makeButton("💬 Message", "oq-share-msg", function () {
+                    window.oqMessageUser(
+                        ownerId,
+                        (kind === "business" && (item.business_name || item.name)) || ""
+                    );
+                })
+            );
+        }
+
+        bar.appendChild(
+            makeButton("Share", "oq-share-main", function () {
+                shareListing(kind, item);
+            })
+        );
+
+        // Only businesses expose a phone number
+        if (kind === "business" && cleanPhone(item.phone)) {
+
+            bar.appendChild(
+                makeButton("Call", "oq-share-call", function () {
+                    callBusiness(item);
+                })
+            );
+        }
+
+        return bar;
+    };
+
+    /* Start (or reopen) a private chat inside OQAVIRA */
+    window.oqMessageUser = async function (userId, name) {
+
+        try {
+            const auth = await supabaseClient.auth.getUser();
+            const me = auth && auth.data && auth.data.user;
+
+            if (!me) { showShareToast("Please log in to send a message"); return; }
+            if (!userId) { showShareToast("This person cannot be messaged"); return; }
+            if (me.id === userId) { showShareToast("This is your own listing"); return; }
+
+            try {
+                const allowed = await supabaseClient.rpc("can_message_user", { p_user_id: userId });
+                if (!allowed.error && allowed.data === "i_blocked") {
+                    showShareToast("You blocked this person. Unblock them first to send a message.");
+                    return;
+                }
+                if (!allowed.error && allowed.data === "unavailable") {
+                    showShareToast("This person cannot be messaged right now.");
+                    return;
+                }
+            } catch (ignore) { /* safety SQL not run yet: carry on */ }
+
+            let displayName = String(name || "").trim();
+
+            if (!displayName) {
+                try {
+                    const prof = await supabaseClient.rpc("get_public_profiles", { p_user_id: userId });
+                    const row = Array.isArray(prof.data) ? prof.data[0] : prof.data;
+                    if (row) {
+                        displayName = ((row.first_name || "") + " " + (row.last_name || "")).trim() ||
+                            row.display_name || "";
+                    }
+                } catch (ignore) { /* name is optional */ }
+            }
+
+            const result = await supabaseClient.rpc("create_private_conversation", { p_recipient_id: userId });
+
+            if (result.error) throw result.error;
+            if (!result.data) throw new Error("Conversation could not be created.");
+
+            const section = document.getElementById("messagesSection");
+            const openBtn = document.getElementById("openMessagesBtn");
+
+            if (section && section.classList.contains("hidden") && openBtn) openBtn.click();
+
+            if (typeof loadConversations === "function") await loadConversations();
+
+            openPrivateChat(result.data, displayName || "OQAVIRA User", userId);
+
+        } catch (error) {
+            console.error("Message error:", error);
+            showShareToast("Could not open the chat. Try again.");
+        }
+    };
+
+    /* helpers for the other OQAVIRA tools */
+    window.OqToast = showShareToast;
+    window.OqShare = {
+        share: shareListing,
+        whatsapp: whatsappBusiness,
+        call: callBusiness,
+        cleanPhone: cleanPhone,
+        copy: copyText,
+        link: siteLink
+    };
+
+})();
+
+;
 
 /* =====================================================
    OQAVIRA
@@ -2199,6 +2709,8 @@ function oqaviraRenderMessage(message, plainText, currentUserId) {
     const wrapper = document.createElement("div");
     wrapper.className = "oq-message-item";
     wrapper.dataset.messageId = message.id;
+    wrapper.dataset.createdAt = message.created_at || new Date().toISOString();
+    wrapper.dataset.senderId = message.sender_id || "";
 
     const bubble = document.createElement("div");
     bubble.className = "oq-message-bubble";
@@ -2217,13 +2729,25 @@ wrapper.classList.add(
     );
     
     
+    wrapper._oqRaw = plainText;
+    wrapper._oqConv = message.conversation_id;
+    let forwarded = false;
     let attachmentMessage = null;
+    let replyData = null;
 
 try {
     const parsed = JSON.parse(plainText);
 
-    if (parsed.oqavira_attachment === 1) {
+    if (parsed && parsed.oqavira_reply === 1) {
+        replyData = parsed.reply || null;
+        plainText = String(parsed.text || "");
+    } else if (parsed && parsed.oqavira_fwd === 1) {
+        forwarded = true;
+        plainText = String(parsed.text || "");
+    } else if (parsed && parsed.oqavira_attachment === 1) {
         attachmentMessage = parsed;
+        replyData = parsed.reply || null;
+        forwarded = !!parsed.forwarded;
     }
 } catch (error) {
     // This is a normal text message.
@@ -2234,7 +2758,11 @@ if (attachmentMessage) {
 
     const fileButton = document.createElement("button");
     fileButton.type = "button";
-    fileButton.textContent = "📎 " + attachment.name;
+    fileButton.dataset.oqType = attachment.type || "";
+    fileButton.textContent =
+        String(attachment.type || "").startsWith("audio/") ? "▶ Voice message" :
+        String(attachment.type || "").startsWith("image/") ? "🖼️ Photo (tap to load)" :
+        "📎 " + attachment.name;
 
     fileButton.addEventListener("click", async () => {
         try {
@@ -2254,8 +2782,20 @@ if (attachmentMessage) {
 
             const url = URL.createObjectURL(blob);
 
-if (attachment.type.startsWith("image/")) {
+if (attachment.type.startsWith("audio/")) {
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.preload = "auto";
+    audio.src = url;
+    audio.className = "oq-voice";
+    bubble.appendChild(audio);
+    fileButton.style.display = "none";
+    audio.play().catch(function () {});
+} else if (attachment.type.startsWith("image/")) {
     const preview = document.createElement("img");
+    preview.addEventListener("click", () => {
+        if (window.oqViewImage) window.oqViewImage(url, attachment.name);
+    });
 
     preview.src = url;
     preview.alt = attachment.name;
@@ -2268,6 +2808,7 @@ if (attachment.type.startsWith("image/")) {
 
     bubble.appendChild(preview);
     fileButton.textContent = "Image displayed";
+    fileButton.style.display = "none";
 } else {
     const link = document.createElement("a");
 
@@ -2303,6 +2844,33 @@ if (attachment.type.startsWith("image/")) {
    
 
 
+
+    if (forwarded) {
+        const tag = document.createElement("div");
+        tag.className = "oq-fwd";
+        tag.textContent = "↪ Forwarded";
+        bubble.prepend(tag);
+    }
+
+    if (replyData && replyData.text !== undefined) {
+        const quote = document.createElement("div");
+        quote.className = "oq-quote";
+        quote.dataset.replyTo = replyData.id || "";
+        const who = document.createElement("strong");
+        who.textContent = replyData.name || "Message";
+        const what = document.createElement("span");
+        what.textContent = String(replyData.text || "").slice(0, 140);
+        quote.append(who, what);
+        quote.addEventListener("click", () => {
+            const target = document.querySelector('#privateMessageList [data-message-id="' + replyData.id + '"]');
+            if (target) {
+                target.scrollIntoView({ behavior: "smooth", block: "center" });
+                target.classList.add("oq-flash");
+                setTimeout(() => target.classList.remove("oq-flash"), 1400);
+            }
+        });
+        bubble.prepend(quote);
+    }
 
     const time = document.createElement("small");
     time.className = "oq-message-time";
@@ -2353,10 +2921,18 @@ async function oqaviraStartMessageHistory(
         if (!user) throw new Error("Please log in.");
 
         // Get this device's conversation encryption key.
-        const conversationKey =
-            await window.oqaviraGetConversationKey(
-                conversationId
-            );
+        // A brand-new conversation has no key yet: it is created with the first message.
+        let conversationKey = null;
+        let keyProblem = null;
+
+        try {
+            conversationKey =
+                await window.oqaviraGetConversationKey(
+                    conversationId
+                );
+        } catch (keyError) {
+            keyProblem = keyError;
+        }
 
         // Load existing encrypted messages.
         const { data: messages, error } =
@@ -2368,6 +2944,17 @@ async function oqaviraStartMessageHistory(
                 .order("created_at", { ascending: true });
 
         if (error) throw error;
+
+        // Messages exist but this phone has no key for them: that is a real problem.
+        if (!conversationKey && (messages || []).length) {
+            throw keyProblem || new Error("The conversation key is not available on this phone.");
+        }
+
+        // A key problem that is not "no key yet" is also real.
+        if (!conversationKey && keyProblem &&
+            !/No encryption key found|not found in your recovery backup/i.test(String(keyProblem.message || ""))) {
+            throw keyProblem;
+        }
 
         messageList.replaceChildren();
 
@@ -2441,6 +3028,14 @@ if (message.sender_id !== user.id) {
                         ) return;
 
                         try {
+                            // First message of a new conversation: the key was created just now.
+                            if (!conversationKey) {
+                                conversationKey =
+                                    await window.oqaviraGetConversationKey(
+                                        conversationId
+                                    );
+                            }
+
                             const plainText =
                                 await window.oqaviraDecryptMessage(
                                     newMessage.ciphertext,
@@ -2565,7 +3160,7 @@ backButton.addEventListener("click", () => {
 
     profileDetails.append(name, status);
     profile.append(avatar, profileDetails);
-    header.append(backButton, profile);
+    header.append(backButton, profile, window.oqChatMenu ? window.oqChatMenu(recipientUserId, displayName) : document.createComment(""));
 
     // MESSAGE HISTORY AREA
     const messageList = document.createElement("div");
@@ -2745,6 +3340,35 @@ composer.append(
         "Secure message sending is being prepared.";
              
     
+/* When the other person has not set up secure chat yet, keep the text
+   in the box and try again every 20 seconds (up to 30 minutes). */
+let waitTimer = null;
+
+function stopWaiting() {
+    if (waitTimer) clearInterval(waitTimer);
+    waitTimer = null;
+}
+
+function startWaiting(text) {
+
+    if (waitTimer) return;
+
+    let tries = 0;
+
+    waitTimer = setInterval(function () {
+
+        tries += 1;
+
+        if (!document.body.contains(sendButton) || input.value.trim() !== text || tries > 90) {
+            stopWaiting();
+            return;
+        }
+
+        if (!sendButton.disabled) composer.requestSubmit();
+
+    }, 20000);
+}
+
 composer.addEventListener("submit", async event => {
     event.preventDefault();
     
@@ -2775,6 +3399,14 @@ if (!messageText && !selectedFile) return;
     securityStatus.textContent = "Encrypting message...";
 
     try {
+        // make sure this phone's own secure key is registered (quiet, once per visit)
+        if (typeof window.oqEnsureMyDevice === "function") {
+            await Promise.race([
+                window.oqEnsureMyDevice(),
+                new Promise(function (resolve) { setTimeout(resolve, 4000); })
+            ]);
+        }
+
         const { data: authData, error: authError } =
             await supabaseClient.auth.getUser();
 
@@ -2795,12 +3427,31 @@ if (!messageText && !selectedFile) return;
                 );
 
         } catch (keyError) {
-            if (
-                !keyError.message.includes(
-                    "No encryption key found"
-                )
-            ) {
+
+            const noKeyYet =
+                /No encryption key found|not found in your recovery backup/i
+                    .test(String(keyError.message || ""));
+
+            if (!noKeyYet) {
                 throw keyError;
+            }
+
+            // Only start a new key when the conversation is really new.
+            // If messages already exist, replacing the key would lock people out of them.
+            const existingMessages = await supabaseClient
+                .from("messages")
+                .select("id")
+                .eq("conversation_id", conversationId)
+                .limit(1);
+
+            if (existingMessages.error) throw existingMessages.error;
+
+            if (existingMessages.data && existingMessages.data.length) {
+                throw new Error(
+                    "This chat already has messages, but this phone does not have its key. " +
+                    "Ask " + (displayName || "the other person") + " to open this chat on their phone " +
+                    "(it shares the key automatically), then reopen it here. [chat-key-missing]"
+                );
             }
 
             securityStatus.textContent =
@@ -2820,6 +3471,15 @@ if (!messageText && !selectedFile) return;
         securityStatus.textContent = "Encrypting message...";
         
 let contentToEncrypt = messageText;
+const replyInfo = window.oqPeekReply ? window.oqPeekReply() : null;
+
+if (replyInfo && !selectedFile) {
+    contentToEncrypt = JSON.stringify({
+        oqavira_reply: 1,
+        reply: replyInfo,
+        text: messageText
+    });
+}
 
 if (selectedFile) {
     securityStatus.textContent = "Encrypting attachment...";
@@ -2834,7 +3494,8 @@ if (selectedFile) {
     contentToEncrypt = JSON.stringify({
         oqavira_attachment: 1,
         attachment: attachment,
-        caption: messageText
+        caption: messageText,
+        reply: replyInfo || undefined
     });
 }
 
@@ -2872,6 +3533,7 @@ oqaviraRenderMessage(
 
 attachmentInput.value = "";
 cameraInput.value = "";
+if (window.oqClearReply) window.oqClearReply();
   
     
     
@@ -2881,6 +3543,8 @@ cameraInput.value = "";
                 input.style.height = "auto";
 input.style.overflowY = "hidden";
 emojiTray.hidden = true;
+        stopWaiting();
+
         securityStatus.textContent =
             "Encrypted message sent successfully.";
 
@@ -2889,8 +3553,26 @@ input.style.overflowY = "hidden";
     } catch (error) {
         console.error("Message sending failed:", error);
 
+        const reason = String((error && error.message) || "");
+        let hint = "";
+
+        if (/no verified registered device/i.test(reason)) {
+
+            // not an error the sender can fix: wait for the other person
+            startWaiting(messageText);
+
+            securityStatus.textContent =
+                (displayName || "The other person") +
+                " has not set up secure chat yet. Your message is still in the box and will be sent automatically when they are ready.";
+
+            return;
+
+        } else if (/current device is not registered|signing identity|Device identity|secure browser connection|Web Crypto/i.test(reason)) {
+            hint = " Open Dashboard → Messaging check on this phone and tap Repair messaging.";
+        }
+
         securityStatus.textContent =
-            "Message not sent: " + error.message;
+            "Message not sent: " + reason + hint;
 
     } finally {
         sendButton.disabled = false;
@@ -2914,6 +3596,18 @@ oqaviraStartMessageHistory(
     securityStatus
 ).then(() => {
     loadConversations();
+
+    // If this phone has the key, quietly share it with the other person's
+    // registered phones that do not have it yet (best effort, once per visit).
+    if (window.oqaviraAddDeviceToExistingConversation && recipientUserId &&
+        !window.__oqSharedKeys?.[conversationId]) {
+
+        window.__oqSharedKeys = window.__oqSharedKeys || {};
+        window.__oqSharedKeys[conversationId] = true;
+
+        window.oqaviraAddDeviceToExistingConversation(conversationId, recipientUserId)
+            .catch(function () { /* nothing to share, or no key here */ });
+    }
 });
 }
 
@@ -3096,6 +3790,11 @@ if (unreadCount > 0) {
 } else {
     details.append(name, date);
 }
+
+card.dataset.conversationId = conversation.id;
+card.dataset.otherUserId = otherUser.user_id;
+card.dataset.displayName = displayName;
+card.dataset.unread = String(unreadCount);
 
 card.append(avatar, details);
 
@@ -4770,6 +5469,8 @@ function displayJobs() {
             matchesLocation;
     });
 
+    if (window.OqFilters) window.OqFilters.jobs(filteredJobs);
+
     if (filteredJobs.length === 0) {
 
         jobsList.textContent =
@@ -4813,6 +5514,7 @@ function displayJobs() {
             location,
             description
         );
+        card.appendChild(makeShareBar("job", job));
         card.appendChild(makeReportButton("job", job.id, job.employer_id));
    
 card.style.cursor = "pointer";
@@ -5613,9 +6315,11 @@ return matchesSearch &&
        matchesArea &&
        matchesLocation;
        
-})
+});
+if (window.OqFilters) window.OqFilters.services(filteredServices, locationSearchMode === "nearby" ? function (x) { return calculateDistance(customerLatitude, customerLongitude, Number(x.latitude), Number(x.longitude)); } : null);
+
 // SHOW NEAREST PROVIDERS FIRST
-if (locationSearchMode === "nearby") {
+if (locationSearchMode === "nearby" && !(window.OqFilters && window.OqFilters.hasSort())) {
 
     filteredServices.sort((a, b) => {
 
@@ -5728,6 +6432,7 @@ card.append(
     price,
     requestButton
 );
+card.appendChild(makeShareBar("service", service));
 card.appendChild(makeReportButton("service", service.id, service.provider_id));
 
         servicesList.appendChild(card);
@@ -6653,6 +7358,34 @@ async function checkAdminAccess(user) {
 
         if (data === true && adminEntry) {
             adminEntry.classList.remove("hidden");
+
+            /* easy-to-find shortcut on the dashboard home */
+            const grid = document.querySelector("#dashboard .dashboard-grid");
+
+            if (grid && !document.getElementById("oqAdminCard")) {
+
+                const card = document.createElement("article");
+                card.className = "dashboard-card";
+                card.id = "oqAdminCard";
+
+                const title = document.createElement("h3");
+                title.textContent = "🛡️ Admin Centre";
+
+                const text = document.createElement("p");
+                text.textContent = "Reports, approvals and platform control.";
+
+                const open = document.createElement("button");
+                open.type = "button";
+                open.className = "btn btn-gold";
+                open.textContent = "Open Admin Centre";
+                open.addEventListener("click", function () {
+                    const real = document.getElementById("openAdminDashboard");
+                    if (real) real.click();
+                });
+
+                card.append(title, text, open);
+                grid.insertBefore(card, grid.firstChild);
+            }
         }
 
     } catch (error) {
@@ -8912,11 +9645,15 @@ window.oqaviraEncryptAndUploadAttachment = async function (
         "image/jpeg",
         "image/png",
         "image/webp",
-        "application/pdf"
+        "application/pdf",
+        "audio/webm",
+        "audio/ogg",
+        "audio/mp4",
+        "audio/mpeg"
     ];
 
     if (!allowedTypes.includes(file.type)) {
-        throw new Error("Only JPG, PNG, WEBP and PDF files are allowed.");
+        throw new Error("Only photos, PDF files and voice messages are allowed.");
     }
 
     if (file.size > 20 * 1024 * 1024) {
@@ -8925,6 +9662,9 @@ window.oqaviraEncryptAndUploadAttachment = async function (
 
     // Create a unique AES-GCM initialization vector.
     const iv = crypto.getRandomValues(new Uint8Array(12));
+
+    // Shrink big photos first so they travel faster on mobile data.
+    try { if (window.OqShrinkImage) file = await window.OqShrinkImage(file); } catch (e) { /* send the original */ }
 
     // Encrypt the file before uploading it.
     const originalData = await file.arrayBuffer();
@@ -11397,8 +12137,8 @@ const supportCards = document.querySelectorAll(
     '#profilePanel .oq-support-card'
 );
 
-const termsCard = supportCards[4];
-const privacyCard = supportCards[5];
+const termsCard = document.querySelector('#profilePanel .oq-support-card[data-legal="terms"]');
+const privacyCard = document.querySelector('#profilePanel .oq-support-card[data-legal="privacy"]');
 
 function openLegalPage(page) {
     if (!page) return;
@@ -11694,6 +12434,7 @@ function displayBusinesses() {
         view.addEventListener("click", () => openBusinessDetails(b));
 
         card.append(top, place2, about, view);
+        card.appendChild(makeShareBar("business", b));
         card.appendChild(makeReportButton("business", b.id, b.owner_id));
         list.appendChild(card);
     });
@@ -12626,6 +13367,11 @@ async function loadAdminReports() {
         const meta = admEl("p", "adm-note", "Loading...");
         card.append(head, title, meta);
         if (r.description) card.appendChild(admEl("p", "", "“" + r.description + "”"));
+        if (r.content_type !== "user" && r.reported_user_id) {
+            const owner = admEl("p", "adm-note", "Posted by ...");
+            card.appendChild(owner);
+            admName(r.reported_user_id).then(n => { owner.textContent = "Posted by " + n; });
+        }
         list.appendChild(card);
 
         admLabelFor(r).then(label => { title.textContent = label; });
@@ -12825,51 +13571,184 @@ function admToast(message, isError) {
 
 /* ---------- REPORT BUTTON FOR USERS ----------
    card.appendChild(makeReportButton("post", post.id, post.user_id));
-   types: post | comment | service | job | business | user                */
+   types: post | comment | service | job | business | user
+
+   The user picks a reason from a list (and may add details).
+   The report is saved in platform_reports and appears in the
+   admin Command Centre > Reports queue with the reason shown.   */
+
+const REPORT_REASONS = [
+    { value: "spam",          label: "Spam",                  hint: "Adverts, repeated or irrelevant content" },
+    { value: "scam or fraud", label: "Scam or fraud",         hint: "Asks for money unfairly or looks like a trick" },
+    { value: "fake listing",  label: "Fake listing",          hint: "Not real, wrong details or already taken" },
+    { value: "inappropriate", label: "Inappropriate content", hint: "Offensive, adult or unsafe material" },
+    { value: "harassment",    label: "Harassment or abuse",   hint: "Threats, insults or bullying" },
+    { value: "other",         label: "Something else",        hint: "Tell us what is wrong" }
+];
+
+const REPORT_TYPE_NAMES = {
+    post: "post", comment: "comment", service: "service",
+    job: "job", business: "business", user: "user"
+};
+
+/* shows the reason picker; resolves { reason, details } or null if cancelled */
+function askReportReason(type) {
+    return new Promise(resolve => {
+
+        const overlay = admEl("div", "adm-overlay");
+        const box = admEl("div", "adm-dialog oq-report-dialog");
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-modal", "true");
+        box.setAttribute("aria-label", "Report");
+
+        box.appendChild(admEl("h3", "", "Report this " + (REPORT_TYPE_NAMES[type] || "item")));
+        box.appendChild(admEl("p", "adm-note",
+            "Choose what is wrong. Our admin team will review it."));
+
+        const group = admEl("div", "oq-report-options");
+        let picked = "";
+
+        REPORT_REASONS.forEach(item => {
+            const label = admEl("label", "oq-report-option");
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "oqReportReason";
+            radio.value = item.value;
+
+            const text = admEl("span", "oq-report-text");
+            text.append(
+                admEl("strong", "", item.label),
+                admEl("small", "", item.hint)
+            );
+
+            radio.addEventListener("change", () => {
+                picked = item.value;
+                err.textContent = "";
+                group.querySelectorAll(".oq-report-option").forEach(o =>
+                    o.classList.toggle("selected", o === label));
+            });
+
+            label.append(radio, text);
+            group.appendChild(label);
+        });
+
+        const details = admEl("textarea", "adm-input");
+        details.rows = 3;
+        details.maxLength = 500;
+        details.placeholder = "Add more details (optional)";
+
+        const err = admEl("p", "adm-error");
+
+        const send = admEl("button", "btn btn-gold", "Send report");
+        send.type = "button";
+        const cancel = admEl("button", "btn btn-outline", "Cancel");
+        cancel.type = "button";
+
+        const actions = admEl("div", "adm-actions");
+        actions.append(cancel, send);
+
+        box.append(group, details, err, actions);
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+
+        const done = value => { overlay.remove(); resolve(value); };
+
+        cancel.addEventListener("click", () => done(null));
+        overlay.addEventListener("click", e => { if (e.target === overlay) done(null); });
+        send.addEventListener("click", () => {
+            if (!picked) {
+                err.textContent = "Please choose a reason.";
+                return;
+            }
+            if (picked === "other" && details.value.trim().length < 3) {
+                err.textContent = "Please tell us what is wrong.";
+                return;
+            }
+            done({ reason: picked, details: details.value.trim() });
+        });
+    });
+}
+
+/* saves the report; tolerates a database without a description column */
+async function saveReportRow(row, details) {
+
+    const withDetails = details ? Object.assign({}, row, { description: details }) : row;
+
+    let result = await supabaseClient.from("platform_reports").insert(withDetails);
+
+    if (result.error && details &&
+        /description|PGRST204|42703/i.test(
+            String(result.error.code) + " " + String(result.error.message))) {
+        result = await supabaseClient.from("platform_reports").insert(row);
+    }
+
+    /* some databases store reasons with underscores: retry once in that style */
+    if (result.error && result.error.code === "23514" &&
+        /reason/i.test(String(result.error.message))) {
+        const alt = Object.assign({}, withDetails, {
+            reason: row.reason.replace(/ /g, "_")
+        });
+        result = await supabaseClient.from("platform_reports").insert(alt);
+    }
+
+    return result;
+}
+
 function makeReportButton(type, id, ownerId) {
     const btn = admEl("button", "adm-report-btn", "Report");
     btn.type = "button";
     btn.addEventListener("click", async event => {
         event.stopPropagation();
 
+        if (btn.disabled) return;
+
         const { data: sess } = await supabaseClient.auth.getUser();
         const me = sess && sess.user;
-        if (!me) { alert("Please sign in to report."); return; }
+        if (!me) { admToast("Please sign in to report.", true); return; }
 
-        const reasons = ["spam", "scam or fraud", "inappropriate", "harassment", "fake listing", "other"];
-        const picked = prompt(
-            "Why are you reporting this?\n" +
-            reasons.map((v, i) => (i + 1) + ". " + v).join("\n") +
-            "\n\nType a number (1-6):"
-        );
-        const reason = reasons[Number(picked) - 1];
-        if (!reason) return;
+        if (ownerId && ownerId === me.id) {
+            admToast("This is your own " + (REPORT_TYPE_NAMES[type] || "item") + ".", true);
+            return;
+        }
 
-        const row = { reporter_id: me.id, content_type: type, reason: reason, status: "open" };
+        const answer = await askReportReason(type);
+        if (!answer) return;
+
+        const row = { reporter_id: me.id, content_type: type, reason: answer.reason, status: "open" };
         if (type === "user") {
             row.reported_user_id = id;
         } else {
             row.content_id = id;
             if (ownerId) row.reported_user_id = ownerId;
         }
-        
-        
-         btn.disabled = true;
-        const { error } = await supabaseClient.from("platform_reports").insert(row);
+
+        btn.disabled = true;
+        btn.textContent = "Sending...";
+
+        const { error } = await saveReportRow(row, answer.details);
+
         if (error) {
             console.error("Report error:", error);
-            btn.disabled = false;
+
             if (error.code === "23505") {
                 btn.textContent = "Reported";
-                btn.disabled = true;
+                admToast("You have already reported this.");
                 return;
             }
-            alert(error.code === "23514"
-                ? "Reporting this kind of item is not switched on yet."
-                : "Could not send the report. Please try again.");
+
+            btn.disabled = false;
+            btn.textContent = "Report";
+            admToast(
+                error.code === "23514"
+                    ? "Reporting this kind of item is not switched on yet."
+                    : "Could not send the report. Please try again.",
+                true
+            );
             return;
         }
+
         btn.textContent = "Reported";
+        admToast("Thank you. Your report was sent to the OQAVIRA team.");
     });
     return btn;
 }
@@ -13483,3 +14362,10112 @@ console.log("OQAVIRA three-word recovery restoration ready.");
 
 
 
+
+
+
+
+
+
+
+
+/* refresh the Reports queue whenever the admin opens it, so new reports show without a reload */
+document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
+    ?.addEventListener("click", () => { loadAdminReports(); });
+
+;
+/* =====================================================
+   OQAVIRA TOOLS
+   Core screen system + Saved screen + Quick Help.
+   Other tools (Job Ready Kit, Invoice Maker) register
+   themselves with OqTools.register(...).
+===================================================== */
+
+(function () {
+
+    /* ---------- small helpers ---------- */
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    function esc(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function toast(message) {
+        if (window.OqToast) window.OqToast(message);
+    }
+
+    function money(value) {
+        return "₦" + Number(value || 0).toLocaleString("en-NG");
+    }
+
+    function store(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+        } catch (error) {
+            return fallback;
+        }
+    }
+
+    function save(key, value) {
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+        } catch (error) { /* ignore */ }
+    }
+
+    /* Prints a document through a hidden frame so the user can "Save as PDF" */
+    function printHtml(title, bodyHtml) {
+
+        const frame = document.createElement("iframe");
+        frame.setAttribute("aria-hidden", "true");
+        frame.style.cssText =
+            "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+        document.body.appendChild(frame);
+
+        const doc = frame.contentWindow.document;
+        doc.open();
+        doc.write(
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" +
+            esc(title) + "</title><style>" +
+            "@page{size:A4;margin:16mm}" +
+            "*{box-sizing:border-box}" +
+            "body{font-family:Arial,Helvetica,sans-serif;color:#18263a;" +
+            "font-size:13px;line-height:1.55;margin:0}" +
+            "h1,h2,h3,p{margin:0}" +
+            "table{border-collapse:collapse;width:100%}" +
+            "</style></head><body>" + bodyHtml + "</body></html>"
+        );
+        doc.close();
+
+        setTimeout(function () {
+            try {
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            } catch (error) {
+                toast("Printing is not available on this device.");
+            }
+            setTimeout(function () { frame.remove(); }, 60000);
+        }, 350);
+    }
+
+    /* labelled input / textarea / select. onChange gets the new value */
+    let fieldCounter = 0;
+
+    function field(labelText, value, onChange, options) {
+
+        options = options || {};
+        fieldCounter += 1;
+
+        const wrap = el("div", "oq-field");
+        const id = "oqf" + fieldCounter;
+
+        const label = el("label", "", labelText);
+        label.htmlFor = id;
+
+        let control;
+
+        if (options.select) {
+            control = document.createElement("select");
+            options.select.forEach(function (name) {
+                const option = el("option", "", name);
+                option.value = name;
+                control.appendChild(option);
+            });
+        } else if (options.multiline) {
+            control = document.createElement("textarea");
+            control.rows = options.rows || 3;
+        } else {
+            control = document.createElement("input");
+            control.type = options.type || "text";
+            if (options.min != null) control.min = options.min;
+            if (options.step != null) control.step = options.step;
+            if (options.inputMode) control.inputMode = options.inputMode;
+        }
+
+        control.id = id;
+        if (options.placeholder) control.placeholder = options.placeholder;
+        if (options.maxLength) control.maxLength = options.maxLength;
+        control.value = value == null ? "" : value;
+
+        control.addEventListener("input", function () { onChange(control.value); });
+        control.addEventListener("change", function () { onChange(control.value); });
+
+        wrap.append(label, control);
+        wrap.control = control;
+        return wrap;
+    }
+
+    /* ---------- screen (full page overlay) ---------- */
+
+    const tools = {};
+    let current = null;   // { overlay, id }
+
+    function closeScreen(fromHistory) {
+
+        if (!current) return;
+
+        current.overlay.remove();
+        current = null;
+        document.body.classList.remove("oq-screen-open");
+
+        if (!fromHistory && history.state && history.state.oqTool) {
+            history.back();
+        }
+    }
+
+    function openScreen(id, options) {
+
+        const tool = tools[id];
+        if (!tool) return;
+
+        if (current) {
+            current.overlay.remove();
+            current = null;
+        }
+
+        const overlay = el("div", "oq-screen");
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.setAttribute("aria-label", tool.title);
+
+        const bar = el("header", "oq-screen-bar");
+        const back = el("button", "oq-screen-back", "←");
+        back.type = "button";
+        back.setAttribute("aria-label", "Back");
+        back.addEventListener("click", function () { closeScreen(false); });
+
+        const heading = el("div", "oq-screen-heading");
+        heading.append(el("h2", "", tool.title), el("small", "", tool.tagline || ""));
+
+        bar.append(back, heading);
+
+        const body = el("div", "oq-screen-body");
+        overlay.append(bar, body);
+        document.body.appendChild(overlay);
+        document.body.classList.add("oq-screen-open");
+
+        current = { overlay: overlay, id: id };
+
+        try {
+            history.pushState({ oqTool: id }, "");
+        } catch (error) { /* ignore */ }
+
+        overlay.scrollTop = 0;
+        tool.open(body, options || {});
+    }
+
+    window.addEventListener("popstate", function () {
+        if (current) closeScreen(true);
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && current) closeScreen(false);
+    });
+
+    window.OqTools = {
+        register: function (id, definition) { tools[id] = definition; },
+        open: openScreen,
+        close: function () { closeScreen(false); },
+        el: el,
+        esc: esc,
+        money: money,
+        store: store,
+        save: save,
+        toast: toast,
+        field: field,
+        printHtml: printHtml
+    };
+
+
+    /* =====================================================
+       SAVED SCREEN
+    ===================================================== */
+
+    const KIND_LABEL = { service: "Service", job: "Job", business: "Business" };
+    const KIND_BUTTON = { service: "services", job: "jobs", business: "business" };
+
+    function openListing(entry) {
+
+        const target = KIND_BUTTON[entry.kind];
+        const button = document.querySelector('[data-dashboard="' + target + '"]');
+
+        closeScreen(false);
+
+        if (button) {
+            setTimeout(function () { button.click(); }, 60);
+        } else {
+            toast("Log in to open this listing.");
+        }
+    }
+
+    function savedCard(entry, allowRemove) {
+
+        const card = el("article", "oq-saved-card");
+
+        const top = el("div", "oq-saved-top");
+        top.append(
+            el("span", "oq-pill", KIND_LABEL[entry.kind] || "Item"),
+            el("strong", "", entry.title)
+        );
+
+        card.appendChild(top);
+        if (entry.sub) card.appendChild(el("p", "oq-muted", entry.sub));
+
+        const row = el("div", "oq-row");
+
+        const open = el("button", "oq-btn oq-btn-gold", "Open");
+        open.type = "button";
+        open.addEventListener("click", function () { openListing(entry); });
+
+        const share = el("button", "oq-btn", "Share");
+        share.type = "button";
+        share.addEventListener("click", function () {
+            if (window.OqShare) window.OqShare.share(entry.kind, entry.data || {});
+        });
+
+        row.append(open, share);
+
+        const savedOwner = entry.data &&
+            (entry.data.provider_id || entry.data.employer_id || entry.data.owner_id);
+
+        if (savedOwner && typeof window.oqMessageUser === "function") {
+
+            const msg = el("button", "oq-btn oq-btn-green", "💬 Message");
+            msg.type = "button";
+            msg.addEventListener("click", function () {
+                window.oqMessageUser(savedOwner, "");
+            });
+            row.appendChild(msg);
+        }
+
+        if (allowRemove) {
+            const remove = el("button", "oq-btn oq-btn-danger", "Remove");
+            remove.type = "button";
+            remove.addEventListener("click", function () {
+                window.OqSaved.remove(entry.kind, entry.id);
+                renderSaved();
+            });
+            row.appendChild(remove);
+        }
+
+        card.appendChild(row);
+        return card;
+    }
+
+    let savedBody = null;
+
+    function renderSaved() {
+
+        if (!savedBody) return;
+        savedBody.replaceChildren();
+
+        const saved = window.OqSaved.list();
+        const recent = window.OqSaved.recent();
+
+        const savedBlock = el("section", "oq-block");
+        savedBlock.appendChild(el("h3", "", "Saved (" + saved.length + ")"));
+
+        if (!saved.length) {
+            savedBlock.appendChild(el("p", "oq-muted",
+                "Nothing saved yet. Tap ♡ Save on any service, job or business and it will appear here."));
+        } else {
+            saved.forEach(function (entry) {
+                savedBlock.appendChild(savedCard(entry, true));
+            });
+        }
+
+        savedBody.appendChild(savedBlock);
+
+        const recentBlock = el("section", "oq-block");
+        const head = el("div", "oq-block-head");
+        head.appendChild(el("h3", "", "Recently viewed"));
+
+        if (recent.length) {
+            const clear = el("button", "oq-link", "Clear");
+            clear.type = "button";
+            clear.addEventListener("click", function () {
+                window.OqSaved.clearRecent();
+                renderSaved();
+            });
+            head.appendChild(clear);
+        }
+
+        recentBlock.appendChild(head);
+
+        if (!recent.length) {
+            recentBlock.appendChild(el("p", "oq-muted",
+                "Listings you open will show here."));
+        } else {
+            recent.forEach(function (entry) {
+                recentBlock.appendChild(savedCard(entry, false));
+            });
+        }
+
+        savedBody.appendChild(recentBlock);
+        savedBody.appendChild(el("p", "oq-note",
+            "Your saved list is kept on this device only."));
+    }
+
+    window.OqTools.register("saved", {
+        title: "Saved",
+        tagline: "Your saved and recently viewed listings",
+        open: function (body) {
+            savedBody = body;
+            renderSaved();
+        }
+    });
+
+
+    /* =====================================================
+       QUICK HELP  (guided service finder)
+    ===================================================== */
+
+    const QH_CATEGORIES = [
+        "Electrical", "Plumbing", "Cleaning", "Carpentry", "Painting",
+        "Mechanics", "Phone Repair", "AC Technician", "Other"
+    ];
+
+    const NIGERIA_STATES = [
+        "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue",
+        "Borno", "Cross River", "Delta", "Ebonyi", "Edo", "Ekiti", "Enugu", "Gombe",
+        "Imo", "Jigawa", "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi", "Kwara",
+        "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo", "Osun", "Oyo", "Plateau",
+        "Rivers", "Sokoto", "Taraba", "Yobe", "Zamfara", "FCT"
+    ];
+
+    function distanceKm(lat1, lon1, lat2, lon2) {
+        const rad = Math.PI / 180;
+        const dLat = (lat2 - lat1) * rad;
+        const dLon = (lon2 - lon1) * rad;
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    let qhCache = { at: 0, rows: [] };
+
+    async function qhLoadServices() {
+
+        if (Date.now() - qhCache.at < 120000 && qhCache.rows.length) {
+            return qhCache.rows;
+        }
+
+        if (typeof supabaseClient === "undefined") {
+            throw new Error("Please log in to use Quick Help.");
+        }
+
+        const { data, error } = await supabaseClient
+            .from("services")
+            .select("id, provider_id, title, description, category, price, city, state, latitude, longitude")
+            .eq("is_active", true)
+            .eq("is_verified", true)
+            .order("created_at", { ascending: false })
+            .limit(300);
+
+        if (error) throw error;
+
+        qhCache = { at: Date.now(), rows: data || [] };
+        return qhCache.rows;
+    }
+
+    function qhRequest(service) {
+
+        const button = document.querySelector('[data-dashboard="services"]');
+
+        closeScreen(false);
+
+        if (!button || typeof window.openBookingForm !== "function") {
+            toast("Log in to request a service.");
+            return;
+        }
+
+        setTimeout(function () {
+            button.click();
+            window.openBookingForm(service);
+        }, 80);
+    }
+
+    function qhPriceSummary(rows) {
+
+        const prices = rows
+            .map(function (row) { return Number(row.price); })
+            .filter(function (value) { return Number.isFinite(value) && value > 0; })
+            .sort(function (a, b) { return a - b; });
+
+        if (!prices.length) return "";
+
+        if (prices.length === 1) return "Price: " + money(prices[0]);
+
+        return "Typical price: " + money(prices[0]) + " – " + money(prices[prices.length - 1]);
+    }
+
+    window.OqTools.register("quickhelp", {
+        title: "Quick Help",
+        tagline: "Find a trusted provider in three taps",
+        open: function (body) {
+
+            const state = {
+                category: "",
+                mode: "",      // "gps" | "manual"
+                lat: null,
+                lon: null,
+                place: "",
+                area: ""
+            };
+
+            /* step 1 */
+            const step1 = el("section", "oq-block");
+            step1.appendChild(el("h3", "", "1. What do you need?"));
+
+            const chips = el("div", "oq-chips");
+            const cats = ["Anything"].concat(QH_CATEGORIES);
+
+            cats.forEach(function (name) {
+                const chip = el("button", "oq-chip", name);
+                chip.type = "button";
+                chip.addEventListener("click", function () {
+                    state.category = name === "Anything" ? "" : name;
+                    chips.querySelectorAll(".oq-chip").forEach(function (c) {
+                        c.classList.toggle("active", c === chip);
+                    });
+                });
+                chips.appendChild(chip);
+            });
+
+            chips.firstChild.classList.add("active");
+            step1.appendChild(chips);
+
+            /* step 2 */
+            const step2 = el("section", "oq-block");
+            step2.appendChild(el("h3", "", "2. Where are you?"));
+
+            const gps = el("button", "oq-btn oq-btn-gold oq-btn-wide", "📍 Use my location");
+            gps.type = "button";
+
+            const gpsStatus = el("p", "oq-muted", "");
+
+            gps.addEventListener("click", function () {
+
+                if (!navigator.geolocation) {
+                    gpsStatus.textContent = "Location is not available. Choose your state below.";
+                    return;
+                }
+
+                gpsStatus.textContent = "Finding your location...";
+
+                navigator.geolocation.getCurrentPosition(
+                    function (position) {
+                        state.mode = "gps";
+                        state.lat = position.coords.latitude;
+                        state.lon = position.coords.longitude;
+                        gpsStatus.textContent = "Location found. Nearest providers will come first.";
+                        stateSelect.value = "";
+                        areaInput.value = "";
+                    },
+                    function () {
+                        gpsStatus.textContent =
+                            "Could not get your location. Choose your state below instead.";
+                    },
+                    { enableHighAccuracy: false, timeout: 10000 }
+                );
+            });
+
+            const or = el("p", "oq-or", "or choose a place");
+
+            const stateSelect = el("select", "oq-input");
+            const firstOption = el("option", "", "Select your state");
+            firstOption.value = "";
+            stateSelect.appendChild(firstOption);
+            NIGERIA_STATES.forEach(function (name) {
+                const option = el("option", "", name === "FCT" ? "Federal Capital Territory (FCT)" : name);
+                option.value = name;
+                stateSelect.appendChild(option);
+            });
+
+            const areaInput = el("input", "oq-input");
+            areaInput.type = "text";
+            areaInput.placeholder = "City or area (optional), e.g. Ikeja";
+
+            function usePlace() {
+                if (stateSelect.value || areaInput.value.trim()) {
+                    state.mode = "manual";
+                    gpsStatus.textContent = "";
+                }
+            }
+            stateSelect.addEventListener("change", usePlace);
+            areaInput.addEventListener("input", usePlace);
+
+            step2.append(gps, gpsStatus, or, stateSelect, areaInput);
+
+            /* go */
+            const go = el("button", "oq-btn oq-btn-navy oq-btn-wide", "Find help");
+            go.type = "button";
+
+            const results = el("div", "oq-results");
+            results.setAttribute("aria-live", "polite");
+
+            go.addEventListener("click", async function () {
+
+                state.place = stateSelect.value;
+                state.area = areaInput.value.trim().toLowerCase();
+
+                if (!state.mode) {
+                    results.replaceChildren(el("p", "oq-warn",
+                        "Please use your location or choose a state first."));
+                    return;
+                }
+
+                go.disabled = true;
+                results.replaceChildren(el("p", "oq-muted", "Searching..."));
+
+                try {
+
+                    const rows = await qhLoadServices();
+
+                    let matches = rows.filter(function (row) {
+                        return !state.category || row.category === state.category;
+                    });
+
+                    if (state.mode === "manual") {
+
+                        matches = matches.filter(function (row) {
+                            const okState = !state.place ||
+                                String(row.state || "").toLowerCase() === state.place.toLowerCase();
+                            const okArea = !state.area ||
+                                String(row.city || "").toLowerCase().indexOf(state.area) !== -1;
+                            return okState && okArea;
+                        });
+
+                    } else {
+
+                        matches = matches
+                            .filter(function (row) {
+                                return row.latitude != null && row.longitude != null;
+                            })
+                            .map(function (row) {
+                                return Object.assign({}, row, {
+                                    _km: distanceKm(
+                                        state.lat, state.lon,
+                                        Number(row.latitude), Number(row.longitude)
+                                    )
+                                });
+                            })
+                            .filter(function (row) { return row._km <= 50; })
+                            .sort(function (a, b) { return a._km - b._km; });
+                    }
+
+                    results.replaceChildren();
+
+                    if (!matches.length) {
+                        results.appendChild(el("p", "oq-warn",
+                            "No providers found for this search yet. Try \"Anything\" or a wider area."));
+                        return;
+                    }
+
+                    const summary = el("div", "oq-summary");
+                    summary.appendChild(el("strong", "",
+                        matches.length + (matches.length === 1 ? " provider found" : " providers found")));
+                    const price = qhPriceSummary(matches);
+                    if (price) summary.appendChild(el("span", "", price));
+                    results.appendChild(summary);
+
+                    matches.slice(0, 30).forEach(function (service) {
+
+                        const card = el("article", "oq-saved-card");
+
+                        const top = el("div", "oq-saved-top");
+                        top.append(
+                            el("span", "oq-pill", service.category || "Service"),
+                            el("strong", "", service.title)
+                        );
+                        card.appendChild(top);
+
+                        const where = [service.city, service.state].filter(Boolean).join(", ");
+                        let line = where;
+                        if (service._km != null) {
+                            line += (line ? " · " : "") + (service._km < 1
+                                ? Math.round(service._km * 1000) + " m away"
+                                : service._km.toFixed(1) + " km away");
+                        }
+                        if (line) card.appendChild(el("p", "oq-muted", line));
+
+                        if (service.description) {
+                            const text = service.description.length > 120
+                                ? service.description.slice(0, 120) + "…" : service.description;
+                            card.appendChild(el("p", "", text));
+                        }
+
+                        card.appendChild(el("p", "oq-price",
+                            service.price == null || service.price === ""
+                                ? "Price: ask the provider"
+                                : money(service.price)));
+
+                        const row = el("div", "oq-row");
+                        const request = el("button", "oq-btn oq-btn-gold", "Request this service");
+                        request.type = "button";
+                        request.addEventListener("click", function () { qhRequest(service); });
+                        row.appendChild(request);
+                        card.appendChild(row);
+
+                        if (typeof window.makeShareBar === "function") {
+                            card.appendChild(window.makeShareBar("service", service));
+                        }
+
+                        results.appendChild(card);
+                    });
+
+                    const safety = el("div", "oq-safety");
+                    safety.append(
+                        el("strong", "", "Stay safe"),
+                        el("p", "", "Agree the price before work starts, and do not pay the full amount upfront. " +
+                            "Keep your conversation on OQAVIRA.")
+                    );
+                    results.appendChild(safety);
+
+                } catch (error) {
+                    console.error("Quick Help error:", error);
+                    results.replaceChildren(el("p", "oq-warn",
+                        error && error.message ? error.message : "Something went wrong. Please try again."));
+                } finally {
+                    go.disabled = false;
+                }
+            });
+
+            body.append(step1, step2, go, results);
+        }
+    });
+
+
+    /* =====================================================
+       HUB: cards on the public page and the dashboard
+    ===================================================== */
+
+    function toolCard(config, cardClass) {
+
+        const card = el("article", cardClass);
+        card.appendChild(el("div", "division-icon", config.icon));
+        card.appendChild(el("h3", "", config.title));
+        card.appendChild(el("p", "", config.text));
+
+        const button = el("button", "btn btn-outline oq-hub-btn", config.button);
+        button.type = "button";
+        button.addEventListener("click", config.onClick);
+        card.appendChild(button);
+
+        return card;
+    }
+
+    function addDashboardCards() {
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        if (!grid || grid.dataset.oqTools) return;
+        grid.dataset.oqTools = "1";
+
+        [
+            { icon: "🧭", title: "Quick Help", text: "Tell us what you need and where you are. We show the nearest providers.",
+              button: "Find help now", onClick: function () { openScreen("quickhelp"); } },
+            { icon: "🎓", title: "Job Ready Kit", text: "Build a CV, write a cover letter, prepare for interviews and track your applications.",
+              button: "Open Job Ready Kit", onClick: function () { openScreen("career"); } },
+            { icon: "🧾", title: "Invoice Maker", text: "Create a clean invoice or quote for your customer and share it as a PDF.",
+              button: "Create an invoice", onClick: function () { openScreen("invoice"); } },
+            { icon: "❤️", title: "Saved", text: "Services, jobs and businesses you saved, plus what you viewed recently.",
+              button: "Open Saved", onClick: function () { openScreen("saved"); } }
+        ].forEach(function (config) {
+            grid.appendChild(toolCard(config, "dashboard-card"));
+        });
+    }
+
+    function addPublicSection() {
+
+        const anchor = document.getElementById("services");
+        if (!anchor || document.getElementById("oqFreeTools")) return;
+
+        const section = el("section", "divisions oq-free-tools");
+        section.id = "oqFreeTools";
+
+        const heading = el("div", "section-heading");
+        heading.append(
+            el("span", "eyebrow", "FREE TOOLS"),
+            el("h2", "", "Useful Tools. No Sign-up Needed."),
+            el("p", "", "Build a CV, prepare for interviews or create an invoice right now. " +
+                "Everything stays on your phone.")
+        );
+
+        const grid = el("div", "division-grid");
+
+        [
+            { icon: "🎓", title: "Job Ready Kit", text: "Make a professional CV and cover letter, and track the jobs you apply for.",
+              button: "Build my CV", onClick: function () { openScreen("career", { tab: "cv" }); } },
+            { icon: "🧾", title: "Invoice Maker", text: "Create a neat invoice or quote for your customer and download it as a PDF.",
+              button: "Create an invoice", onClick: function () { openScreen("invoice"); } },
+            { icon: "🎤", title: "Interview Tips", text: "Common questions, simple answers and how to stay safe from job scams.",
+              button: "Read the tips", onClick: function () { openScreen("career", { tab: "tips" }); } }
+        ].forEach(function (config) {
+            grid.appendChild(toolCard(config, "division-card"));
+        });
+
+        section.append(heading, grid);
+        anchor.insertAdjacentElement("afterend", section);
+    }
+
+    function init() {
+        addPublicSection();
+        addDashboardCards();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+    } else {
+        init();
+    }
+
+})();
+
+;
+/* =====================================================
+   OQAVIRA COMMUNITY
+   Feed-first community page: post bar, tags, photos,
+   likes, comments with replies, share, report, edit, delete.
+
+   Works with the tables/functions from
+   oqavira-community-upgrade.sql. If that file has not been
+   run yet, the page still works in a simpler mode.
+===================================================== */
+
+(function () {
+
+    const T = window.OqTools;
+    const section = document.getElementById("communityFeed");
+
+    if (!T || !section || typeof supabaseClient === "undefined") return;
+
+    const el = T.el;
+    const toast = T.toast;
+
+    const PAGE_SIZE = 12;
+    const MAX_PHOTOS = 4;
+    const MAX_CHARS = 3000;
+    const SHORT_POST = 180;          // coloured background only on short text posts
+    const COLLAPSE_AT = 300;         // "See more" after this many characters
+    const COOLDOWN_MS = 20000;       // wait between posts
+    const COOLDOWN_KEY = "oq_last_post_at";
+    const BUCKET = "community-image";
+
+    const CATEGORIES = ["Job tip", "Service offer", "Business news", "Question", "Announcement"];
+
+    const COLOURS = [
+        { value: "#1877f2", text: "#ffffff", name: "Blue" },
+        { value: "#a900e8", text: "#ffffff", name: "Purple" },
+        { value: "#e91e63", text: "#ffffff", name: "Pink" },
+        { value: "#e85d04", text: "#ffffff", name: "Orange" },
+        { value: "#168653", text: "#ffffff", name: "Green" },
+        { value: "#0b1f3a", text: "#ffffff", name: "Navy" },
+        { value: "#d4a017", text: "#0b1f3a", name: "Gold" }
+    ];
+
+    const state = {
+        me: null,
+        category: "",
+        offset: 0,
+        posts: [],
+        more: false,
+        loading: false,
+        basic: false,            // true when the SQL upgrade has not been run
+        verified: new Set(),
+        names: {},
+        group: null,             // a group being viewed, or null for the main feed
+        search: ""              // words or #tag being searched, or empty
+    };
+
+    /* ---------- small helpers ---------- */
+
+    function missing(error) {
+        if (!error) return false;
+        const text = String(error.code) + " " + String(error.message);
+        return /PGRST202|PGRST204|PGRST205|42883|42703|42P01|Could not find|does not exist/i.test(text);
+    }
+
+    /* messages from our own safety rules start with "OQAVIRA:" */
+    function friendly(error, fallback) {
+        const text = String((error && error.message) || "");
+        if (/^OQAVIRA:/.test(text)) return text.replace(/^OQAVIRA:\s*/, "");
+        return fallback || text || "Something went wrong. Please try again.";
+    }
+
+    function timeAgo(iso) {
+        const seconds = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+        if (seconds < 60) return "Just now";
+        const minutes = Math.round(seconds / 60);
+        if (minutes < 60) return minutes + " min ago";
+        const hours = Math.round(minutes / 60);
+        if (hours < 24) return hours + (hours === 1 ? " hour ago" : " hours ago");
+        const days = Math.round(hours / 24);
+        if (days < 7) return days + (days === 1 ? " day ago" : " days ago");
+        return new Date(iso).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
+    }
+
+    function initials(name) {
+        const parts = String(name || "?").trim().split(/\s+/).slice(0, 2);
+        return parts.map(function (p) { return p.charAt(0).toUpperCase(); }).join("") || "?";
+    }
+
+    function avatar(url, name, size) {
+
+        const box = el("span", "ocm-avatar" + (size ? " " + size : ""));
+
+        if (url) {
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = "";
+            img.loading = "lazy";
+            img.addEventListener("error", function () {
+                img.remove();
+                box.textContent = initials(name);
+            });
+            box.appendChild(img);
+        } else {
+            box.textContent = initials(name);
+        }
+
+        return box;
+    }
+
+    function plural(n, one, many) {
+        return n + " " + (n === 1 ? one : many);
+    }
+
+    function lockScroll(on) {
+        document.body.classList.toggle("oq-screen-open", on);
+    }
+
+    /* ---------- who am I ---------- */
+
+    async function loadMe() {
+
+        const { data } = await supabaseClient.auth.getUser();
+        const user = data && data.user;
+
+        if (!user) {
+            state.me = null;
+            return null;
+        }
+
+        let profile = null;
+        try {
+            const result = await supabaseClient
+                .from("profiles")
+                .select("first_name, last_name, display_name, username, avatar_url, profile_photo_url")
+                .eq("user_id", user.id)
+                .maybeSingle();
+            profile = result.data;
+        } catch (error) { /* keep fallback */ }
+
+        const full = profile
+            ? [profile.first_name, profile.last_name].filter(Boolean).join(" ") : "";
+
+        state.me = {
+            id: user.id,
+            name: (profile && (profile.display_name || full || profile.username)) || "You",
+            first: (profile && profile.first_name) || "",
+            avatar: profile ? (profile.avatar_url || profile.profile_photo_url || "") : ""
+        };
+
+        return state.me;
+    }
+
+    /* name lookup used only when the SQL upgrade is missing */
+    async function nameFor(userId) {
+
+        if (state.names[userId]) return state.names[userId];
+
+        let result = { name: "OQAVIRA member", avatar: "" };
+
+        try {
+            const { data } = await supabaseClient.rpc("get_public_profiles", { p_user_id: userId });
+            const row = Array.isArray(data) ? data[0] : data;
+            if (row) {
+                const full = [row.first_name, row.last_name].filter(Boolean).join(" ");
+                result = {
+                    name: row.display_name || full || row.username || result.name,
+                    avatar: row.avatar_url || row.profile_photo_url || ""
+                };
+            }
+        } catch (error) { /* keep fallback */ }
+
+        state.names[userId] = result;
+        return result;
+    }
+
+    /* verified providers and approved businesses get a badge */
+    async function loadVerified(ids) {
+
+        const unique = Array.from(new Set(ids)).filter(function (id) {
+            return id && !state.verified.has(id);
+        });
+        if (!unique.length) return;
+
+        try {
+            const services = await supabaseClient
+                .from("services").select("provider_id")
+                .in("provider_id", unique).eq("is_verified", true).eq("is_active", true);
+            (services.data || []).forEach(function (row) { state.verified.add(row.provider_id); });
+        } catch (error) { /* optional */ }
+
+        try {
+            const businesses = await supabaseClient
+                .from("businesses").select("owner_id")
+                .in("owner_id", unique).eq("status", "approved");
+            (businesses.data || []).forEach(function (row) { state.verified.add(row.owner_id); });
+        } catch (error) { /* optional */ }
+    }
+
+    /* ---------- loading posts ---------- */
+
+    async function fetchPage(offset) {
+
+        if (state.search) {
+            const found = await supabaseClient.rpc("community_search", {
+                p_q: state.search, p_limit: PAGE_SIZE + 1, p_offset: offset
+            });
+            if (found.error) throw found.error;
+            state.basic = false;
+            return found.data || [];
+        }
+
+        const feedArgs = {
+            p_limit: PAGE_SIZE + 1,
+            p_offset: offset,
+            p_category: state.category || null
+        };
+
+        /* only sent inside a group, so the main feed works before the groups SQL is run */
+        if (state.group) feedArgs.p_group_id = state.group.id;
+
+        const rpc = await supabaseClient.rpc("community_feed", feedArgs);
+
+        if (!rpc.error) {
+            state.basic = false;
+            return rpc.data || [];
+        }
+
+        if (!missing(rpc.error) || state.group) throw rpc.error;
+
+        /* SQL upgrade not run yet: plain list */
+        state.basic = true;
+
+        const plain = await supabaseClient
+            .from("posts")
+            .select("id, user_id, content, image_url, created_at")
+            .order("created_at", { ascending: false })
+            .range(offset, offset + PAGE_SIZE);
+
+        if (plain.error) throw plain.error;
+
+        const rows = plain.data || [];
+
+        await Promise.all(rows.map(async function (row) {
+            const who = await nameFor(row.user_id);
+            row.author_name = who.name;
+            row.author_avatar = who.avatar;
+            row.like_count = 0;
+            row.comment_count = 0;
+            row.liked_by_me = false;
+        }));
+
+        return rows;
+    }
+
+    /* ---------- page skeleton ---------- */
+
+    const ui = {};
+
+    function buildPage() {
+
+        section.replaceChildren();
+
+        const topbar = el("div", "ocm-topbar");
+        const back = el("button", "ocm-back", "←");
+        back.type = "button";
+        back.setAttribute("aria-label", "Back to dashboard");
+        back.addEventListener("click", closePage);
+        topbar.append(back, el("h2", "", "Community"), el("span", "ocm-brand", "OQAVIRA"));
+        if (window.OqNotify) topbar.insertBefore(window.OqNotify.bell(), topbar.querySelector(".ocm-brand"));
+
+        if (window.OqFind) {
+            const find = window.OqFind.searchButton();
+            find.classList.add("ocm-find");
+            topbar.insertBefore(find, topbar.querySelector(".ocm-brand"));
+        }
+
+        ui.modBtn = el("button", "ocm-mod hidden", "🛡");
+        ui.modBtn.type = "button";
+        ui.modBtn.title = "Moderation";
+        ui.modBtn.setAttribute("aria-label", "Moderation");
+        ui.modBtn.addEventListener("click", openRestricted);
+        topbar.insertBefore(ui.modBtn, topbar.querySelector(".ocm-brand"));
+
+        /* the "What's on your mind" bar */
+        const launcher = el("div", "ocm-launcher");
+        const row = el("div", "ocm-launcher-row");
+        ui.launcherAvatar = el("span", "ocm-launcher-avatar");
+        const prompt = el("button", "ocm-prompt", "What's on your mind?");
+        prompt.type = "button";
+        ui.prompt = prompt;
+        prompt.addEventListener("click", function () { openComposer({}); });
+        row.append(ui.launcherAvatar, prompt);
+
+        const quick = el("div", "ocm-launcher-quick");
+        const photo = el("button", "ocm-quick", "📷 Photo");
+        photo.type = "button";
+        photo.addEventListener("click", function () { openComposer({ photos: true }); });
+        const tag = el("button", "ocm-quick", "🏷 Add a tag");
+        tag.type = "button";
+        tag.addEventListener("click", function () { openComposer({}); });
+        const colour = el("button", "ocm-quick", "🎨 Colour");
+        colour.type = "button";
+        colour.addEventListener("click", function () { openComposer({ colour: true }); });
+        const groupsBtn = el("button", "ocm-quick", "👥 Groups");
+        groupsBtn.type = "button";
+        groupsBtn.addEventListener("click", function () { T.open("groups"); });
+        quick.append(photo, tag, colour, groupsBtn);
+        launcher.append(row, quick);
+
+        /* filter chips */
+        ui.chips = el("div", "ocm-chips");
+        ["All"].concat(CATEGORIES).forEach(function (name) {
+            const chip = el("button", "ocm-chip" + (name === "All" ? " active" : ""), name);
+            chip.type = "button";
+            chip.addEventListener("click", function () {
+                state.category = name === "All" ? "" : name;
+                ui.chips.querySelectorAll(".ocm-chip").forEach(function (c) {
+                    c.classList.toggle("active", c === chip);
+                });
+                reloadFeed();
+            });
+            ui.chips.appendChild(chip);
+        });
+
+        ui.feed = el("div", "ocm-feed");
+        ui.feed.setAttribute("aria-live", "polite");
+        ui.moreWrap = el("div", "ocm-more-wrap");
+
+        ui.groupBar = el("div", "ocm-group-bar hidden");
+        ui.searchBar = el("div", "ocm-search-bar hidden");
+        ui.launcher = launcher;
+
+        ui.stories = el("div", "ocm-stories hidden");
+
+        section.append(topbar, ui.groupBar, ui.searchBar, launcher, ui.stories, ui.chips, ui.feed, ui.moreWrap);
+    }
+
+    function paintMe() {
+
+        if (!ui.launcherAvatar) return;
+
+        ui.launcherAvatar.replaceChildren(
+            avatar(state.me && state.me.avatar, state.me && state.me.name, "ocm-avatar-md")
+        );
+
+        if (ui.prompt) {
+            ui.prompt.textContent = state.me && state.me.first
+                ? "What's on your mind, " + state.me.first + "?"
+                : "What's on your mind?";
+        }
+    }
+
+    /* ---------- feed states ---------- */
+
+    function showSkeleton() {
+        ui.feed.replaceChildren();
+        for (let i = 0; i < 3; i++) {
+            const card = el("div", "ocm-card ocm-skel");
+            card.append(
+                el("div", "ocm-skel-line short"),
+                el("div", "ocm-skel-line"),
+                el("div", "ocm-skel-line"),
+                el("div", "ocm-skel-line short")
+            );
+            ui.feed.appendChild(card);
+        }
+    }
+
+    function showError(message) {
+        ui.feed.replaceChildren();
+        const box = el("div", "ocm-empty");
+        box.append(
+            el("div", "ocm-empty-icon", "⚠️"),
+            el("h3", "", "Could not load the community"),
+            el("p", "", message || "Please check your connection and try again.")
+        );
+        const retry = el("button", "oq-btn oq-btn-gold", "Try again");
+        retry.type = "button";
+        retry.addEventListener("click", reloadFeed);
+        box.appendChild(retry);
+        ui.feed.appendChild(box);
+    }
+
+    function showEmpty() {
+        ui.feed.replaceChildren();
+        const box = el("div", "ocm-empty");
+        if (state.search) {
+            box.append(el("div", "ocm-empty-icon", "🔍"), el("h3", "", "No posts found"),
+                el("p", "", "Try different words, or a #tag people use."));
+            ui.feed.appendChild(box);
+            return;
+        }
+        box.append(
+            el("div", "ocm-empty-icon", "💬"),
+            el("h3", "", state.category ? "No " + state.category + " posts yet" : "No posts yet"),
+            el("p", "", "Be the first to share something with the OQAVIRA community.")
+        );
+        const start = el("button", "oq-btn oq-btn-gold", "Create a post");
+        start.type = "button";
+        start.addEventListener("click", function () { openComposer({}); });
+        box.appendChild(start);
+        ui.feed.appendChild(box);
+    }
+
+    async function reloadFeed() {
+
+        if (state.loading) { state.again = true; return; }
+        state.loading = true;
+        state.again = false;
+        state.offset = 0;
+        state.posts = [];
+        ui.moreWrap.replaceChildren();
+        showSkeleton();
+
+        try {
+            const rows = await fetchPage(0);
+            ui.chips.classList.toggle("hidden", state.basic);
+
+            state.more = rows.length > PAGE_SIZE;
+            state.posts = rows.slice(0, PAGE_SIZE);
+            state.offset = state.posts.length;
+
+            await loadVerified(state.posts.map(function (p) { return p.user_id; }));
+
+            ui.feed.replaceChildren();
+            if (!state.posts.length) {
+                showEmpty();
+            } else {
+                state.posts.forEach(function (post) { ui.feed.appendChild(renderPost(post)); });
+            }
+            paintMore();
+
+        } catch (error) {
+            console.error("Community feed error:", error);
+            showError(error && error.message);
+        } finally {
+            state.loading = false;
+            if (state.again) reloadFeed();
+        }
+    }
+
+    function paintMore() {
+
+        ui.moreWrap.replaceChildren();
+        if (!state.more) return;
+
+        const button = el("button", "oq-btn oq-btn-wide", "Load more posts");
+        button.type = "button";
+        button.addEventListener("click", async function () {
+
+            button.disabled = true;
+            button.textContent = "Loading...";
+
+            try {
+                const rows = await fetchPage(state.offset);
+                const page = rows.slice(0, PAGE_SIZE);
+
+                state.more = rows.length > PAGE_SIZE;
+                state.offset += page.length;
+                state.posts = state.posts.concat(page);
+
+                await loadVerified(page.map(function (p) { return p.user_id; }));
+                page.forEach(function (post) { ui.feed.appendChild(renderPost(post)); });
+                paintMore();
+
+            } catch (error) {
+                button.disabled = false;
+                button.textContent = "Load more posts";
+                toast("Could not load more posts");
+            }
+        });
+
+        ui.moreWrap.appendChild(button);
+    }
+
+    /* ---------- one post ---------- */
+
+    function postImages(post) {
+        if (Array.isArray(post.image_urls) && post.image_urls.length) return post.image_urls;
+        return post.image_url ? [post.image_url] : [];
+    }
+
+    function openProfile(userId, name) {
+        if (typeof window.oqOpenProfile === "function") window.oqOpenProfile(userId, name);
+    }
+
+    /* shows text with tappable #hashtags */
+    function fillText(node, text) {
+
+        node.replaceChildren();
+
+        String(text).split(/(#[A-Za-z0-9_]{2,30})/g).forEach(function (part) {
+            if (/^#[A-Za-z0-9_]{2,30}$/.test(part)) {
+                const tag = el("button", "ocm-hashtag", part);
+                tag.type = "button";
+                tag.addEventListener("click", function () { searchPosts(part); });
+                node.appendChild(tag);
+            } else if (part) {
+                node.appendChild(document.createTextNode(part));
+            }
+        });
+    }
+
+    function renderPost(post) {
+
+        const card = el("article", "ocm-card");
+        card.dataset.postId = post.id;
+
+        /* header */
+        const head = el("div", "ocm-head");
+        const headAvatar = avatar(post.author_avatar, post.author_name, "ocm-avatar-md");
+        headAvatar.classList.add("ocm-link");
+        headAvatar.addEventListener("click", function () { openProfile(post.user_id, post.author_name); });
+        head.appendChild(headAvatar);
+
+        const who = el("div", "ocm-who");
+        const nameLine = el("div", "ocm-name-line");
+        const authorName = el("strong", "ocm-link", post.author_name || "OQAVIRA member");
+        authorName.addEventListener("click", function () { openProfile(post.user_id, post.author_name); });
+        nameLine.appendChild(authorName);
+
+        if (state.verified.has(post.user_id)) {
+            const badge = el("span", "ocm-verified", "✓");
+            badge.title = "Verified provider or business";
+            badge.setAttribute("aria-label", "Verified");
+            nameLine.appendChild(badge);
+        }
+
+        const metaLine = el("div", "ocm-meta");
+        metaLine.appendChild(el("span", "", timeAgo(post.created_at)));
+        if (post.is_pinned) metaLine.appendChild(el("span", "ocm-pin", "📌 Pinned"));
+        if (post.category) metaLine.appendChild(el("span", "ocm-tag", post.category));
+
+        who.append(nameLine, metaLine);
+
+        const menu = el("button", "ocm-menu", "⋯");
+        menu.type = "button";
+        menu.setAttribute("aria-label", "Post options");
+        menu.addEventListener("click", function () { openMenu(post, card); });
+
+        head.append(who, menu);
+        card.appendChild(head);
+
+        /* body */
+        const images = postImages(post);
+        const text = post.content || "";
+        const coloured = post.bg_color && !images.length && text.length <= SHORT_POST;
+
+        if (coloured) {
+            const colour = COLOURS.find(function (c) { return c.value === post.bg_color; });
+            const block = el("div", "ocm-colour-post", text);
+            block.style.background = post.bg_color;
+            block.style.color = colour ? colour.text : "#ffffff";
+            card.appendChild(block);
+        } else if (text) {
+            const body = el("p", "ocm-text");
+            if (text.length > COLLAPSE_AT) {
+                let open = false;
+                const paint = function () {
+                    fillText(body, open ? text + " " : text.slice(0, COLLAPSE_AT).trimEnd() + "… ");
+                    const toggle = el("button", "ocm-link", open ? "See less" : "See more");
+                    toggle.type = "button";
+                    toggle.addEventListener("click", function () { open = !open; paint(); });
+                    body.appendChild(toggle);
+                };
+                paint();
+            } else {
+                fillText(body, text);
+            }
+            card.appendChild(body);
+        }
+
+        if (images.length) card.appendChild(renderPhotos(images));
+
+        /* counts */
+        const counts = el("div", "ocm-counts");
+        const likeCount = el("span", "", "");
+        const commentCount = el("button", "ocm-link ocm-count-btn", "");
+        commentCount.type = "button";
+        counts.append(likeCount, commentCount);
+
+        function paintCounts() {
+            likeCount.textContent = post.like_count > 0 ? "❤️ " + post.like_count : "";
+            commentCount.textContent = post.comment_count > 0
+                ? plural(Number(post.comment_count), "comment", "comments") : "";
+        }
+        paintCounts();
+        card.appendChild(counts);
+
+        /* actions */
+        const actions = el("div", "ocm-actions");
+
+        const like = el("button", "ocm-action", "");
+        like.type = "button";
+        function paintLike() {
+            like.textContent = post.liked_by_me ? "❤️ Liked" : "🤍 Like";
+            like.classList.toggle("on", !!post.liked_by_me);
+        }
+        paintLike();
+
+        like.addEventListener("click", async function () {
+
+            if (!state.me) { toast("Please log in"); return; }
+
+            const was = !!post.liked_by_me;
+            post.liked_by_me = !was;
+            post.like_count = Math.max(0, Number(post.like_count || 0) + (was ? -1 : 1));
+            paintLike();
+            paintCounts();
+
+            const result = was
+                ? await supabaseClient.from("post_likes").delete()
+                    .eq("post_id", post.id).eq("user_id", state.me.id)
+                : await supabaseClient.from("post_likes")
+                    .insert({ post_id: post.id, user_id: state.me.id });
+
+            if (result.error && result.error.code !== "23505") {
+                post.liked_by_me = was;
+                post.like_count = Math.max(0, Number(post.like_count || 0) + (was ? 1 : -1));
+                paintLike();
+                paintCounts();
+                toast("Could not save your like");
+            }
+        });
+
+        const comment = el("button", "ocm-action", "💬 Comment");
+        comment.type = "button";
+
+        const share = el("button", "ocm-action", "↗ Share");
+        share.type = "button";
+        share.addEventListener("click", function () { sharePost(post); });
+
+        if (!state.basic) actions.appendChild(like);
+        actions.append(comment, share);
+
+        if (!(state.me && state.me.id === post.user_id) && typeof window.oqMessageUser === "function") {
+            const message = el("button", "ocm-action", "✉️ Message");
+            message.type = "button";
+            message.addEventListener("click", function () {
+                window.oqMessageUser(post.user_id, post.author_name || "");
+            });
+            actions.appendChild(message);
+        }
+        card.appendChild(actions);
+
+        /* comments panel */
+        const panel = el("div", "ocm-comments hidden");
+        card.appendChild(panel);
+
+        function toggleComments() {
+            const open = panel.classList.toggle("hidden") === false;
+            if (open) openComments(post, panel, function (delta) {
+                post.comment_count = Math.max(0, Number(post.comment_count || 0) + delta);
+                paintCounts();
+            });
+        }
+
+        comment.addEventListener("click", toggleComments);
+        commentCount.addEventListener("click", toggleComments);
+
+        return card;
+    }
+
+    function renderPhotos(images) {
+
+        const shown = images.slice(0, MAX_PHOTOS);
+        const grid = el("div", "ocm-photos n" + shown.length);
+
+        shown.forEach(function (url, index) {
+
+            const cell = el("button", "ocm-photo");
+            cell.type = "button";
+            cell.setAttribute("aria-label", "Open photo " + (index + 1));
+
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = "Post photo";
+            img.loading = "lazy";
+            cell.appendChild(img);
+
+            cell.addEventListener("click", function () { openViewer(images, index); });
+            grid.appendChild(cell);
+        });
+
+        return grid;
+    }
+
+    function openViewer(images, start) {
+
+        let index = start;
+
+        const overlay = el("div", "ocm-viewer");
+        const img = document.createElement("img");
+        img.alt = "Photo";
+
+        const close = el("button", "ocm-viewer-close", "✕");
+        close.type = "button";
+        close.setAttribute("aria-label", "Close");
+
+        const prev = el("button", "ocm-viewer-nav prev", "‹");
+        prev.type = "button";
+        const next = el("button", "ocm-viewer-nav next", "›");
+        next.type = "button";
+
+        function paint() {
+            img.src = images[index];
+            prev.classList.toggle("hidden", images.length < 2);
+            next.classList.toggle("hidden", images.length < 2);
+        }
+
+        prev.addEventListener("click", function (e) {
+            e.stopPropagation();
+            index = (index - 1 + images.length) % images.length;
+            paint();
+        });
+        next.addEventListener("click", function (e) {
+            e.stopPropagation();
+            index = (index + 1) % images.length;
+            paint();
+        });
+
+        function shut() { overlay.remove(); }
+        close.addEventListener("click", shut);
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) shut(); });
+
+        overlay.append(img, close, prev, next);
+        document.body.appendChild(overlay);
+        paint();
+    }
+
+    /* ---------- share ---------- */
+
+    async function sharePost(post) {
+
+        const text = String(post.content || "");
+        const snippet = text.length > 140 ? text.slice(0, 140) + "…" : text;
+        const message = (post.author_name || "A member") + " on OQAVIRA" +
+            (snippet ? ": " + snippet : "");
+        const link = window.OqShare ? window.OqShare.link() : location.href;
+
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: "OQAVIRA", text: message, url: link });
+                return;
+            } catch (error) {
+                if (error && error.name === "AbortError") return;
+            }
+        }
+
+        if (window.OqShare) {
+            const ok = await window.OqShare.copy(message + "\n" + link);
+            toast(ok ? "Link copied" : "Could not share");
+        }
+    }
+
+    /* ---------- ⋯ menu ---------- */
+
+    function openMenu(post, card) {
+
+        const overlay = el("div", "ocm-sheet-overlay");
+        const sheet = el("div", "ocm-sheet");
+        sheet.setAttribute("role", "menu");
+
+        function item(label, className, handler) {
+            const button = el("button", "ocm-sheet-item " + (className || ""), label);
+            button.type = "button";
+            button.addEventListener("click", function () {
+                overlay.remove();
+                handler();
+            });
+            sheet.appendChild(button);
+        }
+
+        item("↗ Share post", "", function () { sharePost(post); });
+
+        const mine = state.me && state.me.id === post.user_id;
+
+        if (mine) {
+            item("✏️ Edit post", "", function () { openComposer({ edit: post, card: card }); });
+            item("🗑 Delete post", "danger", function () { deletePost(post, card); });
+        } else {
+            item("💬 Message " + (post.author_name || "author"), "", function () {
+                if (typeof window.oqMessageUser === "function") {
+                    window.oqMessageUser(post.user_id, post.author_name || "");
+                }
+            });
+            item("🚩 Report post", "", function () {
+                /* uses the same reason picker and admin queue as every other report */
+                makeReportButton("post", post.id, post.user_id).click();
+            });
+        }
+
+        if (state.isAdmin) {
+
+            item(post.is_pinned ? "📌 Unpin post" : "📌 Pin to top", "", function () { adminPin(post); });
+
+            if (!mine) {
+                item("⛔ Restrict this member", "danger", function () { adminRestrict(post); });
+                item("🗑 Delete (admin)", "danger", function () { adminDelete(post, card); });
+            }
+        }
+
+        const cancel = el("button", "ocm-sheet-item cancel", "Cancel");
+        cancel.type = "button";
+        cancel.addEventListener("click", function () { overlay.remove(); });
+        sheet.appendChild(cancel);
+
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) overlay.remove(); });
+        overlay.appendChild(sheet);
+        document.body.appendChild(overlay);
+    }
+
+    /* ---------- admin tools ---------- */
+
+    function adminFail(error) {
+        const gone = missing(error);
+        toast(gone ? "Run oqavira-safety.sql in Supabase first" : friendly(error, "Could not do that"));
+    }
+
+    async function adminPin(post) {
+
+        const next = !post.is_pinned;
+        const result = await supabaseClient.rpc("admin_pin_post", { p_post_id: post.id, p_pinned: next });
+
+        if (result.error) { adminFail(result.error); return; }
+
+        toast(next ? "Pinned to the top" : "Unpinned");
+        reloadFeed();
+    }
+
+    async function adminRestrict(post) {
+
+        const name = post.author_name || "this member";
+
+        if (!window.confirm("Restrict " + name + "?\n\nThey will no longer be able to post or comment, and their posts will be hidden.")) return;
+
+        const reason = window.prompt("Reason (only admins see this). You can leave it empty:", "") || "";
+
+        const result = await supabaseClient.rpc("admin_ban_user", { p_user_id: post.user_id, p_reason: reason });
+
+        if (result.error) { adminFail(result.error); return; }
+
+        toast(name + " is restricted");
+        reloadFeed();
+    }
+
+    async function adminDelete(post, card) {
+
+        if (!window.confirm("Delete this post as admin? This cannot be undone.")) return;
+
+        const result = await supabaseClient.rpc("admin_delete_post", { p_post_id: post.id });
+
+        if (result.error) { adminFail(result.error); return; }
+
+        card.remove();
+        state.posts = state.posts.filter(function (p) { return p.id !== post.id; });
+        if (!state.posts.length) showEmpty();
+        toast("Post deleted");
+    }
+
+    function openRestricted() {
+
+        T.open("restricted");
+    }
+
+    const restrictedTab = {
+        open: function (body) {
+
+            async function draw() {
+
+                body.replaceChildren(el("p", "oq-note", "Loading…"));
+
+                const result = await supabaseClient.rpc("admin_list_bans");
+
+                if (result.error) {
+                    body.replaceChildren(el("p", "oq-note",
+                        missing(result.error) ? "Run oqavira-safety.sql in Supabase first." : friendly(result.error, "Could not load the list.")));
+                    return;
+                }
+
+                const rows = result.data || [];
+
+                if (!rows.length) {
+                    body.replaceChildren(el("p", "oq-note", "No restricted members."));
+                    return;
+                }
+
+                body.replaceChildren();
+
+                rows.forEach(function (row) {
+
+                    const item = el("div", "ocm-restricted-item", "");
+                    const info = el("div", "", "");
+                    info.appendChild(el("strong", "", row.member_name || "OQAVIRA member"));
+                    info.appendChild(el("div", "ocm-restricted-reason", row.reason || "No reason written"));
+                    info.appendChild(el("small", "", timeAgo(row.created_at)));
+
+                    const undo = el("button", "btn btn-outline", "Remove restriction");
+                    undo.type = "button";
+                    undo.addEventListener("click", async function () {
+                        undo.disabled = true;
+                        const res = await supabaseClient.rpc("admin_unban_user", { p_user_id: row.user_id });
+                        if (res.error) { adminFail(res.error); undo.disabled = false; return; }
+                        toast("Restriction removed");
+                        draw();
+                    });
+
+                    item.append(info, undo);
+                    body.appendChild(item);
+                });
+            }
+
+            draw();
+        }
+    };
+
+    /* ---------- reports for stories and groups ---------- */
+
+    REPORT_TYPE_NAMES.story = "story";
+    REPORT_TYPE_NAMES.group = "group";
+
+    async function reportItem(type, id, onDone) {
+
+        if (typeof askReportReason !== "function") return;
+
+        const picked = await askReportReason(type);
+
+        if (!picked) { if (onDone) onDone(); return; }
+
+        const result = await supabaseClient.rpc("report_content", {
+            p_type: type, p_id: id, p_reason: picked.reason, p_details: picked.details || null
+        });
+
+        if (result.error) {
+            toast(missing(result.error)
+                ? "Run oqavira-trust-and-growth.sql in Supabase first"
+                : friendly(result.error, "Could not send the report"));
+        } else {
+            toast(result.data === false ? "You already reported this" : "Thanks. Our admins will review it.");
+        }
+
+        if (onDone) onDone();
+    }
+
+    const reportsTab = {
+        open: function (body) {
+
+            async function draw() {
+
+                body.replaceChildren(el("p", "oq-note", "Loading…"));
+
+                const result = await supabaseClient.rpc("admin_list_content_reports", { p_status: "open" });
+
+                if (result.error) {
+                    body.replaceChildren(el("p", "oq-note", missing(result.error)
+                        ? "Run oqavira-trust-and-growth.sql in Supabase first."
+                        : friendly(result.error, "Could not load reports.")));
+                    return;
+                }
+
+                const rows = result.data || [];
+
+                if (!rows.length) {
+                    body.replaceChildren(el("p", "oq-note", "No open reports for stories or groups. 🎉"));
+                    return;
+                }
+
+                body.replaceChildren();
+
+                rows.forEach(function (row) {
+
+                    const card = el("div", "ocm-report-card", "");
+
+                    card.appendChild(el("strong", "", (row.target_type === "story" ? "📖 Story: " : "👥 Group: ") + (row.target_title || "(removed)")));
+                    card.appendChild(el("div", "ocm-report-line", "By " + (row.owner_name || "unknown")));
+                    card.appendChild(el("div", "ocm-report-line", "Reason: " + row.reason +
+                        (Number(row.report_count) > 1 ? " · " + row.report_count + " reports" : "")));
+
+                    if (row.details) card.appendChild(el("div", "ocm-report-line", "“" + row.details + "”"));
+                    card.appendChild(el("small", "", "Reported by " + (row.reporter_name || "a member") + " · " + timeAgo(row.created_at)));
+
+                    const actions = el("div", "ocm-group-actions", "");
+
+                    const remove = el("button", "oq-btn oq-btn-danger", "Remove");
+                    remove.type = "button";
+                    const dismiss = el("button", "oq-btn", "Dismiss");
+                    dismiss.type = "button";
+
+                    function act(action, question) {
+                        return async function () {
+
+                            if (question && !window.confirm(question)) return;
+
+                            remove.disabled = dismiss.disabled = true;
+
+                            const res = await supabaseClient.rpc("admin_resolve_content_report", {
+                                p_report_id: row.id, p_action: action
+                            });
+
+                            if (res.error) {
+                                toast(friendly(res.error, "Could not do that"));
+                                remove.disabled = dismiss.disabled = false;
+                                return;
+                            }
+
+                            toast(action === "remove" ? "Removed" : "Dismissed");
+                            draw();
+                        };
+                    }
+
+                    remove.addEventListener("click", act("remove", "Remove this " + row.target_type + "? This cannot be undone."));
+                    dismiss.addEventListener("click", act("dismiss", null));
+
+                    actions.append(remove, dismiss);
+                    card.appendChild(actions);
+                    body.appendChild(card);
+                });
+            }
+
+            draw();
+        }
+    };
+
+    T.register("restricted", {
+        title: "Moderation",
+        tagline: "Reports and restricted members",
+        open: function (body) {
+
+            const tabs = el("div", "ocm-group-tabs", "");
+            const a = el("button", "ocm-group-tab active", "Reports");
+            const b = el("button", "ocm-group-tab", "Restricted");
+            a.type = b.type = "button";
+            tabs.append(a, b);
+
+            const area = el("div", "", "");
+            body.append(tabs, area);
+
+            function show(tab, which) {
+                a.classList.toggle("active", which === 0);
+                b.classList.toggle("active", which === 1);
+                area.replaceChildren();
+                tab.open(area);
+            }
+
+            a.addEventListener("click", function () { show(reportsTab, 0); });
+            b.addEventListener("click", function () { show(restrictedTab, 1); });
+
+            show(reportsTab, 0);
+        }
+    });
+
+    async function deletePost(post, card) {
+
+        if (!window.confirm("Delete this post? This cannot be undone.")) return;
+
+        const { data, error } = await supabaseClient
+            .from("posts").delete().eq("id", post.id).select("id");
+
+        if (error || !data || !data.length) {
+            console.error("Delete post error:", error);
+            toast("Could not delete this post");
+            return;
+        }
+
+        card.remove();
+        state.posts = state.posts.filter(function (p) { return p.id !== post.id; });
+        if (!state.posts.length) showEmpty();
+        toast("Post deleted");
+    }
+
+    /* ---------- comments ---------- */
+
+    async function fetchComments(postId) {
+
+        const rpc = await supabaseClient.rpc("community_comments", { p_post_id: postId });
+        if (!rpc.error) return rpc.data || [];
+        if (!missing(rpc.error)) throw rpc.error;
+
+        const plain = await supabaseClient
+            .from("post_comments")
+            .select("id, post_id, user_id, content, created_at")
+            .eq("post_id", postId)
+            .order("created_at", { ascending: true });
+
+        if (plain.error) throw plain.error;
+
+        const rows = plain.data || [];
+        await Promise.all(rows.map(async function (row) {
+            const who = await nameFor(row.user_id);
+            row.author_name = who.name;
+            row.author_avatar = who.avatar;
+            row.parent_id = null;
+        }));
+        return rows;
+    }
+
+    async function openComments(post, panel, onCountChange) {
+
+        panel.replaceChildren(el("p", "oq-muted", "Loading comments..."));
+
+        let replyTo = null;   // { id, name }
+
+        const list = el("div", "ocm-comment-list");
+
+        const replyChip = el("div", "ocm-reply-chip hidden");
+        const replyText = el("span", "", "");
+        const replyCancel = el("button", "ocm-link", "✕");
+        replyCancel.type = "button";
+        replyCancel.addEventListener("click", function () {
+            replyTo = null;
+            replyChip.classList.add("hidden");
+        });
+        replyChip.append(replyText, replyCancel);
+
+        const form = el("form", "ocm-comment-form");
+        form.appendChild(avatar(state.me && state.me.avatar, state.me && state.me.name, "ocm-avatar-sm"));
+
+        const input = el("input", "ocm-comment-input");
+        input.type = "text";
+        input.placeholder = "Write a comment...";
+        input.maxLength = 500;
+        input.setAttribute("aria-label", "Write a comment");
+
+        const send = el("button", "ocm-send", "Send");
+        send.type = "submit";
+
+        form.append(input, send);
+
+        function commentRow(c, isReply) {
+
+            const row = el("div", "ocm-comment" + (isReply ? " reply" : ""));
+            row.appendChild(avatar(c.author_avatar, c.author_name, "ocm-avatar-sm"));
+
+            const bubble = el("div", "ocm-bubble");
+            const commentName = el("strong", "ocm-link", c.author_name || "OQAVIRA member");
+            commentName.addEventListener("click", function () { openProfile(c.user_id, c.author_name); });
+            bubble.appendChild(commentName);
+            bubble.appendChild(el("p", "", c.content));
+
+            const meta = el("div", "ocm-comment-meta");
+            meta.appendChild(el("span", "", timeAgo(c.created_at)));
+
+            if (state.me) {
+                const reply = el("button", "ocm-link", "Reply");
+                reply.type = "button";
+                reply.addEventListener("click", function () {
+                    replyTo = { id: c.parent_id || c.id, name: c.author_name || "this person" };
+                    replyText.textContent = "Replying to " + replyTo.name;
+                    replyChip.classList.remove("hidden");
+                    input.focus();
+                });
+                meta.appendChild(reply);
+            }
+
+            if (state.me && state.me.id === c.user_id) {
+                const remove = el("button", "ocm-link danger", "Delete");
+                remove.type = "button";
+                remove.addEventListener("click", async function () {
+                    if (!window.confirm("Delete this comment?")) return;
+                    const { data, error } = await supabaseClient
+                        .from("post_comments").delete().eq("id", c.id).select("id");
+                    if (error || !data || !data.length) {
+                        toast("Could not delete the comment");
+                        return;
+                    }
+                    onCountChange(-1);
+                    draw();
+                });
+                meta.appendChild(remove);
+            }
+
+            bubble.appendChild(meta);
+            row.appendChild(bubble);
+            return row;
+        }
+
+        async function draw() {
+
+            let rows;
+            try {
+                rows = await fetchComments(post.id);
+            } catch (error) {
+                console.error("Comments error:", error);
+                list.replaceChildren(el("p", "oq-warn", "Could not load comments."));
+                return;
+            }
+
+            list.replaceChildren();
+
+            if (!rows.length) {
+                list.appendChild(el("p", "oq-muted", "No comments yet. Start the conversation."));
+                return;
+            }
+
+            const tops = rows.filter(function (c) { return !c.parent_id; });
+            const known = new Set(rows.map(function (c) { return c.id; }));
+            /* replies whose parent was deleted are shown as normal comments */
+            rows.filter(function (c) { return c.parent_id && !known.has(c.parent_id); })
+                .forEach(function (c) { tops.push(c); });
+
+            tops.forEach(function (c) {
+                list.appendChild(commentRow(c, false));
+                rows.filter(function (r) { return r.parent_id === c.id; })
+                    .forEach(function (r) { list.appendChild(commentRow(r, true)); });
+            });
+        }
+
+        form.addEventListener("submit", async function (event) {
+
+            event.preventDefault();
+
+            const text = input.value.trim();
+            if (!text) return;
+            if (!state.me) { toast("Please log in"); return; }
+
+            send.disabled = true;
+
+            const row = { post_id: post.id, user_id: state.me.id, content: text };
+            if (replyTo) row.parent_id = replyTo.id;
+
+            let result = await supabaseClient.from("post_comments").insert(row);
+
+            /* database without the reply column: post it as a normal comment */
+            if (result.error && replyTo && missing(result.error)) {
+                delete row.parent_id;
+                row.content = "@" + replyTo.name + " " + text;
+                result = await supabaseClient.from("post_comments").insert(row);
+            }
+
+            send.disabled = false;
+
+            if (result.error) {
+                console.error("Comment error:", result.error);
+                toast(friendly(result.error, "Could not post your comment"));
+                return;
+            }
+
+            input.value = "";
+            replyTo = null;
+            replyChip.classList.add("hidden");
+            onCountChange(1);
+            draw();
+        });
+
+        panel.replaceChildren(list, replyChip, form);
+        draw();
+    }
+
+    /* ---------- composer (create + edit) ---------- */
+
+    function compress(file) {
+
+        return new Promise(function (resolve) {
+
+            if (!file.type.startsWith("image/") || file.type === "image/gif") {
+                resolve(file);
+                return;
+            }
+
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+
+            img.onload = function () {
+                const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                canvas.toBlob(function (blob) {
+                    URL.revokeObjectURL(url);
+                    resolve(blob && blob.size < file.size
+                        ? new File([blob], "photo.jpg", { type: "image/jpeg" })
+                        : file);
+                }, "image/jpeg", 0.82);
+            };
+
+            img.onerror = function () {
+                URL.revokeObjectURL(url);
+                resolve(file);
+            };
+
+            img.src = url;
+        });
+    }
+
+    let composerOpen = null;
+
+    function closeComposer(fromHistory) {
+
+        if (!composerOpen) return;
+
+        composerOpen.overlay.remove();
+        composerOpen.previews.forEach(function (u) { URL.revokeObjectURL(u); });
+        composerOpen = null;
+        lockScroll(false);
+
+        if (!fromHistory && history.state && history.state.ocmComposer) history.back();
+    }
+
+    window.addEventListener("popstate", function () {
+        if (composerOpen) closeComposer(true);
+    });
+
+    function openComposer(options) {
+
+        if (!state.me) { toast("Please log in to post"); return; }
+        if (composerOpen) return;
+
+        const editing = options.edit || null;
+
+        const draft = {
+            text: editing ? (editing.content || "") : "",
+            category: editing ? (editing.category || "") : "",
+            colour: editing ? (editing.bg_color || "") : "",
+            files: []
+        };
+
+        const overlay = el("div", "oq-screen ocm-composer");
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.setAttribute("aria-label", editing ? "Edit post" : "Create post");
+
+        /* top bar */
+        const bar = el("header", "oq-screen-bar");
+        const closeBtn = el("button", "oq-screen-back", "✕");
+        closeBtn.type = "button";
+        closeBtn.setAttribute("aria-label", "Close");
+        closeBtn.addEventListener("click", function () { closeComposer(false); });
+        const heading = el("div", "oq-screen-heading");
+        heading.appendChild(el("h2", "", editing ? "Edit post" : "Create post"));
+        bar.append(closeBtn, heading);
+
+        /* body */
+        const body = el("div", "oq-screen-body ocm-composer-body");
+
+        const user = el("div", "ocm-composer-user");
+        user.appendChild(avatar(state.me.avatar, state.me.name, "ocm-avatar-md"));
+        const userText = el("div", "ocm-composer-who");
+        userText.appendChild(el("strong", "", state.me.name));
+
+        const tagSelect = document.createElement("select");
+        tagSelect.className = "ocm-tag-select";
+        tagSelect.setAttribute("aria-label", "Post tag");
+        const none = el("option", "", "No tag");
+        none.value = "";
+        tagSelect.appendChild(none);
+        CATEGORIES.forEach(function (name) {
+            const option = el("option", "", name);
+            option.value = name;
+            tagSelect.appendChild(option);
+        });
+        tagSelect.value = draft.category;
+        tagSelect.addEventListener("change", function () { draft.category = tagSelect.value; });
+        if (state.basic) tagSelect.classList.add("hidden");
+        userText.appendChild(tagSelect);
+        user.appendChild(userText);
+
+        const textarea = document.createElement("textarea");
+        textarea.className = "ocm-textarea";
+        textarea.rows = 6;
+        textarea.maxLength = MAX_CHARS;
+        textarea.placeholder = state.me.first
+            ? "What's on your mind, " + state.me.first + "?" : "What's on your mind?";
+        textarea.value = draft.text;
+
+        const counter = el("div", "ocm-counter", "");
+
+        /* colours */
+        const colourBox = el("div", "ocm-colours");
+        const swatches = [];
+
+        function paintColour() {
+
+            const picked = COLOURS.find(function (c) { return c.value === draft.colour; });
+            const usable = picked && !draft.files.length;
+
+            textarea.style.background = usable ? picked.value : "";
+            textarea.style.color = usable ? picked.text : "";
+            textarea.classList.toggle("coloured", !!usable);
+
+            swatches.forEach(function (s) {
+                s.button.classList.toggle("selected", s.value === draft.colour);
+            });
+        }
+
+        const plain = el("button", "ocm-swatch plain", "Aa");
+        plain.type = "button";
+        plain.setAttribute("aria-label", "No colour");
+        plain.addEventListener("click", function () { draft.colour = ""; paintColour(); });
+        swatches.push({ button: plain, value: "" });
+        colourBox.appendChild(plain);
+
+        COLOURS.forEach(function (c) {
+            const button = el("button", "ocm-swatch");
+            button.type = "button";
+            button.style.background = c.value;
+            button.setAttribute("aria-label", c.name);
+            button.addEventListener("click", function () {
+                draft.colour = c.value;
+                paintColour();
+                refresh();
+            });
+            swatches.push({ button: button, value: c.value });
+            colourBox.appendChild(button);
+        });
+
+        const colourNote = el("p", "oq-muted", "Colours work on short text posts without photos.");
+
+        /* photos */
+        const previewGrid = el("div", "ocm-previews");
+        const photoNote = el("p", "oq-muted", "");
+
+        const fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.accept = "image/*";
+        fileInput.multiple = true;
+        fileInput.hidden = true;
+
+        const addPhotos = el("button", "oq-btn ocm-add-photos", "📷 Add photos");
+        addPhotos.type = "button";
+        addPhotos.addEventListener("click", function () { fileInput.click(); });
+
+        const previewUrls = [];
+
+        function drawPreviews() {
+
+            previewGrid.replaceChildren();
+
+            draft.files.forEach(function (file, index) {
+                const url = URL.createObjectURL(file);
+                previewUrls.push(url);
+
+                const cell = el("div", "ocm-preview");
+                const img = document.createElement("img");
+                img.src = url;
+                img.alt = "Selected photo";
+
+                const remove = el("button", "ocm-preview-x", "✕");
+                remove.type = "button";
+                remove.setAttribute("aria-label", "Remove photo");
+                remove.addEventListener("click", function () {
+                    draft.files.splice(index, 1);
+                    drawPreviews();
+                    paintColour();
+                    refresh();
+                });
+
+                cell.append(img, remove);
+                previewGrid.appendChild(cell);
+            });
+
+            photoNote.textContent = draft.files.length
+                ? draft.files.length + " of " + MAX_PHOTOS + " photos"
+                : "Up to " + MAX_PHOTOS + " photos.";
+        }
+
+        fileInput.addEventListener("change", function () {
+
+            const chosen = Array.from(fileInput.files || []);
+            fileInput.value = "";
+
+            chosen.forEach(function (file) {
+                if (draft.files.length >= MAX_PHOTOS) {
+                    toast("You can add up to " + MAX_PHOTOS + " photos");
+                    return;
+                }
+                if (!file.type.startsWith("image/")) {
+                    toast("Only pictures can be added");
+                    return;
+                }
+                if (file.size > 10 * 1024 * 1024) {
+                    toast("A photo is too large (max 10MB)");
+                    return;
+                }
+                draft.files.push(file);
+            });
+
+            drawPreviews();
+            paintColour();
+            refresh();
+        });
+
+        const status = el("p", "ocm-status", "");
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
+
+        if (editing) {
+            colourBox.classList.add("hidden");
+            colourNote.classList.add("hidden");
+            addPhotos.classList.add("hidden");
+            photoNote.classList.add("hidden");
+        }
+
+        body.append(user, textarea, counter, colourBox, colourNote, previewGrid, photoNote, addPhotos, fileInput, status);
+
+        const restricted = !!(state.status && state.status.banned);
+
+        if (restricted) {
+            status.textContent = "You have been restricted from posting in the community.";
+        } else if (state.status && state.status.new_account) {
+            body.insertBefore(el("p", "ocm-hint",
+                "New accounts cannot post links or phone numbers for the first 3 days. Use the Message button to talk privately."),
+                status);
+        }
+
+        /* pinned bottom bar */
+        const footer = el("div", "ocm-composer-footer");
+        const publish = el("button", "oq-btn oq-btn-gold oq-btn-wide ocm-publish",
+            editing ? "Save changes" : "Publish post");
+        publish.type = "button";
+        footer.appendChild(publish);
+
+        overlay.append(bar, body, footer);
+        document.body.appendChild(overlay);
+        lockScroll(true);
+
+        composerOpen = { overlay: overlay, previews: previewUrls };
+
+        try { history.pushState({ ocmComposer: 1 }, ""); } catch (error) { /* ignore */ }
+
+        function ready() {
+            return !restricted && (textarea.value.trim().length > 0 || draft.files.length > 0);
+        }
+
+        function refresh() {
+            const length = textarea.value.length;
+            counter.textContent = length > MAX_CHARS - 300 ? length + " / " + MAX_CHARS : "";
+            publish.disabled = !ready();
+        }
+
+        textarea.addEventListener("input", function () { draft.text = textarea.value; refresh(); });
+
+        drawPreviews();
+        paintColour();
+        refresh();
+
+        if (options.photos) setTimeout(function () { fileInput.click(); }, 150);
+        if (options.colour) colourBox.scrollIntoView({ block: "center" });
+        if (!options.photos) textarea.focus();
+
+        publish.addEventListener("click", async function () {
+
+            if (!ready()) return;
+
+            const text = textarea.value.trim();
+
+            /* slow down spam */
+            if (!editing) {
+                let last = 0;
+                try { last = Number(localStorage.getItem(COOLDOWN_KEY)) || 0; } catch (e) { /* ignore */ }
+                const wait = COOLDOWN_MS - (Date.now() - last);
+                if (wait > 0) {
+                    status.textContent = "Please wait " + Math.ceil(wait / 1000) + " seconds before posting again.";
+                    return;
+                }
+            }
+
+            publish.disabled = true;
+            status.textContent = editing ? "Saving..." : "Publishing...";
+
+            try {
+
+                if (editing) {
+                    await saveEdit(editing, text, draft.category);
+                } else {
+                    await createPost(text, draft);
+                    try { localStorage.setItem(COOLDOWN_KEY, String(Date.now())); } catch (e) { /* ignore */ }
+                }
+
+                closeComposer(false);
+                toast(editing ? "Post updated" : "Your post is live");
+                reloadFeed();
+
+            } catch (error) {
+                console.error("Publish error:", error);
+                status.textContent = friendly(error);
+                publish.disabled = false;
+            }
+        });
+    }
+
+    async function createPost(text, draft) {
+
+        const user = state.me;
+        const urls = [];
+
+        for (let i = 0; i < draft.files.length; i++) {
+
+            const file = await compress(draft.files[i]);
+            const extension = file.type === "image/jpeg" ? "jpg"
+                : (file.type.split("/")[1] || "jpg").replace("+xml", "");
+            const path = user.id + "/" + Date.now() + "-" + i + "." + extension;
+
+            const upload = await supabaseClient.storage
+                .from(BUCKET).upload(path, file, { contentType: file.type });
+
+            if (upload.error) throw upload.error;
+
+            urls.push(supabaseClient.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
+        }
+
+        const fullRow = {
+            user_id: user.id,
+            content: text,
+            image_url: urls[0] || null,
+            image_urls: urls.length ? urls : null,
+            category: draft.category || null,
+            bg_color: !urls.length && text.length <= SHORT_POST && draft.colour ? draft.colour : null
+        };
+
+        if (state.group) fullRow.group_id = state.group.id;
+
+        let result = await supabaseClient.from("posts").insert(fullRow);
+
+        /* database without the new columns: save the basics (never into the main feed from a group) */
+        if (result.error && missing(result.error) && !state.group) {
+            result = await supabaseClient.from("posts").insert({
+                user_id: user.id,
+                content: text,
+                image_url: urls[0] || null
+            });
+        }
+
+        if (result.error) throw result.error;
+    }
+
+    async function saveEdit(post, text, category) {
+
+        let result = await supabaseClient
+            .from("posts")
+            .update({ content: text, category: category || null })
+            .eq("id", post.id)
+            .select("id");
+
+        if (result.error && missing(result.error)) {
+            result = await supabaseClient
+                .from("posts").update({ content: text }).eq("id", post.id).select("id");
+        }
+
+        if (result.error) throw result.error;
+        if (!result.data || !result.data.length) throw new Error("You can only edit your own posts.");
+    }
+
+    /* =====================================================
+       STORIES  (photo or text, gone after 24 hours)
+       Needs oqavira-stories.sql
+    ===================================================== */
+
+    const STORY_MS = 5000;
+
+    state.stories = [];      // [{ user_id, name, avatar, items: [story...] }]
+    state.storiesOn = false;
+
+    let storyView = null;    // the open viewer
+
+    async function loadStories() {
+
+        if (!ui.stories) return;
+
+        let rows = [];
+
+        try {
+            const result = await supabaseClient.rpc("stories_feed");
+
+            if (result.error) {
+                state.storiesOn = false;
+                ui.stories.classList.add("hidden");
+                return;           // SQL not run yet: no stories bar
+            }
+
+            rows = result.data || [];
+
+        } catch (error) {
+            state.storiesOn = false;
+            ui.stories.classList.add("hidden");
+            return;
+        }
+
+        state.storiesOn = true;
+
+        const byUser = {};
+        const order = [];
+
+        rows.forEach(function (row) {
+            if (!byUser[row.user_id]) {
+                byUser[row.user_id] = { user_id: row.user_id, name: row.author_name, avatar: row.author_avatar, items: [] };
+                order.push(row.user_id);
+            }
+            byUser[row.user_id].items.push(row);
+        });
+
+        const meId = state.me && state.me.id;
+
+        const people = order.map(function (id) { return byUser[id]; });
+
+        function unseen(person) {
+            return person.items.some(function (item) { return !item.viewed_by_me; });
+        }
+
+        function latest(person) {
+            return person.items[person.items.length - 1].created_at;
+        }
+
+        state.stories = people.sort(function (a, b) {
+            if (a.user_id === meId) return -1;
+            if (b.user_id === meId) return 1;
+            if (unseen(a) !== unseen(b)) return unseen(a) ? -1 : 1;
+            return new Date(latest(b)) - new Date(latest(a));
+        });
+
+        paintStories();
+    }
+
+    function paintStories() {
+
+        if (!ui.stories) return;
+
+        ui.stories.replaceChildren();
+        ui.stories.classList.toggle("hidden", !state.storiesOn || !!state.group);
+
+        const add = el("button", "ocm-story-bubble", "");
+        add.type = "button";
+        const addCircle = el("span", "ocm-story-circle add", "");
+        addCircle.appendChild(avatar(state.me && state.me.avatar, state.me && state.me.name, "ocm-avatar-md"));
+        addCircle.appendChild(el("span", "ocm-story-plus", "＋"));
+        add.append(addCircle, el("span", "ocm-story-name", "Add story"));
+        add.addEventListener("click", openStoryComposer);
+        ui.stories.appendChild(add);
+
+        state.stories.forEach(function (person, index) {
+
+            const mine = state.me && person.user_id === state.me.id;
+            const fresh = person.items.some(function (item) { return !item.viewed_by_me; });
+
+            const bubble = el("button", "ocm-story-bubble", "");
+            bubble.type = "button";
+
+            const circle = el("span", "ocm-story-circle" + (fresh ? " fresh" : " seen"), "");
+            circle.appendChild(avatar(person.avatar, person.name, "ocm-avatar-md"));
+
+            const first = String(person.name || "Member").split(" ")[0];
+            bubble.append(circle, el("span", "ocm-story-name", mine ? "Your story" : first));
+            bubble.addEventListener("click", function () { openStoryViewer(index); });
+
+            ui.stories.appendChild(bubble);
+        });
+    }
+
+    /* ---------- viewer ---------- */
+
+    function closeStoryViewer(fromHistory) {
+
+        if (!storyView) return;
+
+        clearInterval(storyView.timer);
+        storyView.overlay.remove();
+        storyView = null;
+        lockScroll(false);
+
+        if (!fromHistory && history.state && history.state.ocmStory) history.back();
+
+        paintStories();
+    }
+
+    window.addEventListener("popstate", function () {
+        if (storyView) closeStoryViewer(true);
+    });
+
+    function openStoryViewer(personIndex) {
+
+        if (storyView || !state.stories[personIndex]) return;
+
+        const overlay = el("div", "ocm-story-viewer");
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.setAttribute("aria-label", "Story");
+
+        const view = { overlay: overlay, p: personIndex, i: 0, elapsed: 0, paused: false, timer: null };
+
+        /* start at the first story that person has not seen */
+        const items = state.stories[personIndex].items;
+        const firstNew = items.findIndex(function (item) { return !item.viewed_by_me; });
+        view.i = firstNew >= 0 ? firstNew : 0;
+
+        storyView = view;
+
+        document.body.appendChild(overlay);
+        lockScroll(true);
+
+        try { history.pushState({ ocmStory: 1 }, ""); } catch (error) { /* ignore */ }
+
+        showStory(view);
+
+        view.timer = setInterval(function () {
+            if (view.paused || !storyView) return;
+            view.elapsed += 50;
+            if (view.fill) view.fill.style.width = Math.min(100, (view.elapsed / STORY_MS) * 100) + "%";
+            if (view.elapsed >= STORY_MS) nextStory(view);
+        }, 50);
+    }
+
+    function currentStory(view) {
+        return state.stories[view.p].items[view.i];
+    }
+
+    function nextStory(view) {
+
+        const person = state.stories[view.p];
+
+        if (view.i < person.items.length - 1) {
+            view.i += 1;
+        } else if (view.p < state.stories.length - 1) {
+            view.p += 1;
+            view.i = 0;
+        } else {
+            closeStoryViewer(false);
+            return;
+        }
+
+        showStory(view);
+    }
+
+    function prevStory(view) {
+
+        if (view.i > 0) {
+            view.i -= 1;
+        } else if (view.p > 0) {
+            view.p -= 1;
+            view.i = 0;
+        } else {
+            view.elapsed = 0;
+        }
+
+        showStory(view);
+    }
+
+    function showStory(view) {
+
+        const person = state.stories[view.p];
+        const story = person.items[view.i];
+        const mine = state.me && person.user_id === state.me.id;
+
+        view.elapsed = 0;
+        view.paused = false;
+        view.overlay.replaceChildren();
+
+        /* progress segments */
+        const bars = el("div", "ocm-story-bars", "");
+        person.items.forEach(function (item, index) {
+            const track = el("span", "ocm-story-track", "");
+            const fill = el("span", "ocm-story-fill", "");
+            fill.style.width = index < view.i ? "100%" : "0%";
+            if (index === view.i) view.fill = fill;
+            track.appendChild(fill);
+            bars.appendChild(track);
+        });
+
+        /* header */
+        const head = el("div", "ocm-story-head", "");
+        head.appendChild(avatar(person.avatar, person.name, "ocm-avatar-sm"));
+
+        const who = el("div", "ocm-story-who", "");
+        who.appendChild(el("strong", "", mine ? "Your story" : (person.name || "OQAVIRA member")));
+        who.appendChild(el("small", "", timeAgo(story.created_at)));
+        head.appendChild(who);
+
+        if (mine || state.isAdmin) {
+            const remove = el("button", "ocm-story-icon", "🗑");
+            remove.type = "button";
+            remove.setAttribute("aria-label", "Delete story");
+            remove.addEventListener("click", function (event) {
+                event.stopPropagation();
+                deleteStory(view, story);
+            });
+            head.appendChild(remove);
+        }
+
+        if (!mine) {
+            const flag = el("button", "ocm-story-icon", "🚩");
+            flag.type = "button";
+            flag.setAttribute("aria-label", "Report story");
+            flag.addEventListener("click", function (event) {
+                event.stopPropagation();
+                view.paused = true;
+                reportItem("story", story.id, function () { view.paused = false; });
+            });
+            head.appendChild(flag);
+        }
+
+        const close = el("button", "ocm-story-icon", "✕");
+        close.type = "button";
+        close.setAttribute("aria-label", "Close");
+        close.addEventListener("click", function (event) { event.stopPropagation(); closeStoryViewer(false); });
+        head.appendChild(close);
+
+        /* the story itself */
+        const stage = el("div", "ocm-story-stage" + (story.image_url ? "" : " text"), "");
+
+        if (story.image_url) {
+            const img = document.createElement("img");
+            img.src = story.image_url;
+            img.alt = "";
+            stage.appendChild(img);
+            if (story.caption) stage.appendChild(el("p", "ocm-story-caption", story.caption));
+        } else {
+            const colour = COLOURS.find(function (c) { return c.value === story.bg_color; });
+            stage.style.background = story.bg_color || "#0b1f3a";
+            stage.style.color = (colour && colour.text) || "#ffffff";
+            stage.appendChild(el("p", "ocm-story-text", story.caption || ""));
+        }
+
+        /* tap left = back, tap right = next, hold = pause */
+        const left = el("button", "ocm-story-zone left", "");
+        const right = el("button", "ocm-story-zone right", "");
+        left.type = right.type = "button";
+        left.setAttribute("aria-label", "Previous");
+        right.setAttribute("aria-label", "Next");
+        left.addEventListener("click", function () { prevStory(view); });
+        right.addEventListener("click", function () { nextStory(view); });
+
+        [left, right].forEach(function (zone) {
+            zone.addEventListener("pointerdown", function () { view.paused = true; });
+            ["pointerup", "pointerleave", "pointercancel"].forEach(function (name) {
+                zone.addEventListener(name, function () { view.paused = false; });
+            });
+        });
+
+        view.overlay.append(stage, left, right, bars, head);
+
+        if (mine) {
+            const views = el("button", "ocm-story-views", "👁 " + (story.view_count || 0) + " " + (Number(story.view_count) === 1 ? "view" : "views"));
+            views.type = "button";
+            views.addEventListener("click", function (event) { event.stopPropagation(); showViewers(view, story); });
+            view.overlay.appendChild(views);
+        } else if (!story.viewed_by_me) {
+            story.viewed_by_me = true;
+            supabaseClient.rpc("story_view", { p_story_id: story.id }).then(function () {}, function () {});
+        }
+    }
+
+    async function showViewers(view, story) {
+
+        view.paused = true;
+
+        const sheetOverlay = el("div", "ocm-sheet-overlay");
+        const sheet = el("div", "ocm-sheet");
+        sheet.appendChild(el("strong", "ocm-viewers-title", "Seen by"));
+
+        const list = el("div", "ocm-viewers", "");
+        list.appendChild(el("p", "oq-note", "Loading…"));
+        sheet.appendChild(list);
+
+        const done = el("button", "ocm-sheet-item cancel", "Close");
+        done.type = "button";
+
+        function finish() { sheetOverlay.remove(); view.paused = false; }
+
+        done.addEventListener("click", finish);
+        sheetOverlay.addEventListener("click", function (event) { if (event.target === sheetOverlay) finish(); });
+        sheet.appendChild(done);
+        sheetOverlay.appendChild(sheet);
+        view.overlay.appendChild(sheetOverlay);
+
+        const result = await supabaseClient.rpc("story_viewers", { p_story_id: story.id });
+
+        list.replaceChildren();
+
+        if (result.error || !(result.data || []).length) {
+            list.appendChild(el("p", "oq-note", result.error ? "Could not load." : "No views yet."));
+            return;
+        }
+
+        result.data.forEach(function (row) {
+            const line = el("div", "ocm-viewer-row", "");
+            line.append(el("strong", "", row.viewer_name), el("small", "", timeAgo(row.viewed_at)));
+            list.appendChild(line);
+        });
+    }
+
+    async function deleteStory(view, story) {
+
+        view.paused = true;
+
+        if (!window.confirm("Delete this story?")) { view.paused = false; return; }
+
+        const result = await supabaseClient.rpc("story_delete", { p_story_id: story.id });
+
+        if (result.error) { toast(friendly(result.error, "Could not delete")); view.paused = false; return; }
+
+        toast("Story deleted");
+
+        const person = state.stories[view.p];
+        person.items.splice(view.i, 1);
+
+        if (!person.items.length) {
+            state.stories.splice(view.p, 1);
+            closeStoryViewer(false);
+            return;
+        }
+
+        if (view.i >= person.items.length) view.i = person.items.length - 1;
+        showStory(view);
+    }
+
+    /* ---------- create ---------- */
+
+    let storyComposer = null;
+
+    function closeStoryComposer(fromHistory) {
+
+        if (!storyComposer) return;
+
+        if (storyComposer.preview) URL.revokeObjectURL(storyComposer.preview);
+        storyComposer.overlay.remove();
+        storyComposer = null;
+        lockScroll(false);
+
+        if (!fromHistory && history.state && history.state.ocmStoryNew) history.back();
+    }
+
+    window.addEventListener("popstate", function () {
+        if (storyComposer) closeStoryComposer(true);
+    });
+
+    function openStoryComposer() {
+
+        if (!state.me) { toast("Please log in to share a story"); return; }
+        if (storyComposer) return;
+
+        const draft = { mode: "photo", file: null, colour: COLOURS[0].value };
+
+        const overlay = el("div", "oq-screen ocm-composer");
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.setAttribute("aria-label", "New story");
+
+        const bar = el("header", "oq-screen-bar");
+        const closeBtn = el("button", "oq-screen-back", "✕");
+        closeBtn.type = "button";
+        closeBtn.setAttribute("aria-label", "Close");
+        closeBtn.addEventListener("click", function () { closeStoryComposer(false); });
+        const heading = el("div", "oq-screen-heading");
+        heading.append(el("h2", "", "New story"), el("small", "", "Disappears after 24 hours"));
+        bar.append(closeBtn, heading);
+
+        const body = el("div", "oq-screen-body ocm-composer-body");
+
+        /* mode switch */
+        const modes = el("div", "ocm-group-tabs", "");
+        const photoTab = el("button", "ocm-group-tab active", "📷 Photo");
+        const textTab = el("button", "ocm-group-tab", "Aa Text");
+        photoTab.type = textTab.type = "button";
+        modes.append(photoTab, textTab);
+
+        /* photo mode */
+        const photoBox = el("div", "ocm-story-photo", "");
+        const preview = el("div", "ocm-story-preview", "");
+        preview.appendChild(el("p", "oq-note", "Choose a photo for your story."));
+
+        const fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.accept = "image/*";
+        fileInput.className = "hidden";
+
+        const pick = el("button", "oq-btn oq-btn-wide", "📷 Choose or take a photo");
+        pick.type = "button";
+        pick.addEventListener("click", function () { fileInput.click(); });
+
+        fileInput.addEventListener("change", function () {
+
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith("image/")) { status.textContent = "Please choose an image."; return; }
+
+            if (storyComposer && storyComposer.preview) URL.revokeObjectURL(storyComposer.preview);
+
+            draft.file = file;
+            const url = URL.createObjectURL(file);
+            if (storyComposer) storyComposer.preview = url;
+
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = "Story preview";
+            preview.replaceChildren(img);
+            status.textContent = "";
+            refresh();
+        });
+
+        photoBox.append(preview, pick, fileInput);
+
+        /* text mode */
+        const textBox = el("div", "ocm-story-textbox hidden", "");
+        const bigText = document.createElement("textarea");
+        bigText.className = "ocm-story-textarea";
+        bigText.placeholder = "Type something…";
+        bigText.maxLength = 150;
+        bigText.rows = 5;
+
+        const swatches = el("div", "ocm-colours", "");
+
+        function paintText() {
+            const colour = COLOURS.find(function (c) { return c.value === draft.colour; }) || COLOURS[0];
+            bigText.style.background = colour.value;
+            bigText.style.color = colour.text;
+            swatches.querySelectorAll(".ocm-swatch").forEach(function (node) {
+                node.classList.toggle("active", node.dataset.value === draft.colour);
+            });
+        }
+
+        COLOURS.forEach(function (colour) {
+            const swatch = el("button", "ocm-swatch", "");
+            swatch.type = "button";
+            swatch.dataset.value = colour.value;
+            swatch.style.background = colour.value;
+            swatch.setAttribute("aria-label", colour.name);
+            swatch.addEventListener("click", function () { draft.colour = colour.value; paintText(); });
+            swatches.appendChild(swatch);
+        });
+
+        textBox.append(bigText, swatches);
+
+        /* caption (photo mode) */
+        const caption = document.createElement("input");
+        caption.type = "text";
+        caption.className = "oq-find-input";
+        caption.placeholder = "Add a caption (optional)";
+        caption.maxLength = 150;
+
+        const status = el("p", "ocm-status", "");
+
+        function setMode(mode) {
+            draft.mode = mode;
+            photoTab.classList.toggle("active", mode === "photo");
+            textTab.classList.toggle("active", mode === "text");
+            photoBox.classList.toggle("hidden", mode !== "photo");
+            caption.classList.toggle("hidden", mode !== "photo");
+            textBox.classList.toggle("hidden", mode !== "text");
+            refresh();
+        }
+
+        photoTab.addEventListener("click", function () { setMode("photo"); });
+        textTab.addEventListener("click", function () { setMode("text"); });
+
+        body.append(modes, photoBox, textBox, caption, status);
+
+        const footer = el("div", "ocm-composer-footer");
+        const share = el("button", "oq-btn oq-btn-gold oq-btn-wide ocm-publish", "Share story");
+        share.type = "button";
+        footer.appendChild(share);
+
+        function ready() {
+            return draft.mode === "photo" ? !!draft.file : bigText.value.trim().length > 0;
+        }
+
+        function refresh() { share.disabled = !ready(); }
+
+        bigText.addEventListener("input", refresh);
+
+        overlay.append(bar, body, footer);
+        document.body.appendChild(overlay);
+        lockScroll(true);
+
+        storyComposer = { overlay: overlay, preview: null };
+
+        try { history.pushState({ ocmStoryNew: 1 }, ""); } catch (error) { /* ignore */ }
+
+        paintText();
+        refresh();
+
+        share.addEventListener("click", async function () {
+
+            if (!ready()) return;
+
+            share.disabled = true;
+            status.textContent = "Sharing…";
+
+            try {
+
+                let imageUrl = null;
+                let text = caption.value;
+                let colour = null;
+
+                if (draft.mode === "photo") {
+
+                    const file = await compress(draft.file);
+                    const type = String(file.type || "image/jpeg");
+                    const extension = type.indexOf("png") >= 0 ? "png" : type.indexOf("webp") >= 0 ? "webp" : type.indexOf("gif") >= 0 ? "gif" : "jpg";
+                    const path = state.me.id + "/story-" + Date.now() + "." + extension;
+
+                    const upload = await supabaseClient.storage.from(BUCKET).upload(path, file, { contentType: type });
+                    if (upload.error) throw upload.error;
+
+                    imageUrl = supabaseClient.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+
+                } else {
+                    text = bigText.value;
+                    colour = draft.colour;
+                }
+
+                const result = await supabaseClient.rpc("story_create", {
+                    p_image_url: imageUrl, p_caption: text, p_bg_color: colour
+                });
+
+                if (result.error) throw result.error;
+
+                closeStoryComposer(false);
+                toast("Your story is live");
+                loadStories();
+
+            } catch (error) {
+                console.error("Story error:", error);
+                status.textContent = missing(error)
+                    ? "Stories are not switched on yet. Run oqavira-stories.sql in Supabase."
+                    : friendly(error);
+                share.disabled = false;
+            }
+        });
+    }
+
+    /* ---------- open / close the page ---------- */
+
+    let started = false;
+
+    async function openPage() {
+
+        document.body.classList.add("ocm-open");
+        window.scrollTo({ top: 0 });
+
+        if (!started) {
+            buildPage();
+            started = true;
+        }
+
+        state.group = pendingGroup;
+        pendingGroup = null;
+        state.search = pendingSearch;
+        pendingSearch = "";
+        state.category = "";
+        resetChips();
+
+        await loadMe();
+        paintMe();
+        paintGroupBar();
+        paintSearchBar();
+        reloadFeed();
+        loadRoles();
+        refreshGroup();
+        loadStories();
+    }
+
+    /* ---------- groups ---------- */
+
+    let pendingGroup = null;
+    let pendingSearch = "";
+
+    function paintSearchBar() {
+
+        if (!ui.searchBar) return;
+
+        ui.searchBar.replaceChildren();
+        ui.searchBar.classList.toggle("hidden", !state.search);
+        ui.chips.classList.toggle("hidden", !!state.search || state.basic);
+        if (state.search) {
+            ui.launcher.classList.add("hidden");
+            ui.stories.classList.add("hidden");
+        }
+
+        if (!state.search) return;
+
+        ui.searchBar.appendChild(el("span", "", "Posts matching "));
+        ui.searchBar.appendChild(el("strong", "", state.search));
+        const clear = el("button", "ocm-link", "✕ Clear");
+        clear.type = "button";
+        clear.addEventListener("click", function () {
+            state.search = "";
+            paintSearchBar();
+            paintGroupBar();
+            reloadFeed();
+        });
+        ui.searchBar.appendChild(clear);
+    }
+
+    function searchPosts(query) {
+
+        const q = String(query || "").trim().slice(0, 40);
+        if (q.length < 2) return;
+
+        pendingSearch = q;
+
+        if (section.classList.contains("hidden")) {
+            const opener = document.getElementById("openCommunityBtn");
+            if (opener) opener.click();
+            return;
+        }
+
+        pendingSearch = "";
+        state.search = q;
+        state.group = null;
+        state.category = "";
+        resetChips();
+        paintGroupBar();
+        paintSearchBar();
+        reloadFeed();
+        window.scrollTo({ top: 0 });
+    }
+
+    function resetChips() {
+        if (!ui.chips) return;
+        ui.chips.querySelectorAll(".ocm-chip").forEach(function (chip, index) {
+            chip.classList.toggle("active", index === 0);
+        });
+    }
+
+    function paintGroupBar() {
+
+        if (!ui.groupBar) return;
+
+        const group = state.group;
+
+        ui.groupBar.replaceChildren();
+        ui.groupBar.classList.toggle("hidden", !group);
+        if (ui.stories) ui.stories.classList.toggle("hidden", !!group || !state.storiesOn || !!state.search);
+
+        if (!group) {
+            ui.launcher.classList.toggle("hidden", !!state.search);
+            paintMe();
+            return;
+        }
+
+        const back = el("button", "ocm-group-back", "← All posts");
+        back.type = "button";
+        back.addEventListener("click", function () {
+            state.group = null;
+            state.category = "";
+            resetChips();
+            paintGroupBar();
+            reloadFeed();
+        });
+
+        const info = el("div", "ocm-group-info", "");
+        info.appendChild(el("strong", "", group.name));
+        info.appendChild(el("small", "", (group.is_private ? "🔒 Private · " : "") + (group.member_count || 0) + (Number(group.member_count) === 1 ? " member" : " members")));
+        if (group.description) info.appendChild(el("p", "", group.description));
+
+        const actions = el("div", "ocm-group-actions", "");
+
+        const mine = state.me && group.owner_id === state.me.id;
+
+        if (!group.is_member && group.is_private && !state.isAdmin) {
+            const ask = el("button", "oq-btn oq-btn-gold", group.request_pending ? "Request sent ✓" : "Request to join");
+            ask.type = "button";
+            ask.disabled = !!group.request_pending;
+            ask.addEventListener("click", function () { groupAction("group_request_join", group, "Request sent. The owner will answer it."); });
+            actions.appendChild(ask);
+        } else if (!group.is_member) {
+            const join = el("button", "oq-btn oq-btn-gold", "Join group");
+            join.type = "button";
+            join.addEventListener("click", function () { groupAction("group_join", group, "You joined " + group.name); });
+            actions.appendChild(join);
+        } else if (!mine) {
+            const leave = el("button", "oq-btn", "Leave");
+            leave.type = "button";
+            leave.addEventListener("click", function () {
+                if (window.confirm("Leave " + group.name + "?")) groupAction("group_leave", group, "You left " + group.name);
+            });
+            actions.appendChild(leave);
+        }
+
+        if (group.is_member || !group.is_private || state.isAdmin) {
+            const people = el("button", "oq-btn", "👥 Members");
+            people.type = "button";
+            people.addEventListener("click", function () { memberGroup = group; T.open("groupmembers"); });
+            actions.appendChild(people);
+        }
+
+        if (!mine) {
+            const flagGroup = el("button", "oq-btn", "🚩 Report");
+            flagGroup.type = "button";
+            flagGroup.addEventListener("click", function () { reportItem("group", group.id); });
+            actions.appendChild(flagGroup);
+        }
+
+        if (mine || state.isAdmin) {
+            const remove = el("button", "oq-btn oq-btn-danger", "Delete group");
+            remove.type = "button";
+            remove.addEventListener("click", async function () {
+
+                if (!window.confirm("Delete " + group.name + "?\n\nAll posts in this group will be deleted too. This cannot be undone.")) return;
+
+                const result = await supabaseClient.rpc("group_delete", { p_group_id: group.id });
+
+                if (result.error) { toast(friendly(result.error, "Could not delete the group")); return; }
+
+                toast("Group deleted");
+                state.group = null;
+                paintGroupBar();
+                reloadFeed();
+            });
+            actions.appendChild(remove);
+        }
+
+        ui.groupBar.append(back, info, actions);
+
+        /* only members can post */
+        ui.launcher.classList.toggle("hidden", !group.is_member);
+
+        if (group.is_member && ui.prompt) ui.prompt.textContent = "Write something in " + group.name + "…";
+    }
+
+    async function refreshGroup() {
+
+        if (!state.group) return;
+
+        try {
+            const result = await supabaseClient.rpc("group_get", { p_group_id: state.group.id });
+            const row = Array.isArray(result.data) ? result.data[0] : result.data;
+
+            if (row && state.group && row.id === state.group.id) {
+                state.group = row;
+                paintGroupBar();
+            }
+        } catch (error) { /* keep what we have */ }
+    }
+
+    async function groupAction(name, group, message) {
+
+        const result = await supabaseClient.rpc(name, { p_group_id: group.id });
+
+        if (result.error) { toast(friendly(result.error, "Could not do that")); return; }
+
+        toast(message);
+        refreshGroup();
+    }
+
+    function showGroup(group) {
+
+        pendingGroup = group;
+
+        const opener = document.getElementById("openCommunityBtn");
+
+        if (section.classList.contains("hidden")) {
+            if (opener) opener.click();
+            return;
+        }
+
+        state.group = group;
+        pendingGroup = null;
+        state.search = "";
+        state.category = "";
+        resetChips();
+        paintSearchBar();
+        paintGroupBar();
+        reloadFeed();
+        refreshGroup();
+        window.scrollTo({ top: 0 });
+    }
+
+    window.OqCommunity = { showGroup: showGroup, searchPosts: searchPosts };
+
+    let memberGroup = null;
+
+    T.register("groupmembers", {
+        title: "Group members",
+        tagline: "",
+        open: function (body) {
+
+            const group = memberGroup;
+            if (!group) { body.replaceChildren(el("p", "oq-note", "Open a group first.")); return; }
+
+            const mine = !!(state.me && group.owner_id === state.me.id);
+            const canManage = mine || state.isAdmin;
+
+            const requestsBox = el("div", "", "");
+            const membersBox = el("div", "ocm-members", "");
+            const privacyBox = el("div", "", "");
+
+            function person(row, extra) {
+                const line = el("div", "ocm-member-row", "");
+                line.appendChild(avatar(row.avatar, row.name, "ocm-avatar-md"));
+                const text = el("span", "ocm-member-text", "");
+                text.appendChild(el("strong", "", row.name));
+                if (row.role === "owner") text.appendChild(el("small", "", "Owner"));
+                line.appendChild(text);
+                if (extra) line.appendChild(extra);
+                return line;
+            }
+
+            function openProfile(row) {
+                if (typeof window.oqOpenProfile === "function") { T.close(); setTimeout(function () { window.oqOpenProfile(row.user_id, row.name); }, 120); }
+            }
+
+            async function loadRequests() {
+                requestsBox.replaceChildren();
+                if (!canManage || !group.is_private) return;
+                const res = await supabaseClient.rpc("group_requests_list", { p_group_id: group.id });
+                if (res.error || !(res.data || []).length) return;
+                requestsBox.appendChild(el("h3", "ocm-members-h", "Requests to join (" + res.data.length + ")"));
+                res.data.forEach(function (row) {
+                    const box = el("span", "ocm-member-actions", "");
+                    [["✓ Accept", true, "oq-btn oq-btn-gold"], ["✕", false, "oq-btn"]].forEach(function (b) {
+                        const btn = el("button", b[2], b[0]);
+                        btn.type = "button";
+                        btn.addEventListener("click", async function () {
+                            const r = await supabaseClient.rpc("group_request_decide", { p_group_id: group.id, p_user_id: row.user_id, p_approve: b[1] });
+                            if (r.error) { toast(friendly(r.error, "Could not do that")); return; }
+                            loadRequests(); loadMembers();
+                        });
+                        box.appendChild(btn);
+                    });
+                    requestsBox.appendChild(person({ user_id: row.user_id, name: row.name, avatar: row.avatar }, box));
+                });
+            }
+
+            async function loadMembers() {
+                membersBox.replaceChildren(el("p", "oq-note", "Loading…"));
+                const res = await supabaseClient.rpc("group_members_list", { p_group_id: group.id });
+                if (res.error) {
+                    membersBox.replaceChildren(el("p", "oq-note", missing(res.error)
+                        ? "Run oqavira-admin-tools.sql in Supabase to switch this on." : friendly(res.error, "Could not load members.")));
+                    return;
+                }
+                membersBox.replaceChildren(el("h3", "ocm-members-h", "Members (" + res.data.length + ")"));
+                res.data.forEach(function (row) {
+                    let extra = null;
+                    if (canManage && row.role !== "owner") {
+                        extra = el("button", "oq-btn oq-btn-danger", "Remove");
+                        extra.type = "button";
+                        extra.addEventListener("click", async function () {
+                            if (!window.confirm("Remove " + row.name + " from " + group.name + "?")) return;
+                            const r = await supabaseClient.rpc("group_remove_member", { p_group_id: group.id, p_user_id: row.user_id });
+                            if (r.error) { toast(friendly(r.error, "Could not remove")); return; }
+                            toast(row.name + " was removed");
+                            loadMembers();
+                        });
+                    }
+                    const line = person(row, extra);
+                    line.querySelector(".ocm-member-text").addEventListener("click", function () { openProfile(row); });
+                    membersBox.appendChild(line);
+                });
+            }
+
+            if (mine) {
+                const label = el("label", "ocm-private-toggle", "");
+                const box = document.createElement("input");
+                box.type = "checkbox";
+                box.checked = !!group.is_private;
+                box.addEventListener("change", async function () {
+                    const r = await supabaseClient.rpc("group_set_private", { p_group_id: group.id, p_private: box.checked });
+                    if (r.error) { toast(friendly(r.error, "Could not change this")); box.checked = !box.checked; return; }
+                    group.is_private = box.checked;
+                    toast(box.checked ? "Group is now private" : "Group is now public");
+                    loadRequests();
+                });
+                label.append(box, document.createTextNode(" 🔒 Private group (people must ask to join and you accept)"));
+                privacyBox.appendChild(label);
+            }
+
+            body.replaceChildren(privacyBox, requestsBox, membersBox);
+            loadRequests();
+            loadMembers();
+        }
+    });
+
+    const GROUP_TOPICS = ["Services", "Jobs", "Business", "Neighbourhood", "Learning", "Other"];
+
+    T.register("groups", {
+        title: "Groups",
+        tagline: "Find your people",
+        open: function (body) {
+
+            let mineOnly = false;
+            let timer = null;
+
+            const tabs = el("div", "ocm-group-tabs", "");
+            const discover = el("button", "ocm-group-tab active", "Discover");
+            const mineTab = el("button", "ocm-group-tab", "My groups");
+            discover.type = mineTab.type = "button";
+            tabs.append(discover, mineTab);
+
+            const search = document.createElement("input");
+            search.type = "search";
+            search.className = "oq-find-input";
+            search.placeholder = "Search groups…";
+            search.maxLength = 40;
+
+            const create = el("button", "oq-btn oq-btn-gold oq-btn-wide ocm-group-create", "＋ Create a group");
+            create.type = "button";
+
+            const formBox = el("div", "ocm-group-form hidden", "");
+            const list = el("div", "ocm-group-list", "");
+
+            body.append(tabs, search, create, formBox, list);
+
+            function setTab(mine) {
+                mineOnly = mine;
+                discover.classList.toggle("active", !mine);
+                mineTab.classList.toggle("active", mine);
+                draw();
+            }
+
+            discover.addEventListener("click", function () { setTab(false); });
+            mineTab.addEventListener("click", function () { setTab(true); });
+
+            search.addEventListener("input", function () {
+                clearTimeout(timer);
+                timer = setTimeout(draw, 350);
+            });
+
+            create.addEventListener("click", function () {
+                formBox.classList.toggle("hidden");
+                if (!formBox.classList.contains("hidden")) buildForm();
+            });
+
+            function buildForm() {
+
+                formBox.replaceChildren();
+
+                const name = document.createElement("input");
+                name.className = "oq-find-input";
+                name.placeholder = "Group name (e.g. Lagos Electricians)";
+                name.maxLength = 50;
+
+                const about = document.createElement("textarea");
+                about.className = "oq-find-input";
+                about.placeholder = "What is this group about?";
+                about.rows = 3;
+                about.maxLength = 300;
+
+                const topic = document.createElement("select");
+                topic.className = "oq-find-input";
+                GROUP_TOPICS.forEach(function (t) {
+                    const option = el("option", "", t);
+                    option.value = t;
+                    topic.appendChild(option);
+                });
+
+                const note = el("p", "oq-note", "You can create up to 3 groups. Be kind: admins can remove groups that break the rules.");
+                const status = el("p", "ocm-status", "");
+
+                const save = el("button", "oq-btn oq-btn-gold oq-btn-wide", "Create group");
+                save.type = "button";
+                save.addEventListener("click", async function () {
+
+                    save.disabled = true;
+                    status.textContent = "Creating…";
+
+                    const result = await supabaseClient.rpc("group_create", {
+                        p_name: name.value, p_description: about.value, p_category: topic.value
+                    });
+
+                    if (result.error) {
+                        status.textContent = missing(result.error)
+                            ? "Groups are not switched on yet. Run oqavira-groups.sql in Supabase."
+                            : friendly(result.error, "Could not create the group.");
+                        save.disabled = false;
+                        return;
+                    }
+
+                    T.close();
+                    toast("Group created");
+
+                    showGroup({
+                        id: result.data, name: name.value.trim(), description: about.value.trim(),
+                        owner_id: state.me ? state.me.id : null, member_count: 1, is_member: true
+                    });
+                });
+
+                formBox.append(name, about, topic, note, status, save);
+                name.focus();
+            }
+
+            async function draw() {
+
+                list.replaceChildren(el("p", "oq-note", "Loading…"));
+
+                const result = await supabaseClient.rpc("groups_list", {
+                    p_search: search.value.trim().slice(0, 40) || null,
+                    p_mine: mineOnly
+                });
+
+                if (result.error) {
+                    list.replaceChildren(el("p", "oq-note", missing(result.error)
+                        ? "Groups are not switched on yet. Run oqavira-groups.sql in Supabase."
+                        : friendly(result.error, "Could not load groups.")));
+                    return;
+                }
+
+                const rows = result.data || [];
+
+                if (!rows.length) {
+                    list.replaceChildren(el("p", "oq-note", mineOnly
+                        ? "You have not joined any group yet."
+                        : "No groups found. Why not create the first one?"));
+                    return;
+                }
+
+                list.replaceChildren();
+
+                rows.forEach(function (group) {
+
+                    const card = el("div", "ocm-group-card", "");
+
+                    const open = el("button", "ocm-group-open", "");
+                    open.type = "button";
+                    open.appendChild(el("strong", "", (group.is_private ? "🔒 " : "") + group.name));
+                    open.appendChild(el("small", "", [group.category, group.member_count + (Number(group.member_count) === 1 ? " member" : " members")].filter(Boolean).join(" · ")));
+                    if (group.description) open.appendChild(el("span", "ocm-group-desc", group.description));
+                    open.addEventListener("click", function () { T.close(); showGroup(group); });
+
+                    card.appendChild(open);
+
+                    if (!group.is_member) {
+                        const join = el("button", "oq-btn oq-btn-gold",
+                            group.is_private ? (group.request_pending ? "Requested ✓" : "Request") : "Join");
+                        join.type = "button";
+                        join.disabled = !!group.request_pending;
+                        join.addEventListener("click", async function () {
+                            join.disabled = true;
+                            const res = await supabaseClient.rpc(group.is_private ? "group_request_join" : "group_join", { p_group_id: group.id });
+                            if (res.error) { toast(friendly(res.error, "Could not join")); join.disabled = false; return; }
+                            toast(group.is_private ? "Request sent" : "You joined " + group.name);
+                            draw();
+                        });
+                        card.appendChild(join);
+                    } else {
+                        card.appendChild(el("span", "ocm-group-joined", "✓ Joined"));
+                    }
+
+                    list.appendChild(card);
+                });
+            }
+
+            draw();
+        }
+    });
+
+    /* admin? restricted? new account? (all optional: the page works without them) */
+    async function loadRoles() {
+
+        state.isAdmin = false;
+        state.status = null;
+
+        try {
+            const admin = await supabaseClient.rpc("is_admin");
+            state.isAdmin = admin.data === true;
+        } catch (error) { /* not an admin */ }
+
+        try {
+            const status = await supabaseClient.rpc("community_my_status");
+            if (!status.error) state.status = status.data;
+        } catch (error) { /* SQL not run yet */ }
+
+        if (ui.modBtn) ui.modBtn.classList.toggle("hidden", !state.isAdmin);
+        paintGroupBar();
+    }
+
+    function closePage() {
+
+        section.classList.add("hidden");
+        document.body.classList.remove("ocm-open");
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        const welcome = document.querySelector("#dashboard .dashboard-welcome");
+        if (grid) grid.classList.remove("hidden");
+        if (welcome) welcome.classList.remove("hidden");
+    }
+
+    /* the old page code unhides the section; we load the new feed after it */
+    const opener = document.getElementById("openCommunityBtn");
+    if (opener) opener.addEventListener("click", openPage);
+
+    /* keep the body flag right if another part of the app hides the page */
+    new MutationObserver(function () {
+        if (section.classList.contains("hidden")) {
+            document.body.classList.remove("ocm-open");
+        }
+    }).observe(section, { attributes: true, attributeFilter: ["class"] });
+
+})();
+
+;
+/* =====================================================
+   OQAVIRA JOB READY KIT
+   CV builder, cover letter, interview tips, job tracker.
+   Everything is stored on the user's own device.
+===================================================== */
+
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+    const esc = T.esc;
+    const field = T.field;
+
+    const CV_KEY = "oq_cv_v1";
+    const COVER_KEY = "oq_cover_v1";
+    const TRACKER_KEY = "oq_tracker_v1";
+
+    const STATUSES = ["Saved", "Applied", "Interview", "Offer", "Not selected"];
+
+    function blankCv() {
+        return {
+            name: "", title: "", phone: "", email: "", location: "",
+            summary: "", skills: "",
+            experience: [{ role: "", company: "", period: "", details: "" }],
+            education: [{ school: "", course: "", period: "" }],
+            referees: ""
+        };
+    }
+
+    function loadCv() {
+        const saved = T.store(CV_KEY, null);
+        const base = blankCv();
+        if (!saved || typeof saved !== "object") return base;
+
+        return Object.assign(base, saved, {
+            experience: Array.isArray(saved.experience) && saved.experience.length
+                ? saved.experience : base.experience,
+            education: Array.isArray(saved.education) && saved.education.length
+                ? saved.education : base.education
+        });
+    }
+
+    /* ---------- CV document ---------- */
+
+    function lines(text) {
+        return String(text || "")
+            .split(/\r?\n/)
+            .map(function (line) { return line.replace(/^[-•*\s]+/, "").trim(); })
+            .filter(Boolean);
+    }
+
+    function cvHtml(cv) {
+
+        const NAVY = "#0b1f3a";
+        const GOLD = "#d4a017";
+
+        const heading = function (text) {
+            return "<h3 style=\"margin:18px 0 8px;padding-bottom:4px;font-size:13px;" +
+                "letter-spacing:1.5px;color:" + NAVY + ";border-bottom:2px solid " + GOLD + "\">" +
+                esc(text) + "</h3>";
+        };
+
+        const contact = [cv.phone, cv.email, cv.location]
+            .filter(Boolean).map(esc).join(" &nbsp;•&nbsp; ");
+
+        let html = "<div style=\"font-family:Arial,Helvetica,sans-serif;color:#18263a\">";
+
+        html += "<div style=\"border-bottom:4px solid " + GOLD + ";padding-bottom:12px\">" +
+            "<h1 style=\"font-size:26px;color:" + NAVY + ";margin:0\">" +
+            esc(cv.name || "Your Name") + "</h1>" +
+            (cv.title ? "<p style=\"font-size:15px;font-weight:bold;margin:4px 0;color:#475569\">" +
+                esc(cv.title) + "</p>" : "") +
+            (contact ? "<p style=\"font-size:12px;margin:4px 0 0\">" + contact + "</p>" : "") +
+            "</div>";
+
+        if (cv.summary.trim()) {
+            html += heading("PROFILE") +
+                "<p style=\"margin:0;font-size:13px\">" +
+                esc(cv.summary.trim()).replace(/\n/g, "<br>") + "</p>";
+        }
+
+        const skills = String(cv.skills || "").split(",")
+            .map(function (item) { return item.trim(); }).filter(Boolean);
+
+        if (skills.length) {
+            html += heading("SKILLS") +
+                "<p style=\"margin:0;font-size:13px\">" +
+                skills.map(esc).join(" &nbsp;•&nbsp; ") + "</p>";
+        }
+
+        const jobs = cv.experience.filter(function (item) {
+            return item.role || item.company || item.details;
+        });
+
+        if (jobs.length) {
+            html += heading("WORK EXPERIENCE");
+            jobs.forEach(function (item) {
+                html += "<div style=\"margin-bottom:10px\">" +
+                    "<p style=\"margin:0;font-size:13px\"><strong>" + esc(item.role || "") + "</strong>" +
+                    (item.company ? " — " + esc(item.company) : "") + "</p>" +
+                    (item.period ? "<p style=\"margin:0;font-size:12px;color:#64748b\">" +
+                        esc(item.period) + "</p>" : "");
+
+                const points = lines(item.details);
+                if (points.length) {
+                    html += "<ul style=\"margin:4px 0 0;padding-left:18px;font-size:13px\">" +
+                        points.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") +
+                        "</ul>";
+                }
+                html += "</div>";
+            });
+        }
+
+        const schools = cv.education.filter(function (item) {
+            return item.school || item.course;
+        });
+
+        if (schools.length) {
+            html += heading("EDUCATION AND TRAINING");
+            schools.forEach(function (item) {
+                html += "<div style=\"margin-bottom:8px\">" +
+                    "<p style=\"margin:0;font-size:13px\"><strong>" + esc(item.course || "") + "</strong>" +
+                    (item.school ? " — " + esc(item.school) : "") + "</p>" +
+                    (item.period ? "<p style=\"margin:0;font-size:12px;color:#64748b\">" +
+                        esc(item.period) + "</p>" : "") +
+                    "</div>";
+            });
+        }
+
+        if (cv.referees.trim()) {
+            html += heading("REFEREES") +
+                "<p style=\"margin:0;font-size:13px\">" +
+                esc(cv.referees.trim()).replace(/\n/g, "<br>") + "</p>";
+        }
+
+        return html + "</div>";
+    }
+
+    /* ---------- CV tab ---------- */
+
+    function renderCv(panel) {
+
+        const cv = loadCv();
+        const preview = el("div", "oq-preview");
+
+        function changed() {
+            T.save(CV_KEY, cv);
+            preview.innerHTML = cvHtml(cv);
+        }
+
+        function text(key, label, options) {
+            return field(label, cv[key], function (value) {
+                cv[key] = value;
+                changed();
+            }, options);
+        }
+
+        /* details */
+        const details = el("section", "oq-block");
+        details.appendChild(el("h3", "", "Your details"));
+        details.append(
+            text("name", "Full name", { placeholder: "e.g. Amina Bello" }),
+            text("title", "Job title or trade", { placeholder: "e.g. Electrician, Sales Assistant" })
+        );
+
+        const contactRow = el("div", "oq-grid-2");
+        contactRow.append(
+            text("phone", "Phone number", { type: "tel", placeholder: "0803 000 0000" }),
+            text("email", "Email address", { type: "email", placeholder: "you@example.com" })
+        );
+        details.append(contactRow, text("location", "Location", { placeholder: "e.g. Ikeja, Lagos" }));
+
+        /* about */
+        const about = el("section", "oq-block");
+        about.appendChild(el("h3", "", "About you"));
+        about.append(
+            text("summary", "Short profile", {
+                multiline: true, rows: 4, maxLength: 600,
+                placeholder: "2 to 3 lines about your experience and the work you want to do."
+            }),
+            text("skills", "Skills (separate with commas)", {
+                placeholder: "e.g. Wiring, Customer service, Teamwork"
+            })
+        );
+
+        /* experience */
+        const experience = el("section", "oq-block");
+        experience.appendChild(el("h3", "", "Work experience"));
+        const expList = el("div");
+        const addExp = el("button", "oq-btn", "+ Add another job");
+        addExp.type = "button";
+
+        function drawExperience() {
+            expList.replaceChildren();
+
+            cv.experience.forEach(function (item, index) {
+
+                const box = el("div", "oq-item-box");
+                const row = el("div", "oq-grid-2");
+                row.append(
+                    field("Job title", item.role, function (v) { item.role = v; changed(); },
+                        { placeholder: "e.g. Site Electrician" }),
+                    field("Company", item.company, function (v) { item.company = v; changed(); },
+                        { placeholder: "e.g. Bright Homes Ltd" })
+                );
+
+                box.append(
+                    row,
+                    field("When (e.g. 2022 - 2024)", item.period, function (v) { item.period = v; changed(); }),
+                    field("What you did (one point per line)", item.details,
+                        function (v) { item.details = v; changed(); },
+                        { multiline: true, rows: 3, placeholder: "Installed wiring in new homes\nTrained 2 new workers" })
+                );
+
+                if (cv.experience.length > 1) {
+                    const remove = el("button", "oq-btn oq-btn-danger", "Remove this job");
+                    remove.type = "button";
+                    remove.addEventListener("click", function () {
+                        cv.experience.splice(index, 1);
+                        drawExperience();
+                        changed();
+                    });
+                    box.appendChild(remove);
+                }
+
+                expList.appendChild(box);
+            });
+        }
+
+        addExp.addEventListener("click", function () {
+            cv.experience.push({ role: "", company: "", period: "", details: "" });
+            drawExperience();
+            changed();
+        });
+
+        drawExperience();
+        experience.append(expList, addExp);
+
+        /* education */
+        const education = el("section", "oq-block");
+        education.appendChild(el("h3", "", "Education and training"));
+        const eduList = el("div");
+        const addEdu = el("button", "oq-btn", "+ Add another");
+        addEdu.type = "button";
+
+        function drawEducation() {
+            eduList.replaceChildren();
+
+            cv.education.forEach(function (item, index) {
+
+                const box = el("div", "oq-item-box");
+                const row = el("div", "oq-grid-2");
+                row.append(
+                    field("Course or certificate", item.course, function (v) { item.course = v; changed(); },
+                        { placeholder: "e.g. National Diploma, Electrical Installation" }),
+                    field("School or centre", item.school, function (v) { item.school = v; changed(); })
+                );
+
+                box.append(row,
+                    field("When (e.g. 2018 - 2021)", item.period, function (v) { item.period = v; changed(); }));
+
+                if (cv.education.length > 1) {
+                    const remove = el("button", "oq-btn oq-btn-danger", "Remove");
+                    remove.type = "button";
+                    remove.addEventListener("click", function () {
+                        cv.education.splice(index, 1);
+                        drawEducation();
+                        changed();
+                    });
+                    box.appendChild(remove);
+                }
+
+                eduList.appendChild(box);
+            });
+        }
+
+        addEdu.addEventListener("click", function () {
+            cv.education.push({ school: "", course: "", period: "" });
+            drawEducation();
+            changed();
+        });
+
+        drawEducation();
+        education.append(eduList, addEdu);
+
+        /* referees */
+        const referees = el("section", "oq-block");
+        referees.appendChild(el("h3", "", "Referees (optional)"));
+        referees.appendChild(text("referees", "Name, role and phone number", {
+            multiline: true, rows: 3, placeholder: "Available on request"
+        }));
+
+        /* preview */
+        const previewBlock = el("section", "oq-block");
+        previewBlock.appendChild(el("h3", "", "Your CV"));
+        previewBlock.appendChild(preview);
+
+        const row = el("div", "oq-row");
+        const download = el("button", "oq-btn oq-btn-gold", "Download as PDF");
+        download.type = "button";
+        download.addEventListener("click", function () {
+            T.printHtml((cv.name || "My") + " - CV", cvHtml(cv));
+            T.toast("Choose \"Save as PDF\" in the print window");
+        });
+
+        const clear = el("button", "oq-btn oq-btn-danger", "Clear everything");
+        clear.type = "button";
+        clear.addEventListener("click", function () {
+            if (!window.confirm("Clear your whole CV?")) return;
+            T.save(CV_KEY, blankCv());
+            renderCv(panel);
+        });
+
+        row.append(download, clear);
+        previewBlock.appendChild(row);
+        previewBlock.appendChild(el("p", "oq-note", "Saved on this device as you type."));
+
+        panel.replaceChildren(details, about, experience, education, referees, previewBlock);
+        preview.innerHTML = cvHtml(cv);
+    }
+
+    /* ---------- cover letter tab ---------- */
+
+    function joinList(items) {
+        if (items.length <= 1) return items.join("");
+        return items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
+    }
+
+    function buildLetter(c, cv) {
+
+        const role = c.role || "the advertised position";
+        const company = c.company || "your company";
+
+        const strengths = String(c.strengths || "").split(",")
+            .map(function (item) { return item.trim(); }).filter(Boolean);
+
+        const parts = [];
+
+        parts.push(c.manager ? "Dear " + c.manager + "," : "Dear Hiring Manager,");
+
+        parts.push("I am writing to apply for the position of " + role + " at " + company + "." +
+            (cv.title ? " I work as a " + cv.title + "." : ""));
+
+        if (cv.summary.trim()) parts.push(cv.summary.trim());
+
+        if (strengths.length) {
+            parts.push("My main strengths are " + joinList(strengths) +
+                ", and I would bring them to this role.");
+        }
+
+        if (c.why.trim()) {
+            parts.push("I am interested in " + company + " because " +
+                c.why.trim().replace(/[.\s]+$/, "") + ".");
+        }
+
+        parts.push("Thank you for considering my application. I would welcome the chance to " +
+            "discuss how I can contribute, and I am available for an interview at your convenience.");
+
+        parts.push(["Yours sincerely,", cv.name, cv.phone, cv.email]
+            .filter(Boolean).join("\n"));
+
+        return parts.join("\n\n");
+    }
+
+    function renderCover(panel) {
+
+        const cv = loadCv();
+        const c = Object.assign(
+            { company: "", role: "", manager: "", strengths: "", why: "", letter: "" },
+            T.store(COVER_KEY, {})
+        );
+
+        function persist() { T.save(COVER_KEY, c); }
+
+        const form = el("section", "oq-block");
+        form.appendChild(el("h3", "", "About the job"));
+
+        const row = el("div", "oq-grid-2");
+        row.append(
+            field("Company", c.company, function (v) { c.company = v; persist(); },
+                { placeholder: "e.g. Bright Homes Ltd" }),
+            field("Job you are applying for", c.role, function (v) { c.role = v; persist(); },
+                { placeholder: "e.g. Site Electrician" })
+        );
+
+        form.append(
+            row,
+            field("Name of the hiring manager (optional)", c.manager, function (v) { c.manager = v; persist(); },
+                { placeholder: "e.g. Mr. Okafor" }),
+            field("Your strengths (separate with commas)", c.strengths, function (v) { c.strengths = v; persist(); },
+                { placeholder: "e.g. punctuality, safe work, honesty" }),
+            field("Why do you want this job? (optional)", c.why, function (v) { c.why = v; persist(); },
+                { multiline: true, rows: 3, placeholder: "e.g. it is close to my home and uses my wiring skills" })
+        );
+
+        if (!cv.name) {
+            form.appendChild(el("p", "oq-warn",
+                "Tip: fill in your details on the CV tab first so your name and contact appear in the letter."));
+        }
+
+        const letterBlock = el("section", "oq-block");
+        letterBlock.appendChild(el("h3", "", "Your cover letter"));
+
+        const letter = el("textarea", "oq-input");
+        letter.rows = 16;
+        letter.value = c.letter || "";
+        letter.placeholder = "Tap \"Write my letter\" to create a first draft, then edit it.";
+        letter.addEventListener("input", function () { c.letter = letter.value; persist(); });
+
+        const actions = el("div", "oq-row");
+
+        const write = el("button", "oq-btn oq-btn-gold", "Write my letter");
+        write.type = "button";
+        write.addEventListener("click", function () {
+            if (letter.value.trim() && !window.confirm("Replace the letter you have now?")) return;
+            letter.value = buildLetter(c, loadCv());
+            c.letter = letter.value;
+            persist();
+        });
+
+        const copy = el("button", "oq-btn", "Copy");
+        copy.type = "button";
+        copy.addEventListener("click", async function () {
+            if (!letter.value.trim()) { T.toast("Write your letter first"); return; }
+            const ok = window.OqShare ? await window.OqShare.copy(letter.value) : false;
+            T.toast(ok ? "Letter copied" : "Could not copy");
+        });
+
+        const pdf = el("button", "oq-btn", "Download as PDF");
+        pdf.type = "button";
+        pdf.addEventListener("click", function () {
+            if (!letter.value.trim()) { T.toast("Write your letter first"); return; }
+            const html = "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.7\">" +
+                letter.value.split(/\n{2,}/).map(function (block) {
+                    return "<p style=\"margin:0 0 14px\">" + esc(block).replace(/\n/g, "<br>") + "</p>";
+                }).join("") + "</div>";
+            T.printHtml("Cover letter", html);
+            T.toast("Choose \"Save as PDF\" in the print window");
+        });
+
+        actions.append(write, copy, pdf);
+        letterBlock.append(letter, actions);
+
+        panel.replaceChildren(form, letterBlock);
+    }
+
+    /* ---------- interview tips tab ---------- */
+
+    const TIPS = [
+        {
+            title: "Before the interview",
+            items: [
+                "Find out what the company does and what the job needs. Read the job advert again.",
+                "Know exactly where the interview is and how long the journey takes. Plan to arrive 15 minutes early.",
+                "Prepare your CV, ID and any certificates in a clean folder.",
+                "Charge your phone and keep it on silent."
+            ]
+        },
+        {
+            title: "On the day",
+            items: [
+                "Dress neatly for the kind of job. Clean and tidy is always right.",
+                "Greet everyone politely, from the security person to the manager.",
+                "Sit up, look at the person speaking and listen to the whole question.",
+                "It is fine to pause for a moment before you answer."
+            ]
+        },
+        {
+            title: "Common questions and simple answers",
+            items: [
+                "\"Tell me about yourself.\" Give 3 or 4 sentences: who you are, your experience, and why you want this job.",
+                "\"Why do you want to work here?\" Say something true about the company, then link it to your skills.",
+                "\"What are your strengths?\" Choose 2 or 3 that fit the job and give a short real example for each.",
+                "\"What is your weakness?\" Name something small you are improving, and what you do about it.",
+                "\"Tell me about a time you solved a problem.\" Say what the problem was, what you did, and the result.",
+                "\"Do you have any questions for us?\" Ask about training, working hours or what a good first month looks like."
+            ]
+        },
+        {
+            title: "Stay safe from job scams",
+            items: [
+                "A real employer will not ask you to pay to get a job, an interview or a uniform.",
+                "Check that the company exists. Search its name and look for a real office or website.",
+                "Never share your ATM PIN, OTP or BVN for a job application.",
+                "Go to interviews at an office or public place. Tell a family member or friend where you are going.",
+                "Be careful if the offer looks too good, or if the person only wants to chat on a private number."
+            ]
+        },
+        {
+            title: "After the interview",
+            items: [
+                "Send a short thank-you message the same day. Example: \"Thank you for your time today. I enjoyed learning about the role and I am keen to join your team.\"",
+                "If you hear nothing after a week, send one polite follow-up message.",
+                "Add the job to your Tracker so you remember what to follow up on."
+            ]
+        }
+    ];
+
+    function renderTips(panel) {
+
+        panel.replaceChildren();
+
+        TIPS.forEach(function (section, index) {
+
+            const box = document.createElement("details");
+            box.className = "oq-tip";
+            if (index === 0) box.open = true;
+
+            box.appendChild(el("summary", "", section.title));
+
+            const body = el("div", "oq-tip-body");
+            const list = document.createElement("ul");
+            section.items.forEach(function (text) {
+                list.appendChild(el("li", "", text));
+            });
+            body.appendChild(list);
+            box.appendChild(body);
+
+            panel.appendChild(box);
+        });
+    }
+
+    /* ---------- tracker tab ---------- */
+
+    function today() {
+        return new Date().toISOString().slice(0, 10);
+    }
+
+    function renderTracker(panel) {
+
+        let entries = T.store(TRACKER_KEY, []);
+        if (!Array.isArray(entries)) entries = [];
+
+        const draft = { title: "", company: "", status: "Applied", date: today(), notes: "" };
+
+        const form = el("section", "oq-block");
+        form.appendChild(el("h3", "", "Add a job"));
+
+        const row = el("div", "oq-grid-2");
+        row.append(
+            field("Job title", draft.title, function (v) { draft.title = v; }, { placeholder: "e.g. Cashier" }),
+            field("Company", draft.company, function (v) { draft.company = v; })
+        );
+
+        const row2 = el("div", "oq-grid-2");
+        const statusField = field("Status", draft.status, function (v) { draft.status = v; },
+            { select: STATUSES });
+        statusField.control.value = draft.status;
+        row2.append(
+            statusField,
+            field("Date", draft.date, function (v) { draft.date = v; }, { type: "date" })
+        );
+
+        const notes = field("Notes (optional)", "", function (v) { draft.notes = v; },
+            { multiline: true, rows: 2, placeholder: "e.g. call Mr. Musa on Monday" });
+
+        const add = el("button", "oq-btn oq-btn-gold oq-btn-wide", "Add to my tracker");
+        add.type = "button";
+
+        form.append(row, row2, notes, add);
+
+        const listBlock = el("section", "oq-block");
+
+        function persist() { T.save(TRACKER_KEY, entries); }
+
+        function drawList() {
+
+            listBlock.replaceChildren();
+            listBlock.appendChild(el("h3", "", "My applications (" + entries.length + ")"));
+
+            if (!entries.length) {
+                listBlock.appendChild(el("p", "oq-muted",
+                    "Nothing here yet. Add jobs you apply for and update them as you hear back."));
+                return;
+            }
+
+            const counts = el("div", "oq-chips");
+            STATUSES.forEach(function (name) {
+                const n = entries.filter(function (e) { return e.status === name; }).length;
+                if (n) counts.appendChild(el("span", "oq-pill", name + ": " + n));
+            });
+            listBlock.appendChild(counts);
+
+            entries.forEach(function (entry) {
+
+                const card = el("article", "oq-saved-card");
+                const top = el("div", "oq-saved-top");
+                top.append(el("strong", "", entry.title || "Job"));
+                card.appendChild(top);
+
+                const meta = [entry.company, entry.date].filter(Boolean).join(" · ");
+                if (meta) card.appendChild(el("p", "oq-muted", meta));
+                if (entry.notes) card.appendChild(el("p", "", entry.notes));
+
+                const controls = el("div", "oq-row");
+
+                const select = el("select", "oq-status");
+                STATUSES.forEach(function (name) {
+                    const option = el("option", "", name);
+                    option.value = name;
+                    select.appendChild(option);
+                });
+                select.value = entry.status;
+                select.setAttribute("aria-label", "Status");
+                select.addEventListener("change", function () {
+                    entry.status = select.value;
+                    persist();
+                    drawList();
+                });
+
+                const remove = el("button", "oq-btn oq-btn-danger", "Delete");
+                remove.type = "button";
+                remove.addEventListener("click", function () {
+                    entries = entries.filter(function (e) { return e.id !== entry.id; });
+                    persist();
+                    drawList();
+                });
+
+                controls.append(select, remove);
+                card.appendChild(controls);
+                listBlock.appendChild(card);
+            });
+        }
+
+        add.addEventListener("click", function () {
+
+            if (!draft.title.trim()) {
+                T.toast("Please enter the job title");
+                return;
+            }
+
+            entries.unshift({
+                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                title: draft.title.trim(),
+                company: draft.company.trim(),
+                status: draft.status,
+                date: draft.date,
+                notes: draft.notes.trim()
+            });
+
+            persist();
+            renderTracker(panel);
+            T.toast("Added to your tracker");
+        });
+
+        drawList();
+        panel.replaceChildren(form, listBlock);
+    }
+
+    /* ---------- screen ---------- */
+
+    const TABS = [
+        { id: "cv", label: "CV", render: renderCv },
+        { id: "cover", label: "Cover letter", render: renderCover },
+        { id: "tips", label: "Interview tips", render: renderTips },
+        { id: "tracker", label: "My applications", render: renderTracker }
+    ];
+
+    T.register("career", {
+        title: "Job Ready Kit",
+        tagline: "CV, cover letter, interview tips and tracker",
+        open: function (body, options) {
+
+            const tabs = el("div", "oq-tabs");
+            tabs.setAttribute("role", "tablist");
+            const panel = el("div");
+
+            function show(id) {
+                const tab = TABS.find(function (t) { return t.id === id; }) || TABS[0];
+
+                tabs.querySelectorAll(".oq-tab").forEach(function (button) {
+                    const active = button.dataset.tab === tab.id;
+                    button.classList.toggle("active", active);
+                    button.setAttribute("aria-selected", String(active));
+                });
+
+                tab.render(panel);
+                body.scrollTop = 0;
+            }
+
+            TABS.forEach(function (tab) {
+                const button = el("button", "oq-tab", tab.label);
+                button.type = "button";
+                button.dataset.tab = tab.id;
+                button.setAttribute("role", "tab");
+                button.addEventListener("click", function () { show(tab.id); });
+                tabs.appendChild(button);
+            });
+
+            body.append(tabs, panel);
+            show(options && options.tab);
+        }
+    });
+
+})();
+
+;
+/* =====================================================
+   OQAVIRA INVOICE MAKER
+   Invoices and quotes for service providers and
+   small businesses. Stored on the user's own device.
+===================================================== */
+
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+    const esc = T.esc;
+    const field = T.field;
+    const money = T.money;
+
+    const PROFILE_KEY = "oq_invoice_profile_v1";
+    const HISTORY_KEY = "oq_invoices_v1";
+    const COUNTER_KEY = "oq_invoice_counter_v1";
+    const MAX_HISTORY = 40;
+
+    const TYPES = ["Invoice", "Quote"];
+    const PREFIX = { Invoice: "INV", Quote: "QUO" };
+
+    function today() {
+        return new Date().toISOString().slice(0, 10);
+    }
+
+    function newId() {
+        return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    }
+
+    function pad(n) {
+        return String(n).padStart(4, "0");
+    }
+
+    function peekNumber(type) {
+        const counters = T.store(COUNTER_KEY, {});
+        return PREFIX[type] + "-" + pad((counters[type] || 0) + 1);
+    }
+
+    function bumpCounter(type) {
+        const counters = T.store(COUNTER_KEY, {});
+        counters[type] = (counters[type] || 0) + 1;
+        T.save(COUNTER_KEY, counters);
+    }
+
+    function blankDoc(type) {
+        return {
+            id: newId(),
+            type: type,
+            number: peekNumber(type),
+            date: today(),
+            client: "",
+            clientPhone: "",
+            items: [{ desc: "", qty: 1, price: "" }],
+            discount: "",
+            notes: ""
+        };
+    }
+
+    function getHistory() {
+        const list = T.store(HISTORY_KEY, []);
+        return Array.isArray(list) ? list : [];
+    }
+
+    /* ---------- maths ---------- */
+
+    function lineTotal(item) {
+        const qty = Number(item.qty);
+        const price = Number(item.price);
+        if (!Number.isFinite(qty) || !Number.isFinite(price)) return 0;
+        return Math.max(0, qty) * Math.max(0, price);
+    }
+
+    function totals(doc) {
+        const subtotal = doc.items.reduce(function (sum, item) {
+            return sum + lineTotal(item);
+        }, 0);
+
+        let discount = Number(doc.discount);
+        if (!Number.isFinite(discount) || discount < 0) discount = 0;
+        discount = Math.min(discount, subtotal);
+
+        return { subtotal: subtotal, discount: discount, total: subtotal - discount };
+    }
+
+    function hasItems(doc) {
+        return doc.items.some(function (item) {
+            return item.desc.trim() && lineTotal(item) > 0;
+        });
+    }
+
+    function niceDate(iso) {
+        try {
+            return new Date(iso + "T12:00:00").toLocaleDateString("en-NG", {
+                day: "numeric", month: "long", year: "numeric"
+            });
+        } catch (error) {
+            return iso;
+        }
+    }
+
+    /* ---------- the printed document ---------- */
+
+    function docHtml(doc, profile) {
+
+        const NAVY = "#0b1f3a";
+        const GOLD = "#d4a017";
+        const sums = totals(doc);
+        const label = doc.type.toUpperCase();
+
+        const rows = doc.items
+            .filter(function (item) { return item.desc.trim() || lineTotal(item) > 0; })
+            .map(function (item) {
+                return "<tr>" +
+                    "<td style=\"padding:8px;border-bottom:1px solid #e1e7ef\">" + esc(item.desc) + "</td>" +
+                    "<td style=\"padding:8px;border-bottom:1px solid #e1e7ef;text-align:center\">" +
+                    esc(item.qty) + "</td>" +
+                    "<td style=\"padding:8px;border-bottom:1px solid #e1e7ef;text-align:right\">" +
+                    money(item.price) + "</td>" +
+                    "<td style=\"padding:8px;border-bottom:1px solid #e1e7ef;text-align:right\">" +
+                    money(lineTotal(item)) + "</td></tr>";
+            }).join("");
+
+        const cell = "padding:8px;text-align:";
+
+        return "<div style=\"font-family:Arial,Helvetica,sans-serif;color:#18263a\">" +
+
+            "<table style=\"margin-bottom:22px\"><tr>" +
+            "<td style=\"vertical-align:top\">" +
+            "<h1 style=\"font-size:22px;color:" + NAVY + "\">" +
+            esc(profile.business || "Your Business") + "</h1>" +
+            (profile.phone ? "<p>" + esc(profile.phone) + "</p>" : "") +
+            (profile.address ? "<p>" + esc(profile.address) + "</p>" : "") +
+            "</td>" +
+            "<td style=\"vertical-align:top;text-align:right\">" +
+            "<h2 style=\"font-size:26px;letter-spacing:2px;color:" + GOLD + "\">" + label + "</h2>" +
+            "<p><strong>" + esc(doc.number) + "</strong></p>" +
+            "<p>" + esc(niceDate(doc.date)) + "</p>" +
+            "</td></tr></table>" +
+
+            "<div style=\"margin-bottom:18px;padding:10px 12px;background:#f5f7fb;" +
+            "border-left:4px solid " + GOLD + "\">" +
+            "<p style=\"font-size:11px;letter-spacing:1px;color:#64748b\">" +
+            (doc.type === "Quote" ? "PREPARED FOR" : "BILL TO") + "</p>" +
+            "<p><strong>" + esc(doc.client || "Customer") + "</strong></p>" +
+            (doc.clientPhone ? "<p>" + esc(doc.clientPhone) + "</p>" : "") +
+            "</div>" +
+
+            "<table style=\"font-size:13px\">" +
+            "<thead><tr style=\"background:" + NAVY + ";color:#ffffff\">" +
+            "<th style=\"" + cell + "left\">Description</th>" +
+            "<th style=\"" + cell + "center\">Qty</th>" +
+            "<th style=\"" + cell + "right\">Price</th>" +
+            "<th style=\"" + cell + "right\">Amount</th></tr></thead>" +
+            "<tbody>" + rows + "</tbody></table>" +
+
+            "<table style=\"width:55%;margin:14px 0 0 auto;font-size:13px\">" +
+            "<tr><td style=\"padding:5px 8px\">Subtotal</td>" +
+            "<td style=\"padding:5px 8px;text-align:right\">" + money(sums.subtotal) + "</td></tr>" +
+            (sums.discount > 0
+                ? "<tr><td style=\"padding:5px 8px\">Discount</td>" +
+                  "<td style=\"padding:5px 8px;text-align:right\">- " + money(sums.discount) + "</td></tr>"
+                : "") +
+            "<tr style=\"background:" + NAVY + ";color:#ffffff;font-weight:bold\">" +
+            "<td style=\"padding:9px 8px\">Total</td>" +
+            "<td style=\"padding:9px 8px;text-align:right\">" + money(sums.total) + "</td></tr></table>" +
+
+            (profile.bank
+                ? "<div style=\"margin-top:24px\"><p style=\"font-size:11px;letter-spacing:1px;color:#64748b\">" +
+                  "PAYMENT DETAILS</p><p>" + esc(profile.bank).replace(/\n/g, "<br>") + "</p></div>"
+                : "") +
+
+            (doc.notes.trim()
+                ? "<div style=\"margin-top:16px\"><p style=\"font-size:11px;letter-spacing:1px;color:#64748b\">" +
+                  "NOTES</p><p>" + esc(doc.notes.trim()).replace(/\n/g, "<br>") + "</p></div>"
+                : "") +
+
+            "<p style=\"margin-top:34px;text-align:center;font-size:11px;color:#94a3b8\">" +
+            "Created with OQAVIRA</p></div>";
+    }
+
+    function whatsappText(doc, profile) {
+
+        const sums = totals(doc);
+        const out = [];
+
+        out.push(doc.type.toUpperCase() + " " + doc.number);
+        if (profile.business) out.push("From: " + profile.business);
+        if (doc.client) out.push("To: " + doc.client);
+        out.push("Date: " + niceDate(doc.date));
+        out.push("");
+
+        doc.items
+            .filter(function (item) { return item.desc.trim() && lineTotal(item) > 0; })
+            .forEach(function (item, index) {
+                out.push((index + 1) + ". " + item.desc.trim() + " - " + item.qty + " x " +
+                    money(item.price) + " = " + money(lineTotal(item)));
+            });
+
+        out.push("");
+        if (sums.discount > 0) out.push("Discount: - " + money(sums.discount));
+        out.push("Total: " + money(sums.total));
+
+        if (profile.bank) {
+            out.push("");
+            out.push("Payment details:");
+            out.push(profile.bank.trim());
+        }
+
+        if (doc.notes.trim()) {
+            out.push("");
+            out.push(doc.notes.trim());
+        }
+
+        return out.join("\n");
+    }
+
+    /* ---------- screen ---------- */
+
+    T.register("invoice", {
+        title: "Invoice Maker",
+        tagline: "Create an invoice or quote and share it",
+        open: function (body) {
+
+            const profile = Object.assign(
+                { business: "", phone: "", address: "", bank: "" },
+                T.store(PROFILE_KEY, {})
+            );
+
+            let doc = blankDoc("Invoice");
+            let numberEdited = false;
+
+            function saveProfile() { T.save(PROFILE_KEY, profile); }
+
+            /* saves the document into history (and counts the number once) */
+            function saveDoc() {
+                const history = getHistory();
+                const index = history.findIndex(function (item) { return item.id === doc.id; });
+                const snapshot = JSON.parse(JSON.stringify(doc));
+                snapshot.savedAt = Date.now();
+
+                if (index === -1) {
+                    history.unshift(snapshot);
+                    if (!numberEdited) bumpCounter(doc.type);
+                } else {
+                    history[index] = snapshot;
+                }
+
+                T.save(HISTORY_KEY, history.slice(0, MAX_HISTORY));
+            }
+
+            function render() {
+
+                body.replaceChildren();
+
+                /* type toggle */
+                const typeBlock = el("section", "oq-block");
+                const chips = el("div", "oq-chips");
+                TYPES.forEach(function (name) {
+                    const chip = el("button", "oq-chip" + (doc.type === name ? " active" : ""), name);
+                    chip.type = "button";
+                    chip.addEventListener("click", function () {
+                        if (doc.type === name) return;
+                        doc.type = name;
+                        if (!numberEdited) doc.number = peekNumber(name);
+                        render();
+                    });
+                    chips.appendChild(chip);
+                });
+                typeBlock.append(el("h3", "", "What do you want to make?"), chips);
+
+                /* business */
+                const business = el("section", "oq-block");
+                business.appendChild(el("h3", "", "Your business"));
+                const bRow = el("div", "oq-grid-2");
+                bRow.append(
+                    field("Business or your name", profile.business, function (v) { profile.business = v; saveProfile(); },
+                        { placeholder: "e.g. Musa Electricals" }),
+                    field("Phone number", profile.phone, function (v) { profile.phone = v; saveProfile(); },
+                        { type: "tel" })
+                );
+                business.append(
+                    bRow,
+                    field("Address (optional)", profile.address, function (v) { profile.address = v; saveProfile(); }),
+                    field("Payment details (optional)", profile.bank, function (v) { profile.bank = v; saveProfile(); },
+                        { multiline: true, rows: 3, placeholder: "Bank name\nAccount number\nAccount name" })
+                );
+
+                /* customer */
+                const customer = el("section", "oq-block");
+                customer.appendChild(el("h3", "", "Customer"));
+                const cRow = el("div", "oq-grid-2");
+                cRow.append(
+                    field("Customer name", doc.client, function (v) { doc.client = v; },
+                        { placeholder: "e.g. Mrs. Adeyemi" }),
+                    field("Customer phone (optional)", doc.clientPhone, function (v) { doc.clientPhone = v; },
+                        { type: "tel" })
+                );
+                const dRow = el("div", "oq-grid-2");
+                dRow.append(
+                    field(doc.type + " number", doc.number, function (v) { doc.number = v; numberEdited = true; }),
+                    field("Date", doc.date, function (v) { doc.date = v || today(); }, { type: "date" })
+                );
+                customer.append(cRow, dRow);
+
+                /* items */
+                const itemsBlock = el("section", "oq-block");
+                itemsBlock.appendChild(el("h3", "", "Items"));
+                const itemList = el("div");
+                const totalsBox = el("div", "oq-totals");
+
+                function updateTotals() {
+                    const sums = totals(doc);
+                    totalsBox.replaceChildren();
+                    totalsBox.appendChild(el("p", "oq-muted", "Subtotal: " + money(sums.subtotal)));
+                    if (sums.discount > 0) {
+                        totalsBox.appendChild(el("p", "oq-muted", "Discount: - " + money(sums.discount)));
+                    }
+                    totalsBox.appendChild(el("strong", "", "Total: " + money(sums.total)));
+                }
+
+                function drawItems() {
+                    itemList.replaceChildren();
+
+                    doc.items.forEach(function (item, index) {
+
+                        const box = el("div", "oq-item-box");
+                        box.appendChild(field("What was done or sold", item.desc,
+                            function (v) { item.desc = v; },
+                            { placeholder: "e.g. Fix socket and rewire kitchen" }));
+
+                        const row = el("div", "oq-grid-2");
+                        row.append(
+                            field("Quantity", item.qty, function (v) { item.qty = v; updateTotals(); },
+                                { type: "number", min: 0, step: "any", inputMode: "decimal" }),
+                            field("Price each (₦)", item.price, function (v) { item.price = v; updateTotals(); },
+                                { type: "number", min: 0, step: "any", inputMode: "decimal" })
+                        );
+                        box.appendChild(row);
+
+                        if (doc.items.length > 1) {
+                            const remove = el("button", "oq-btn oq-btn-danger", "Remove item");
+                            remove.type = "button";
+                            remove.addEventListener("click", function () {
+                                doc.items.splice(index, 1);
+                                drawItems();
+                                updateTotals();
+                            });
+                            box.appendChild(remove);
+                        }
+
+                        itemList.appendChild(box);
+                    });
+                }
+
+                const addItem = el("button", "oq-btn", "+ Add another item");
+                addItem.type = "button";
+                addItem.addEventListener("click", function () {
+                    doc.items.push({ desc: "", qty: 1, price: "" });
+                    drawItems();
+                });
+
+                drawItems();
+
+                itemsBlock.append(
+                    itemList,
+                    addItem,
+                    field("Discount (₦, optional)", doc.discount, function (v) { doc.discount = v; updateTotals(); },
+                        { type: "number", min: 0, step: "any", inputMode: "decimal" }),
+                    totalsBox
+                );
+                updateTotals();
+
+                /* notes + actions */
+                const finish = el("section", "oq-block");
+                finish.appendChild(field("Notes (optional)", doc.notes, function (v) { doc.notes = v; },
+                    { multiline: true, rows: 3, placeholder: "e.g. Payment due within 7 days. Thank you!" }));
+
+                const actions = el("div", "oq-row");
+
+                function ready() {
+                    if (!hasItems(doc)) {
+                        T.toast("Add at least one item with a price");
+                        return false;
+                    }
+                    return true;
+                }
+
+                const download = el("button", "oq-btn oq-btn-gold", "Download as PDF");
+                download.type = "button";
+                download.addEventListener("click", function () {
+                    if (!ready()) return;
+                    saveDoc();
+                    T.printHtml(doc.type + " " + doc.number, docHtml(doc, profile));
+                    T.toast("Choose \"Save as PDF\" in the print window");
+                    drawHistory();
+                });
+
+                const share = el("button", "oq-btn oq-btn-green", "Send on WhatsApp");
+                share.type = "button";
+                share.addEventListener("click", function () {
+                    if (!ready()) return;
+                    saveDoc();
+
+                    const phone = window.OqShare ? window.OqShare.cleanPhone(doc.clientPhone) : "";
+                    const link = "https://wa.me/" + phone + "?text=" +
+                        encodeURIComponent(whatsappText(doc, profile));
+                    window.open(link, "_blank", "noopener");
+                    drawHistory();
+                });
+
+                const draft = el("button", "oq-btn", "Save draft");
+                draft.type = "button";
+                draft.addEventListener("click", function () {
+                    saveDoc();
+                    T.toast("Saved");
+                    drawHistory();
+                });
+
+                actions.append(download, share, draft);
+                finish.appendChild(actions);
+
+                /* history */
+                const historyBlock = el("section", "oq-block");
+
+                function drawHistory() {
+
+                    historyBlock.replaceChildren();
+                    const history = getHistory();
+                    historyBlock.appendChild(el("h3", "", "Saved documents (" + history.length + ")"));
+
+                    if (!history.length) {
+                        historyBlock.appendChild(el("p", "oq-muted",
+                            "Invoices and quotes you download, send or save will appear here."));
+                        return;
+                    }
+
+                    history.forEach(function (item) {
+
+                        const card = el("article", "oq-saved-card");
+                        const top = el("div", "oq-saved-top");
+                        top.append(
+                            el("span", "oq-pill", item.type),
+                            el("strong", "", item.number)
+                        );
+                        card.appendChild(top);
+
+                        card.appendChild(el("p", "oq-muted",
+                            [item.client || "No customer name", niceDate(item.date),
+                                money(totals(item).total)].join(" · ")));
+
+                        const row = el("div", "oq-row");
+
+                        const open = el("button", "oq-btn oq-btn-gold", "Open");
+                        open.type = "button";
+                        open.addEventListener("click", function () {
+                            doc = JSON.parse(JSON.stringify(item));
+                            numberEdited = true;
+                            render();
+                            body.scrollTop = 0;
+                        });
+
+                        const copy = el("button", "oq-btn", "Duplicate");
+                        copy.type = "button";
+                        copy.addEventListener("click", function () {
+                            doc = JSON.parse(JSON.stringify(item));
+                            doc.id = newId();
+                            doc.number = peekNumber(doc.type);
+                            doc.date = today();
+                            numberEdited = false;
+                            render();
+                            body.scrollTop = 0;
+                            T.toast("Copied. Edit it and save.");
+                        });
+
+                        const remove = el("button", "oq-btn oq-btn-danger", "Delete");
+                        remove.type = "button";
+                        remove.addEventListener("click", function () {
+                            T.save(HISTORY_KEY, getHistory().filter(function (h) { return h.id !== item.id; }));
+                            drawHistory();
+                        });
+
+                        row.append(open, copy, remove);
+                        card.appendChild(row);
+                        historyBlock.appendChild(card);
+                    });
+                }
+
+                drawHistory();
+
+                body.append(typeBlock, business, customer, itemsBlock, finish, historyBlock);
+            }
+
+            render();
+        }
+    });
+
+})();
+
+;
+
+;
+/* =====================================================
+   OQAVIRA NOTIFICATIONS
+   Bell with a red count, and a list of likes, comments
+   and replies. Needs oqavira-notifications.sql.
+===================================================== */
+
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+    const POLL_MS = 45000;
+
+    const state = { count: 0, missing: false, bells: [], cards: [], timer: null };
+
+    function ago(iso) {
+        const s = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+        if (s < 60) return "Just now";
+        const m = Math.round(s / 60);
+        if (m < 60) return m + " min ago";
+        const h = Math.round(m / 60);
+        if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
+        const d = Math.round(h / 24);
+        if (d < 7) return d + (d === 1 ? " day ago" : " days ago");
+        return new Date(iso).toLocaleDateString("en-NG", { day: "numeric", month: "short" });
+    }
+
+    function initialsOf(name) {
+        return String(name || "?").trim().split(/\s+/).slice(0, 2)
+            .map(function (p) { return p.charAt(0).toUpperCase(); }).join("") || "?";
+    }
+
+    /* ---------- the red count ---------- */
+
+    function paint() {
+
+        const shown = state.count > 99 ? "99+" : String(state.count);
+
+        state.bells.concat(state.cards).forEach(function (badge) {
+            badge.textContent = shown;
+            badge.classList.toggle("hidden", state.count < 1);
+        });
+
+        const base = document.title.replace(/^\(\d+\+?\)\s*/, "");
+        document.title = state.count > 0 ? "(" + shown + ") " + base : base;
+    }
+
+    async function loggedIn() {
+        try {
+            const result = await supabaseClient.auth.getUser();
+            return !!(result && result.data && result.data.user);
+        } catch (error) {
+            return false;
+        }
+    }
+
+    async function refreshCount() {
+
+        if (state.missing || document.hidden) return;
+
+        const dashboard = document.getElementById("dashboard");
+        if (!dashboard || dashboard.classList.contains("hidden")) return;
+
+        if (!(await loggedIn())) return;
+
+        try {
+            const result = await supabaseClient.rpc("notifications_unread_count");
+
+            if (result.error) {
+                /* SQL not run yet: stay quiet */
+                if (result.error.code === "PGRST202" || /not find|does not exist/i.test(result.error.message || "")) {
+                    state.missing = true;
+                }
+                return;
+            }
+
+            state.count = Number(result.data) || 0;
+            paint();
+
+        } catch (error) { /* try again next time */ }
+    }
+
+    function start() {
+        refreshCount();
+        if (!state.timer) state.timer = setInterval(refreshCount, POLL_MS);
+    }
+
+    document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) refreshCount();
+    });
+
+    /* ---------- bell + dashboard card ---------- */
+
+    function makeBell() {
+
+        const button = el("button", "oq-bell", "");
+        button.type = "button";
+        button.setAttribute("aria-label", "Notifications");
+        button.appendChild(el("span", "oq-bell-icon", "🔔"));
+
+        const badge = el("span", "oq-bell-badge hidden", "0");
+        button.appendChild(badge);
+        state.bells.push(badge);
+
+        button.addEventListener("click", function () { T.open("notifications"); });
+        paint();
+
+        return button;
+    }
+
+    function addDashboardCard() {
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        if (!grid || document.getElementById("oqNotifyCard")) return;
+
+        const card = el("article", "dashboard-card");
+        card.id = "oqNotifyCard";
+        card.appendChild(el("div", "division-icon", "🔔"));
+
+        const title = el("h3", "", "Notifications ");
+        const badge = el("span", "oq-bell-badge oq-bell-inline hidden", "0");
+        title.appendChild(badge);
+        state.cards.push(badge);
+
+        card.appendChild(title);
+        card.appendChild(el("p", "", "See who liked, commented on or replied to your posts."));
+
+        const open = el("button", "btn btn-outline", "Open Notifications");
+        open.type = "button";
+        open.addEventListener("click", function () { T.open("notifications"); });
+        card.appendChild(open);
+
+        const admin = document.getElementById("oqAdminCard");
+        grid.insertBefore(card, admin ? admin.nextSibling : grid.firstChild);
+        paint();
+    }
+
+    /* ---------- the notifications screen ---------- */
+
+    const TEXT = {
+        like: "liked your post",
+        comment: "commented on your post",
+        reply: "replied to your comment",
+        review: "reviewed your service"
+    };
+
+    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋" };
+
+    function openCommunity() {
+
+        T.close();
+
+        const section = document.getElementById("communityFeed");
+        const opener = document.getElementById("openCommunityBtn");
+
+        if (opener && section && section.classList.contains("hidden")) opener.click();
+    }
+
+    async function render(body) {
+
+        body.replaceChildren(el("p", "oq-note", "Loading…"));
+
+        let rows = [];
+
+        try {
+            const result = await supabaseClient.rpc("notifications_list", { p_limit: 40, p_offset: 0 });
+
+            if (result.error) throw result.error;
+            rows = result.data || [];
+
+        } catch (error) {
+
+            const missing = error && (error.code === "PGRST202" || /not find|does not exist/i.test(error.message || ""));
+
+            body.replaceChildren(el("p", "oq-note", missing
+                ? "Notifications are not switched on yet. Run oqavira-notifications.sql in Supabase."
+                : "Could not load notifications."));
+
+            if (!missing) {
+                const retry = el("button", "btn btn-outline", "Try again");
+                retry.type = "button";
+                retry.addEventListener("click", function () { render(body); });
+                body.appendChild(retry);
+            }
+            return;
+        }
+
+        body.replaceChildren();
+
+        if (!rows.length) {
+            const empty = el("div", "oq-notify-empty");
+            empty.append(el("div", "oq-notify-empty-icon", "🔔"),
+                el("h3", "", "No notifications yet"),
+                el("p", "", "When someone likes or comments on your post, you will see it here."));
+            body.appendChild(empty);
+            return;
+        }
+
+        const unread = rows.filter(function (r) { return !r.is_read; }).length;
+
+        if (unread) {
+            const mark = el("button", "oq-notify-markall", "Mark all as read");
+            mark.type = "button";
+            mark.addEventListener("click", async function () {
+                try { await supabaseClient.rpc("notifications_mark_read", { p_id: null }); } catch (e) { /* ignore */ }
+                state.count = 0;
+                paint();
+                render(body);
+            });
+            body.appendChild(mark);
+        }
+
+        const list = el("div", "oq-notify-list");
+
+        rows.forEach(function (row) {
+
+            const item = el("button", "oq-notify-item" + (row.is_read ? "" : " unread"), "");
+            item.type = "button";
+
+            const avatar = el("span", "oq-notify-avatar", "");
+            if (row.actor_avatar) {
+                const img = document.createElement("img");
+                img.src = row.actor_avatar;
+                img.alt = "";
+                img.addEventListener("error", function () {
+                    img.remove();
+                    avatar.textContent = initialsOf(row.actor_name);
+                });
+                avatar.appendChild(img);
+            } else {
+                avatar.textContent = (row.title ? "O" : initialsOf(row.actor_name));
+            }
+            avatar.appendChild(el("span", "oq-notify-type", ICON[row.type] || "🔔"));
+
+            const text = el("span", "oq-notify-text", "");
+            const line = el("span", "", "");
+            if (row.title) {
+                line.appendChild(el("strong", "", row.title));
+                text.appendChild(line);
+                if (row.body) text.appendChild(el("span", "oq-notify-snippet", row.body));
+            } else {
+                const who = el("strong", "", row.actor_name || "Someone");
+                line.append(who, document.createTextNode(" " + (TEXT[row.type] || "did something")));
+                text.appendChild(line);
+            }
+
+            if (row.post_snippet) text.appendChild(el("span", "oq-notify-snippet", "“" + row.post_snippet + "”"));
+            text.appendChild(el("span", "oq-notify-time", ago(row.created_at)));
+
+            item.append(avatar, text);
+
+            item.addEventListener("click", async function () {
+
+                if (!row.is_read) {
+                    try { await supabaseClient.rpc("notifications_mark_read", { p_id: row.id }); } catch (e) { /* ignore */ }
+                    state.count = Math.max(0, state.count - 1);
+                    paint();
+                }
+
+                if (row.type === "broadcast" || row.type === "decision") { render(body); return; }
+
+                if (row.type === "review" && typeof window.oqOpenProfile === "function") {
+                    const me = await supabaseClient.auth.getUser();
+                    const myId = me && me.data && me.data.user && me.data.user.id;
+                    T.close();
+                    if (myId) setTimeout(function () { window.oqOpenProfile(myId, ""); }, 80);
+                    return;
+                }
+
+                openCommunity();
+            });
+
+            list.appendChild(item);
+        });
+
+        body.appendChild(list);
+    }
+
+    T.register("notifications", {
+        title: "Notifications",
+        tagline: "Likes, comments and replies",
+        open: function (body) { render(body); }
+    });
+
+    window.OqNotify = { bell: makeBell, refresh: refreshCount };
+
+    /* cards need the dashboard to exist; keep trying briefly */
+    function boot() {
+        addDashboardCard();
+        start();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", boot);
+    } else {
+        boot();
+    }
+
+    try {
+        supabaseClient.auth.onAuthStateChange(function () {
+            state.missing = false;
+            addDashboardCard();
+            setTimeout(refreshCount, 600);
+        });
+    } catch (error) { /* ignore */ }
+
+})();
+
+;
+/* =====================================================
+   OQAVIRA SEARCH + PROFILE PAGES
+   One search box for services, jobs and businesses.
+   Tap a name in Community to see that person's page.
+   Needs no new SQL.
+===================================================== */
+
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+    const RECENT_KEY = "oq_recent_searches_v1";
+    const SUGGESTIONS = ["Plumber", "Electrician", "Cleaning", "Hair", "Driver", "Accountant", "Phone repair", "Carpenter"];
+
+    function say(text) { T.toast(text); }
+
+    function initialsOf(name) {
+        return String(name || "?").trim().split(/\s+/).slice(0, 2)
+            .map(function (p) { return p.charAt(0).toUpperCase(); }).join("") || "?";
+    }
+
+    function place(item) {
+        return [item.city, item.state].filter(Boolean).join(", ") || item.location || "";
+    }
+
+    function price(item) {
+        const n = Number(item.price);
+        return Number.isFinite(n) && n > 0 ? T.money(n) : "";
+    }
+
+    /* the search text goes inside a filter string: keep it plain */
+    function clean(text) {
+        return String(text || "").replace(/[%_,()*\\"'`:]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    }
+
+    function recent() {
+        try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch (e) { return []; }
+    }
+
+    function remember(term) {
+        try {
+            const list = recent().filter(function (t) { return t.toLowerCase() !== term.toLowerCase(); });
+            list.unshift(term);
+            localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 6)));
+        } catch (e) { /* ignore */ }
+    }
+
+    function forget() {
+        try { localStorage.removeItem(RECENT_KEY); } catch (e) { /* ignore */ }
+    }
+
+    /* ---------- opening a result ---------- */
+
+    function openService(service) {
+
+        const button = document.querySelector('[data-dashboard="services"]');
+
+        T.close();
+
+        if (!button || typeof window.openBookingForm !== "function") { say("Log in to request a service."); return; }
+
+        setTimeout(function () {
+            button.click();
+            window.openBookingForm(service);
+        }, 80);
+    }
+
+    function openBusiness(business) {
+
+        T.close();
+
+        if (typeof window.openBusinessDetails !== "function") { say("Log in to see this business."); return; }
+
+        setTimeout(function () { window.openBusinessDetails(business); }, 80);
+    }
+
+    function openJob(job) {
+
+        const button = document.querySelector('[data-dashboard="jobs"]');
+        const box = document.getElementById("jobSearchInput");
+
+        T.close();
+
+        if (!button) { say("Log in to see jobs."); return; }
+
+        setTimeout(function () {
+            if (box) {
+                box.value = job.title || "";
+                box.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            button.click();
+        }, 80);
+    }
+
+    function openCommunity() {
+
+        T.close();
+
+        const section = document.getElementById("communityFeed");
+        const opener = document.getElementById("openCommunityBtn");
+
+        if (opener && section && section.classList.contains("hidden")) opener.click();
+    }
+
+    /* ---------- result cards ---------- */
+
+    function resultCard(kind, item, onOpen) {
+
+        const card = el("button", "oq-find-card", "");
+        card.type = "button";
+
+        const icon = { service: "🛠️", job: "💼", business: "🏢" }[kind] || "•";
+        card.appendChild(el("span", "oq-find-icon", icon));
+
+        const text = el("span", "oq-find-text", "");
+        text.appendChild(el("strong", "", item.title || item.name || "Untitled"));
+
+        const meta = [item.category, place(item), price(item)].filter(Boolean).join(" · ");
+        if (meta) text.appendChild(el("span", "oq-find-meta", meta));
+
+        card.appendChild(text);
+        card.addEventListener("click", function () { onOpen(item); });
+
+        return card;
+    }
+
+    function group(title, rows, kind, onOpen) {
+
+        if (!rows.length) return null;
+
+        const box = el("section", "oq-find-group", "");
+        box.appendChild(el("h3", "", title + " (" + rows.length + ")"));
+        rows.forEach(function (row) { box.appendChild(resultCard(kind, row, onOpen)); });
+
+        return box;
+    }
+
+    /* ---------- the search screen ---------- */
+
+    async function runSearch(term) {
+
+        const like = "%" + term + "%";
+
+        const queries = await Promise.all([
+
+            supabaseClient.from("services")
+                .select("id, provider_id, title, description, category, price, city, state, latitude, longitude")
+                .eq("is_active", true).eq("is_verified", true)
+                .or("title.ilike." + like + ",description.ilike." + like + ",category.ilike." + like + ",city.ilike." + like + ",state.ilike." + like)
+                .order("created_at", { ascending: false }).limit(8),
+
+            supabaseClient.from("job_listings")
+                .select("id, employer_id, title, description, category, location, job_type")
+                .eq("status", "approved")
+                .or("title.ilike." + like + ",description.ilike." + like + ",category.ilike." + like + ",location.ilike." + like)
+                .order("created_at", { ascending: false }).limit(8),
+
+            supabaseClient.from("businesses")
+                .select("id, owner_id, name, category, description, phone, email, website, state, city, address, opening_hours, logo_url, created_at")
+                .eq("status", "approved")
+                .or("name.ilike." + like + ",description.ilike." + like + ",category.ilike." + like + ",city.ilike." + like + ",state.ilike." + like)
+                .order("created_at", { ascending: false }).limit(8)
+        ]);
+
+        return {
+            services: queries[0].data || [],
+            jobs: queries[1].data || [],
+            businesses: queries[2].data || [],
+            failed: queries.every(function (q) { return q.error; })
+        };
+    }
+
+    T.register("search", {
+        title: "Search",
+        tagline: "Services, jobs and businesses",
+        open: function (body) {
+
+            const form = el("form", "oq-find-form", "");
+            form.setAttribute("role", "search");
+
+            const input = document.createElement("input");
+            input.type = "search";
+            input.className = "oq-find-input";
+            input.placeholder = "Try: plumber, hair, Lagos…";
+            input.setAttribute("aria-label", "Search OQAVIRA");
+            input.autocomplete = "off";
+            input.maxLength = 60;
+
+            form.appendChild(input);
+
+            const area = el("div", "oq-find-area", "");
+            body.append(form, area);
+
+            let timer = null;
+            let ticket = 0;
+
+            function home() {
+
+                area.replaceChildren();
+
+                const saved = recent();
+
+                if (saved.length) {
+                    const head = el("div", "oq-find-head", "");
+                    head.appendChild(el("strong", "", "Recent"));
+                    const clear = el("button", "oq-find-clear", "Clear");
+                    clear.type = "button";
+                    clear.addEventListener("click", function () { forget(); home(); });
+                    head.appendChild(clear);
+                    area.appendChild(head);
+                    area.appendChild(chips(saved));
+                }
+
+                area.appendChild(el("div", "oq-find-head", "")).appendChild(el("strong", "", "Popular searches"));
+                area.appendChild(chips(SUGGESTIONS));
+            }
+
+            function chips(list) {
+
+                const row = el("div", "oq-find-chips", "");
+
+                list.forEach(function (word) {
+                    const chip = el("button", "oq-find-chip", word);
+                    chip.type = "button";
+                    chip.addEventListener("click", function () {
+                        input.value = word;
+                        go(true);
+                    });
+                    row.appendChild(chip);
+                });
+
+                return row;
+            }
+
+            async function go(save) {
+
+                const term = clean(input.value);
+
+                if (term.length < 2) { home(); return; }
+
+                const mine = ++ticket;
+                area.replaceChildren(el("p", "oq-note", "Searching…"));
+
+                let found;
+
+                try {
+                    found = await runSearch(term);
+                } catch (error) {
+                    console.error("Search error:", error);
+                    area.replaceChildren(el("p", "oq-note", "Search could not run. Check your connection and try again."));
+                    return;
+                }
+
+                if (mine !== ticket) return;   // a newer search is running
+
+                area.replaceChildren();
+
+                if (found.failed) {
+                    area.appendChild(el("p", "oq-note", "Please log in to search."));
+                    return;
+                }
+
+                const blocks = [
+                    group("Services", found.services, "service", openService),
+                    group("Jobs", found.jobs, "job", openJob),
+                    group("Businesses", found.businesses, "business", openBusiness)
+                ].filter(Boolean);
+
+                if (!blocks.length) {
+                    const empty = el("div", "oq-notify-empty", "");
+                    empty.append(el("div", "oq-notify-empty-icon", "🔍"),
+                        el("h3", "", "Nothing found for “" + term + "”"),
+                        el("p", "", "Try a shorter word, or a different spelling."));
+                    area.appendChild(empty);
+                    area.appendChild(postsRow(term));
+                    return;
+                }
+
+                if (save) remember(term);
+                blocks.forEach(function (block) { area.appendChild(block); });
+                area.appendChild(postsRow(term));
+            }
+
+            function postsRow(term) {
+                const row = el("button", "oq-find-posts", "💬 Search community posts for “" + term + "”");
+                row.type = "button";
+                row.addEventListener("click", function () {
+                    T.close();
+                    if (window.OqCommunity && window.OqCommunity.searchPosts) setTimeout(function () { window.OqCommunity.searchPosts(term); }, 120);
+                });
+                return row;
+            }
+
+            input.addEventListener("input", function () {
+                clearTimeout(timer);
+                timer = setTimeout(function () { go(false); }, 400);
+            });
+
+            form.addEventListener("submit", function (event) {
+                event.preventDefault();
+                clearTimeout(timer);
+                go(true);
+            });
+
+            home();
+            setTimeout(function () { input.focus(); }, 60);
+        }
+    });
+
+    /* ---------- profile pages ---------- */
+
+    async function loadProfile(userId) {
+
+        const out = { name: "", avatar: "", bio: "", joined: "", services: [], jobs: [], businesses: [], posts: [], rating: null, reviews: [] };
+
+        const jobs = await Promise.all([
+
+            supabaseClient.rpc("get_public_profiles", { p_user_id: userId }),
+
+            supabaseClient.from("services")
+                .select("id, provider_id, title, description, category, price, city, state, latitude, longitude")
+                .eq("provider_id", userId).eq("is_active", true).eq("is_verified", true)
+                .order("created_at", { ascending: false }).limit(10),
+
+            supabaseClient.from("job_listings")
+                .select("id, employer_id, title, category, location, job_type")
+                .eq("employer_id", userId).eq("status", "approved")
+                .order("created_at", { ascending: false }).limit(10),
+
+            supabaseClient.from("businesses")
+                .select("id, owner_id, name, category, description, phone, email, website, state, city, address, opening_hours, logo_url, created_at")
+                .eq("owner_id", userId).eq("status", "approved").limit(5),
+
+            supabaseClient.from("posts")
+                .select("id, content, created_at")
+                .eq("user_id", userId)
+                .order("created_at", { ascending: false }).limit(5),
+
+            supabaseClient.rpc("provider_rating", { p_provider_id: userId }),
+            supabaseClient.rpc("provider_reviews", { p_provider_id: userId, p_limit: 10 })
+        ]);
+
+        const row = Array.isArray(jobs[0].data) ? jobs[0].data[0] : jobs[0].data;
+
+        if (row) {
+            out.name = ((row.first_name || "") + " " + (row.last_name || "")).trim() ||
+                row.display_name || row.username || "";
+            out.avatar = row.avatar_url || row.profile_photo_url || "";
+            out.bio = row.bio || "";
+            out.joined = row.created_at || "";
+        }
+
+        out.services = jobs[1].data || [];
+        out.jobs = jobs[2].data || [];
+        out.businesses = jobs[3].data || [];
+        out.posts = jobs[4].data || [];
+
+        const rate = Array.isArray(jobs[5].data) ? jobs[5].data[0] : jobs[5].data;
+        out.rating = rate && Number(rate.review_count) > 0 ? rate : null;
+        out.reviews = jobs[6].data || [];
+
+        return out;
+    }
+
+    let profileTarget = null;
+
+    T.register("profile", {
+        title: "Profile",
+        tagline: "",
+        open: function (body) {
+
+            const target = profileTarget || {};
+            body.replaceChildren(el("p", "oq-note", "Loading…"));
+
+            loadProfile(target.id).then(async function (data) {
+
+                const me = await supabaseClient.auth.getUser();
+                const myId = me && me.data && me.data.user && me.data.user.id;
+
+                const name = data.name || target.name || "OQAVIRA member";
+                const verified = data.services.length > 0 || data.businesses.length > 0;
+
+                body.replaceChildren();
+
+                const head = el("div", "oq-prof-head", "");
+                const avatar = el("span", "oq-prof-avatar", "");
+
+                if (data.avatar) {
+                    const img = document.createElement("img");
+                    img.src = data.avatar;
+                    img.alt = "";
+                    img.addEventListener("error", function () { img.remove(); avatar.textContent = initialsOf(name); });
+                    avatar.appendChild(img);
+                } else {
+                    avatar.textContent = initialsOf(name);
+                }
+
+                const nameLine = el("h2", "oq-prof-name", name);
+                if (verified) {
+                    const badge = el("span", "ocm-verified", "✓");
+                    badge.title = "Verified provider or business";
+                    nameLine.appendChild(badge);
+                }
+
+                head.append(avatar, nameLine);
+
+                if (verified) head.appendChild(el("div", "oq-prof-sub", "Verified on OQAVIRA"));
+
+                if (data.rating) {
+                    head.appendChild(el("div", "oq-prof-rating",
+                        "★ " + Number(data.rating.avg_rating).toFixed(1) + " · " +
+                        data.rating.review_count + (Number(data.rating.review_count) === 1 ? " review" : " reviews")));
+                }
+                if (data.bio) head.appendChild(el("p", "oq-prof-bio", data.bio));
+
+                if (data.joined) {
+                    head.appendChild(el("div", "oq-prof-sub",
+                        "Member since " + new Date(data.joined).toLocaleDateString("en-NG", { month: "long", year: "numeric" })));
+                }
+
+                if (target.id && target.id !== myId) {
+                    const message = el("button", "oq-btn oq-btn-gold oq-btn-wide", "💬 Message " + (name.split(" ")[0] || ""));
+                    message.type = "button";
+                    message.addEventListener("click", function () {
+                        T.close();
+                        if (typeof window.oqMessageUser === "function") {
+                            setTimeout(function () { window.oqMessageUser(target.id, name); }, 80);
+                        }
+                    });
+                    head.appendChild(message);
+
+                    if (typeof window.oqPersonTools === "function") head.appendChild(window.oqPersonTools(target.id, name));
+                }
+
+                body.appendChild(head);
+
+                const blocks = [
+                    group("Services", data.services, "service", openService),
+                    group("Jobs posted", data.jobs, "job", openJob),
+                    group("Business", data.businesses, "business", openBusiness)
+                ].filter(Boolean);
+
+                blocks.forEach(function (block) { body.appendChild(block); });
+
+                if (data.reviews.length) {
+
+                    const box = el("section", "oq-find-group", "");
+                    box.appendChild(el("h3", "", "Reviews"));
+
+                    data.reviews.forEach(function (review) {
+                        const card = el("div", "oq-review-card", "");
+                        card.appendChild(el("div", "oq-review-stars", "★".repeat(review.rating) + "☆".repeat(5 - review.rating)));
+                        if (review.comment) card.appendChild(el("p", "", review.comment));
+                        card.appendChild(el("small", "", (review.reviewer_name || "Customer") +
+                            (review.service_title ? " · " + review.service_title : "")));
+                        box.appendChild(card);
+                    });
+
+                    body.appendChild(box);
+                }
+
+                if (data.posts.length) {
+
+                    const box = el("section", "oq-find-group", "");
+                    box.appendChild(el("h3", "", "Recent posts"));
+
+                    data.posts.forEach(function (post) {
+                        const card = el("button", "oq-find-card", "");
+                        card.type = "button";
+                        card.appendChild(el("span", "oq-find-icon", "📝"));
+                        const text = el("span", "oq-find-text", "");
+                        const snippet = String(post.content || "");
+                        text.appendChild(el("strong", "", snippet.length > 90 ? snippet.slice(0, 90) + "…" : snippet));
+                        text.appendChild(el("span", "oq-find-meta", new Date(post.created_at).toLocaleDateString("en-NG", { day: "numeric", month: "short" })));
+                        card.appendChild(text);
+                        card.addEventListener("click", openCommunity);
+                        box.appendChild(card);
+                    });
+
+                    body.appendChild(box);
+                }
+
+                if (!blocks.length && !data.posts.length && !data.reviews.length) {
+                    body.appendChild(el("p", "oq-note", "Nothing to show yet."));
+                }
+
+            }).catch(function (error) {
+                console.error("Profile error:", error);
+                body.replaceChildren(el("p", "oq-note", "Could not load this profile."));
+            });
+        }
+    });
+
+    window.oqOpenProfile = function (userId, name) {
+        if (!userId) return;
+        profileTarget = { id: userId, name: name || "" };
+        try { supabaseClient.rpc("profile_view_log", { p_user_id: userId }).then(function () {}, function () {}); } catch (e) { /* optional */ }
+        T.open("profile");
+    };
+
+    /* ---------- entry points ---------- */
+
+    function addSearchCard() {
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        if (!grid || document.getElementById("oqSearchCard")) return;
+
+        const card = el("article", "dashboard-card", "");
+        card.id = "oqSearchCard";
+        card.appendChild(el("div", "division-icon", "🔍"));
+        card.appendChild(el("h3", "", "Search OQAVIRA"));
+        card.appendChild(el("p", "", "Find services, jobs and businesses in one place."));
+
+        const open = el("button", "btn btn-outline", "Start searching");
+        open.type = "button";
+        open.addEventListener("click", function () { T.open("search"); });
+        card.appendChild(open);
+
+        const anchor = document.getElementById("oqNotifyCard") || document.getElementById("oqAdminCard");
+        grid.insertBefore(card, anchor ? anchor.nextSibling : grid.firstChild);
+    }
+
+    function addGroupsCard() {
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        if (!grid || document.getElementById("oqGroupsCard")) return;
+
+        const card = el("article", "dashboard-card", "");
+        card.id = "oqGroupsCard";
+        card.appendChild(el("div", "division-icon", "👥"));
+        card.appendChild(el("h3", "", "Groups"));
+        card.appendChild(el("p", "", "Join groups like Lagos Electricians, or start your own."));
+
+        const open = el("button", "btn btn-outline", "Explore groups");
+        open.type = "button";
+        open.addEventListener("click", function () { T.open("groups"); });
+        card.appendChild(open);
+
+        const anchor = document.getElementById("oqSearchCard");
+        grid.insertBefore(card, anchor ? anchor.nextSibling : grid.firstChild);
+    }
+
+    window.OqFind = {
+        searchButton: function () {
+            const button = el("button", "oq-bell", "🔍");
+            button.type = "button";
+            button.setAttribute("aria-label", "Search");
+            button.addEventListener("click", function () { T.open("search"); });
+            return button;
+        }
+    };
+
+    function boot() { addSearchCard(); addGroupsCard(); }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", boot);
+    } else {
+        boot();
+    }
+
+    setTimeout(function () { addSearchCard(); addGroupsCard(); }, 1500);
+
+})();
+
+;
+/* =====================================================
+   OQAVIRA MESSAGING CHECK
+   Tells you in plain words why messaging may not work on
+   this phone, and can re-register this phone's secure key.
+===================================== */
+
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+
+    function line(ok, title, detail) {
+
+        const row = el("div", "oq-check-row " + (ok === true ? "ok" : ok === false ? "bad" : "info"), "");
+        row.appendChild(el("span", "oq-check-icon", ok === true ? "✅" : ok === false ? "❌" : "ℹ️"));
+
+        const text = el("span", "oq-check-text", "");
+        text.appendChild(el("strong", "", title));
+        if (detail) text.appendChild(el("small", "", detail));
+        row.appendChild(text);
+
+        return row;
+    }
+
+    async function run(out) {
+
+        out.replaceChildren(el("p", "oq-note", "Checking…"));
+
+        const rows = [];
+        const add = function (ok, title, detail) { rows.push(line(ok, title, detail)); };
+
+        /* 1. secure connection */
+        const secure = !!window.isSecureContext && !!(window.crypto && window.crypto.subtle);
+
+        add(secure, "Secure connection",
+            secure ? location.protocol + "//" + (location.host || "this device")
+                   : "Encrypted chat needs https. This page is open on " + location.protocol +
+                     "//" + location.host + ". Open the https address of the site instead.");
+
+        /* 2. private key storage */
+        let storage = false;
+        try { storage = typeof indexedDB !== "undefined" && !!indexedDB; } catch (e) { storage = false; }
+        add(storage, "Key storage on this phone",
+            storage ? "Available" : "This browser blocks storage. Turn off private/incognito mode and try again.");
+
+        /* 3. logged in */
+        let user = null;
+        try {
+            const result = await supabaseClient.auth.getUser();
+            user = result && result.data && result.data.user;
+        } catch (e) { user = null; }
+
+        add(!!user, "Logged in", user ? "Yes" : "Please log in first.");
+
+        if (user && secure && storage) {
+
+            /* 4. this phone's identity */
+            let identity = null;
+            try {
+                await window.oqaviraGetOrCreateDeviceIdentity();
+                identity = await window.oqaviraEnsureSigningIdentity();
+
+                if (!identity || !identity.deviceId) throw new Error("The key on this phone is incomplete.");
+
+                add(true, "This phone has a secure key", "Device " + String(identity.deviceId).slice(0, 8) + "…");
+            } catch (error) {
+                add(false, "This phone has a secure key", (error && error.message) || "Could not create it.");
+            }
+
+            /* 5. registered online */
+            try {
+                const result = await supabaseClient
+                    .from("user_device_keys").select("device_id, revoked_at")
+                    .eq("user_id", user.id);
+
+                if (result.error) throw result.error;
+
+                const all = result.data || [];
+                const active = all.filter(function (d) { return !d.revoked_at; });
+                const here = identity && active.some(function (d) { return d.device_id === identity.deviceId; });
+
+                add(!!here, "This phone is registered with OQAVIRA",
+                    here ? active.length + " active device(s) on your account"
+                         : "Not registered yet. Tap “Repair messaging” below.");
+
+            } catch (error) {
+                add(false, "This phone is registered with OQAVIRA", (error && error.message) || "Could not check.");
+            }
+
+            /* 6. keys pass verification (what other people see) */
+            try {
+                const verified = await window.oqaviraGetUserDeviceKeys(user.id);
+                add(verified.length > 0, "Other people can verify your key",
+                    verified.length > 0 ? verified.length + " verified device(s)"
+                                        : "Your key did not pass verification. Tap “Repair messaging”.");
+            } catch (error) {
+                add(false, "Other people can verify your key", (error && error.message) || "Could not check.");
+            }
+        }
+
+        const failed = rows.some(function (r) { return r.classList.contains("bad"); });
+
+        out.replaceChildren();
+        rows.forEach(function (r) { out.appendChild(r); });
+
+        out.appendChild(el("p", "oq-note", failed
+            ? "Something needs fixing. Tap “Repair messaging”, then check again. If it still fails, send a screenshot of this page to support."
+            : "This phone looks ready. If someone still cannot message you, ask them to run this check on their phone too."));
+
+        const actions = el("div", "oq-row", "");
+
+        const again = el("button", "oq-btn", "Check again");
+        again.type = "button";
+        again.addEventListener("click", function () { run(out); });
+
+        const repair = el("button", "oq-btn oq-btn-gold", "Repair messaging");
+        repair.type = "button";
+        repair.addEventListener("click", async function () {
+
+            repair.disabled = true;
+            repair.textContent = "Repairing…";
+
+            try {
+                await window.oqaviraRegisterDevice();
+                T.toast("Messaging repaired on this phone");
+            } catch (error) {
+                T.toast("Repair failed: " + ((error && error.message) || "unknown error"));
+            }
+
+            run(out);
+        });
+
+        actions.append(again, repair);
+        out.appendChild(actions);
+    }
+
+    T.register("msgcheck", {
+        title: "Messaging check",
+        tagline: "Why can’t I send or receive?",
+        open: function (body) {
+            const out = el("div", "oq-check", "");
+            body.appendChild(out);
+            run(out);
+        }
+    });
+
+    function addCard() {
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        if (!grid || document.getElementById("oqCheckCard")) return;
+
+        const card = el("article", "dashboard-card", "");
+        card.id = "oqCheckCard";
+        card.appendChild(el("div", "division-icon", "🔧"));
+        card.appendChild(el("h3", "", "Messaging check"));
+        card.appendChild(el("p", "", "Can’t send or receive messages? Find out why and fix it."));
+
+        const open = el("button", "btn btn-outline", "Run the check");
+        open.type = "button";
+        open.addEventListener("click", function () { T.open("msgcheck"); });
+        card.appendChild(open);
+
+        grid.appendChild(card);
+    }
+
+    function boot() { addCard(); }
+
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+
+    setTimeout(addCard, 1500);
+
+    /* also offer it right inside the chat when sending fails */
+    document.addEventListener("click", function (event) {
+        const target = event.target;
+        if (target && target.id === "oqCheckLink") { event.preventDefault(); T.open("msgcheck"); }
+    });
+
+})();
+
+;
+/* =====================================================
+   OQAVIRA TRUST + GROWTH
+   - automatic secure-chat setup
+   - reviews and star ratings for services
+   - Safety and rules page
+   - weekly numbers on the admin dashboard
+   Needs oqavira-trust-and-growth.sql (the app works without it)
+===================================================== */
+
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+    const say = function (text) { T.toast(text); };
+
+    function friendlyError(error, fallback) {
+        const text = String((error && error.message) || "");
+        return /^OQAVIRA:/.test(text) ? text.replace(/^OQAVIRA:\s*/, "") : (fallback || "Something went wrong.");
+    }
+
+    function isMissing(error) {
+        return !!error && /PGRST202|42883|Could not find|does not exist/i.test(String(error.code) + " " + String(error.message));
+    }
+
+    /* ---------- 1. secure chat sets itself up ---------- */
+
+    let ensureRun = null;
+
+    window.oqEnsureMyDevice = function () {
+
+        if (ensureRun) return ensureRun;
+
+        ensureRun = (async function () {
+
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    await window.oqaviraRegisterDevice();
+                    return true;
+                } catch (error) {
+                    await new Promise(function (resolve) { setTimeout(resolve, attempt * 1500); });
+                }
+            }
+
+            ensureRun = null;     // try again next time
+            return false;
+
+        })();
+
+        return ensureRun;
+    };
+
+    try {
+        supabaseClient.auth.onAuthStateChange(function (event, session) {
+            if (session && session.user) {
+                ensureRun = null;
+                setTimeout(function () { window.oqEnsureMyDevice(); }, 2500);
+            }
+        });
+    } catch (error) { /* ignore */ }
+
+    /* ---------- 2. star ratings on service cards ---------- */
+
+    const ratingCache = {};
+    let ratingQueue = {};
+    let ratingTimer = null;
+    let ratingsOff = false;
+
+    function paintRating(span, info) {
+        if (!info || !Number(info.review_count)) { span.classList.add("hidden"); return; }
+        span.textContent = "★ " + Number(info.avg_rating).toFixed(1) + " (" + info.review_count + ")";
+        span.title = info.review_count + (Number(info.review_count) === 1 ? " review" : " reviews");
+        span.classList.remove("hidden");
+    }
+
+    async function flushRatings() {
+
+        ratingTimer = null;
+
+        const batch = ratingQueue;
+        ratingQueue = {};
+
+        const ids = Object.keys(batch);
+        if (!ids.length || ratingsOff) return;
+
+        try {
+            const result = await supabaseClient.rpc("ratings_for_services", { p_ids: ids });
+
+            if (result.error) {
+                if (isMissing(result.error)) ratingsOff = true;
+                return;
+            }
+
+            ids.forEach(function (id) { ratingCache[id] = { review_count: 0 }; });
+            (result.data || []).forEach(function (row) { ratingCache[row.service_id] = row; });
+
+            ids.forEach(function (id) {
+                batch[id].forEach(function (span) { paintRating(span, ratingCache[id]); });
+            });
+
+        } catch (error) { /* ratings are optional */ }
+    }
+
+    window.OqRatings = {
+        request: function (serviceId, span) {
+
+            if (ratingsOff) return;
+
+            if (ratingCache[serviceId]) { paintRating(span, ratingCache[serviceId]); return; }
+
+            (ratingQueue[serviceId] = ratingQueue[serviceId] || []).push(span);
+
+            if (!ratingTimer) ratingTimer = setTimeout(flushRatings, 150);
+        }
+    };
+
+    /* ---------- 3. my service requests + rating ---------- */
+
+    function rateDialog(booking, done) {
+
+        const overlay = el("div", "adm-overlay", "");
+        const box = el("div", "adm-dialog oq-report-dialog", "");
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-modal", "true");
+
+        box.appendChild(el("h3", "", "Rate this service"));
+        box.appendChild(el("p", "adm-note", booking.service_title || "Service"));
+
+        let rating = Number(booking.my_rating) || 0;
+
+        const row = el("div", "oq-stars", "");
+        const stars = [];
+
+        function paint() {
+            stars.forEach(function (star, index) {
+                star.classList.toggle("on", index < rating);
+                star.textContent = index < rating ? "★" : "☆";
+            });
+        }
+
+        for (let i = 1; i <= 5; i++) {
+            const star = el("button", "oq-star", "☆");
+            star.type = "button";
+            star.setAttribute("aria-label", i + (i === 1 ? " star" : " stars"));
+            star.addEventListener("click", function () { rating = i; error.textContent = ""; paint(); });
+            stars.push(star);
+            row.appendChild(star);
+        }
+
+        const comment = document.createElement("textarea");
+        comment.className = "adm-input";
+        comment.rows = 3;
+        comment.maxLength = 400;
+        comment.placeholder = "Tell others about your experience (optional)";
+        comment.value = booking.my_comment || "";
+
+        const error = el("p", "adm-error", "");
+
+        const cancel = el("button", "btn btn-outline", "Cancel");
+        cancel.type = "button";
+        const send = el("button", "btn btn-gold", booking.my_rating ? "Update review" : "Submit review");
+        send.type = "button";
+
+        const actions = el("div", "adm-actions", "");
+        actions.append(cancel, send);
+
+        box.append(row, comment, error, actions);
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+        paint();
+
+        const close = function () { overlay.remove(); };
+
+        cancel.addEventListener("click", close);
+        overlay.addEventListener("click", function (event) { if (event.target === overlay) close(); });
+
+        send.addEventListener("click", async function () {
+
+            if (!rating) { error.textContent = "Please choose 1 to 5 stars."; return; }
+
+            send.disabled = true;
+
+            const result = await supabaseClient.rpc("review_submit", {
+                p_service_id: booking.service_id, p_rating: rating, p_comment: comment.value
+            });
+
+            if (result.error) {
+                error.textContent = isMissing(result.error)
+                    ? "Reviews are not switched on yet. Run oqavira-trust-and-growth.sql in Supabase."
+                    : friendlyError(result.error, "Could not save your review.");
+                send.disabled = false;
+                return;
+            }
+
+            close();
+            say("Thanks for your review");
+            delete ratingCache[booking.service_id];
+            if (done) done();
+        });
+    }
+
+    const STATUS_LABEL = {
+        pending: "Waiting for the provider", accepted: "Accepted", in_progress: "In progress",
+        completed: "Completed", declined: "Declined", rejected: "Declined", cancelled: "Cancelled"
+    };
+
+    T.register("mybookings", {
+        title: "My requests",
+        tagline: "Your service requests and reviews",
+        open: function (body) {
+
+            async function draw() {
+
+                body.replaceChildren(el("p", "oq-note", "Loading…"));
+
+                const result = await supabaseClient.rpc("my_bookings");
+
+                if (result.error) {
+                    body.replaceChildren(el("p", "oq-note", isMissing(result.error)
+                        ? "Run oqavira-trust-and-growth.sql in Supabase to switch this on."
+                        : friendlyError(result.error, "Could not load your requests.")));
+                    return;
+                }
+
+                const rows = result.data || [];
+
+                if (!rows.length) {
+                    const empty = el("div", "oq-notify-empty", "");
+                    empty.append(el("div", "oq-notify-empty-icon", "📋"),
+                        el("h3", "", "No requests yet"),
+                        el("p", "", "When you request a service, you can follow it here and review the provider when the work is done."));
+                    body.replaceChildren(empty);
+                    return;
+                }
+
+                body.replaceChildren();
+
+                rows.forEach(function (row) {
+
+                    const card = el("div", "oq-find-card oq-booking-card", "");
+                    const text = el("span", "oq-find-text", "");
+
+                    text.appendChild(el("strong", "", row.service_title || "Service"));
+                    text.appendChild(el("span", "oq-find-meta", "Provider: " + (row.provider_name || "—")));
+                    text.appendChild(el("span", "oq-booking-status s-" + row.status, STATUS_LABEL[row.status] || row.status));
+
+                    if (row.my_rating) {
+                        text.appendChild(el("span", "oq-review-stars", "Your rating: " + "★".repeat(row.my_rating) + "☆".repeat(5 - row.my_rating)));
+                    }
+
+                    card.appendChild(text);
+
+                    const side = el("span", "oq-booking-side", "");
+
+                    const profile = el("button", "oq-btn", "Profile");
+                    profile.type = "button";
+                    profile.addEventListener("click", function () {
+                        T.close();
+                        if (typeof window.oqOpenProfile === "function") {
+                            setTimeout(function () { window.oqOpenProfile(row.provider_id, row.provider_name); }, 80);
+                        }
+                    });
+                    side.appendChild(profile);
+
+                    if (row.status === "completed") {
+                        const rate = el("button", "oq-btn oq-btn-gold", row.my_rating ? "Edit review" : "★ Rate");
+                        rate.type = "button";
+                        rate.addEventListener("click", function () { rateDialog(row, draw); });
+                        side.appendChild(rate);
+                    }
+
+                    card.appendChild(side);
+                    body.appendChild(card);
+                });
+            }
+
+            draw();
+        }
+    });
+
+    /* ---------- 4. safety and rules ---------- */
+
+    const GUIDE = [
+        {
+            title: "How OQAVIRA works",
+            lines: [
+                "Services: find a provider, send a request, and agree the details in chat.",
+                "Jobs: employers post jobs, job seekers apply and talk to the employer.",
+                "Business: owners create a profile so customers can find them.",
+                "Community: share updates, join groups and post stories. Stories disappear after 24 hours.",
+                "A ✓ badge means OQAVIRA checked the provider or business."
+            ]
+        },
+        {
+            title: "Stay safe from scams",
+            lines: [
+                "Agree the price before work starts. Do not pay the full amount upfront.",
+                "Never share your password, bank PIN or the code sent to your phone, even with someone who says they work for OQAVIRA.",
+                "Be careful with “too good to be true” jobs, and never pay to get a job.",
+                "Keep your conversation on OQAVIRA so there is a record if something goes wrong.",
+                "Meet new people in a public place, and tell someone where you are going.",
+                "If something feels wrong, report it. It takes a few seconds."
+            ]
+        },
+        {
+            title: "Community rules",
+            lines: [
+                "Be respectful. No insults, threats or bullying.",
+                "No spam, adverts in every post, or fake listings.",
+                "No adult, violent or illegal content.",
+                "New accounts cannot post links or phone numbers for their first 3 days. This protects everyone from scams.",
+                "Posts, stories or groups reported by 3 different people are hidden until an admin checks them.",
+                "Breaking the rules can lead to removed content or a restricted account."
+            ]
+        },
+        {
+            title: "Messages",
+            lines: [
+                "Chats are encrypted. Only you and the other person can read them.",
+                "Both people need to be logged in at least once on their phone for chat to work.",
+                "If a message will not send, open Dashboard → Messaging check and tap Repair messaging.",
+                "Keep your 24-word recovery phrase somewhere safe. It is the only way to restore old chats on a new phone."
+            ]
+        },
+        {
+            title: "How to report something",
+            lines: [
+                "Posts, jobs, services and businesses: tap Report on the card.",
+                "Stories: tap the 🚩 at the top of the story.",
+                "Groups: tap 🚩 Report in the group header.",
+                "Choose a reason. Our admins review every report."
+            ]
+        }
+    ];
+
+    T.register("guide", {
+        title: "Safety and rules",
+        tagline: "Using OQAVIRA safely",
+        open: function (body) {
+
+            GUIDE.forEach(function (section, index) {
+
+                const block = document.createElement("details");
+                block.className = "oq-guide";
+                if (index === 1) block.open = true;
+
+                block.appendChild(el("summary", "", section.title));
+
+                const list = el("ul", "", "");
+                section.lines.forEach(function (line) { list.appendChild(el("li", "", line)); });
+                block.appendChild(list);
+
+                body.appendChild(block);
+            });
+
+            if (window.OqWelcome) {
+                const tour = el("button", "oq-btn oq-btn-wide", "▶ Take the welcome tour again");
+                tour.type = "button";
+                tour.addEventListener("click", function () { T.close(); setTimeout(function () { window.OqWelcome.show(); }, 150); });
+                body.appendChild(tour);
+            }
+
+            const more = el("button", "oq-btn oq-btn-wide", "Open the Help Centre");
+            more.type = "button";
+            more.addEventListener("click", function () {
+                T.close();
+                const open = document.getElementById("openHelpCentreBtn");
+                if (open) setTimeout(function () { open.click(); }, 80);
+            });
+            body.appendChild(more);
+        }
+    });
+
+    /* ---------- dashboard cards ---------- */
+
+    function card(id, icon, title, text, button, onClick) {
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        if (!grid || document.getElementById(id)) return;
+
+        const node = el("article", "dashboard-card", "");
+        node.id = id;
+        node.appendChild(el("div", "division-icon", icon));
+        node.appendChild(el("h3", "", title));
+        node.appendChild(el("p", "", text));
+
+        const open = el("button", "btn btn-outline", button);
+        open.type = "button";
+        open.addEventListener("click", onClick);
+        node.appendChild(open);
+
+        grid.appendChild(node);
+    }
+
+    function addCards() {
+        card("oqBookingsCard", "📋", "My requests", "Follow your service requests and review providers.", "Open my requests",
+            function () { T.open("mybookings"); });
+        card("oqGuideCard", "🛡️", "Safety and rules", "Stay safe from scams and learn the community rules.", "Read the guide",
+            function () { T.open("guide"); });
+    }
+
+    /* ---------- 5. admin: this week's numbers ---------- */
+
+    function growthPanel() {
+
+        let panel = document.getElementById("oqGrowthPanel");
+        if (panel) return panel;
+
+        const grid = document.querySelector("#adminDashboard .admin-stats-grid");
+        if (!grid) return null;
+
+        panel = el("div", "admin-panel", "");
+        panel.id = "oqGrowthPanel";
+        grid.parentNode.insertBefore(panel, grid.nextSibling);
+
+        return panel;
+    }
+
+    async function loadGrowth() {
+
+        const panel = growthPanel();
+        if (!panel) return;
+
+        panel.replaceChildren(el("p", "oq-note", "Loading this week’s numbers…"));
+
+        const result = await supabaseClient.rpc("admin_growth_stats");
+
+        panel.replaceChildren();
+
+        const head = el("div", "admin-panel-header", "");
+        const title = el("div", "", "");
+        title.appendChild(el("h3", "", "📈 This week"));
+        title.appendChild(el("p", "", "Last 7 days compared with the 7 days before."));
+        head.appendChild(title);
+
+        const refresh = el("button", "btn btn-outline", "Refresh");
+        refresh.type = "button";
+        refresh.addEventListener("click", loadGrowth);
+        head.appendChild(refresh);
+
+        panel.appendChild(head);
+
+        if (result.error) {
+            panel.appendChild(el("p", "oq-note", isMissing(result.error)
+                ? "Run oqavira-trust-and-growth.sql in Supabase to see weekly numbers."
+                : friendlyError(result.error, "Could not load the numbers.")));
+            return;
+        }
+
+        const grid = el("div", "oq-growth-grid", "");
+
+        (result.data || []).forEach(function (row) {
+
+            const now = Number(row.this_week) || 0;
+            const before = Number(row.last_week) || 0;
+
+            let change = "no change";
+            let tone = "flat";
+
+            if (now > before) {
+                tone = "up";
+                change = before === 0 ? "new activity" : "▲ " + Math.round(((now - before) / before) * 100) + "%";
+            } else if (now < before) {
+                tone = "down";
+                change = "▼ " + Math.round(((before - now) / before) * 100) + "%";
+            }
+
+            const tile = el("div", "oq-growth-tile", "");
+            tile.appendChild(el("span", "oq-growth-label", row.metric));
+            tile.appendChild(el("strong", "oq-growth-number", String(now)));
+            tile.appendChild(el("span", "oq-growth-change " + tone, change));
+            tile.appendChild(el("small", "", "Total: " + row.total));
+            grid.appendChild(tile);
+        });
+
+        panel.appendChild(grid);
+    }
+
+    function wireAdmin() {
+
+        const open = document.getElementById("openAdminDashboard");
+        if (open && !open.dataset.oqGrowth) {
+            open.dataset.oqGrowth = "1";
+            open.addEventListener("click", function () { setTimeout(loadGrowth, 300); });
+        }
+
+        const nav = document.querySelector('#adminDashboard .admin-nav-link[href="#adminOverview"]');
+        if (nav && !nav.dataset.oqGrowth) {
+            nav.dataset.oqGrowth = "1";
+            nav.addEventListener("click", function () { setTimeout(loadGrowth, 200); });
+        }
+    }
+
+    function boot() { addCards(); wireAdmin(); }
+
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+
+    setTimeout(boot, 1500);
+
+})();
+
+
+/* =========================================================
+   OQAVIRA ADMIN TOOLS
+   User manager, reviews, announcements, broadcast, banned words,
+   repeat offenders, activity log, CSV export, approvals overview.
+   Needs oqavira-admin-tools.sql (the screens tell you if it is missing).
+   ========================================================= */
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+    const say = function (text) { T.toast(text); };
+
+    function isMissing(error) {
+        return !!error && /PGRST202|42883|Could not find|does not exist/i.test(String(error.code) + " " + String(error.message));
+    }
+
+    function friendly(error, fallback) {
+        const text = String((error && error.message) || "");
+        return /^OQAVIRA:/.test(text) ? text.replace(/^OQAVIRA:\s*/, "") : (fallback || "Something went wrong.");
+    }
+
+    function when(iso) {
+        try {
+            return new Date(iso).toLocaleString("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+        } catch (e) { return ""; }
+    }
+
+    async function call(name, args) {
+        const result = await supabaseClient.rpc(name, args || {});
+        if (result.error) throw result.error;
+        return result.data;
+    }
+
+    function missingNote() {
+        return el("p", "oq-note", "Run oqavira-admin-tools.sql in Supabase once to switch this tool on.");
+    }
+
+    function showError(box, error, fallback) {
+        box.replaceChildren(isMissing(error) ? missingNote() : el("p", "oq-note", friendly(error, fallback)));
+    }
+
+    function button(label, cls, onClick) {
+        const b = el("button", cls || "btn btn-outline", label);
+        b.type = "button";
+        b.addEventListener("click", onClick);
+        return b;
+    }
+
+    function input(placeholder, type) {
+        const i = document.createElement("input");
+        i.type = type || "text";
+        i.placeholder = placeholder || "";
+        i.className = "oq-at-input";
+        return i;
+    }
+
+    function area(placeholder, max) {
+        const a = document.createElement("textarea");
+        a.rows = 3;
+        a.placeholder = placeholder || "";
+        if (max) a.maxLength = max;
+        a.className = "oq-at-input";
+        return a;
+    }
+
+    function select(options) {
+        const s = document.createElement("select");
+        s.className = "oq-at-input";
+        options.forEach(function (o) {
+            const opt = el("option", "", o[1]);
+            opt.value = o[0];
+            s.appendChild(opt);
+        });
+        return s;
+    }
+
+    function labelled(text, control) {
+        const wrap = el("label", "oq-at-field", "");
+        wrap.appendChild(el("span", "", text));
+        wrap.appendChild(control);
+        return wrap;
+    }
+
+    function card(title, lines) {
+        const c = el("div", "oq-at-card", "");
+        if (title) c.appendChild(el("strong", "", title));
+        (lines || []).forEach(function (line) { if (line) c.appendChild(el("p", "oq-at-line", line)); });
+        return c;
+    }
+
+    function csvCell(value) {
+        if (value === null || value === undefined) return "";
+        let text = typeof value === "object" ? JSON.stringify(value) : String(value);
+        if (/^[=+\-@]/.test(text)) text = "'" + text;           // stops spreadsheet formulas
+        return '"' + text.replace(/"/g, '""') + '"';
+    }
+
+    function downloadCsv(name, rows) {
+
+        if (!rows.length) { say("Nothing to export yet."); return; }
+
+        const columns = [];
+        rows.forEach(function (row) {
+            Object.keys(row).forEach(function (key) { if (columns.indexOf(key) < 0) columns.push(key); });
+        });
+
+        const lines = [columns.map(csvCell).join(",")];
+        rows.forEach(function (row) {
+            lines.push(columns.map(function (key) { return csvCell(row[key]); }).join(","));
+        });
+
+        const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    }
+
+    /* ---------- screen with tabs ---------- */
+
+    /* third item: who may see it (a = admin, m = moderator) */
+    const TABS = [
+        ["overview",  "Overview",  "am"],
+        ["users",     "Users",     "am"],
+        ["reviews",   "Reviews",   "am"],
+        ["announce",  "Announce",  "a"],
+        ["broadcast", "Broadcast", "a"],
+        ["words",     "Words",     "am"],
+        ["offenders", "Offenders", "am"],
+        ["userreports", "People", "am"],
+        ["messaging", "Messaging", "am"],
+        ["team",      "Team",      "a"],
+        ["activity",  "Activity",  "a"],
+        ["export",    "Export",    "a"]
+    ];
+
+    let roleCache = { user: null, role: null };
+
+    async function staffRole() {
+        try {
+            const auth = await supabaseClient.auth.getSession();
+            const id = auth && auth.data && auth.data.session && auth.data.session.user && auth.data.session.user.id;
+            if (!id) return null;
+            if (roleCache.user === id) return roleCache.role;
+            const result = await supabaseClient.rpc("oq_staff_role");
+            roleCache = { user: id, role: result.error ? null : (result.data || null) };
+            return roleCache.role;
+        } catch (e) { return null; }
+    }
+    window.oqStaffRole = staffRole;
+
+    const views = {};
+    let activeTab = "overview";
+
+    T.register("admintools", {
+        title: "Admin tools",
+        tagline: "Manage people, content and messages",
+        open: async function (body) {
+
+            body.replaceChildren(el("p", "oq-note", "Loading…"));
+            const role = await staffRole();
+            if (!role) { body.replaceChildren(el("p", "oq-note", "This area is for the OQAVIRA team.")); return; }
+            const flag = role === "admin" ? "a" : "m";
+            if (TABS.every(function (t) { return t[0] !== activeTab || t[2].indexOf(flag) < 0; }) === false) { /* tab allowed */ } else { activeTab = "overview"; }
+
+            const bar = el("div", "oq-at-tabs", "");
+            const stage = el("div", "oq-at-stage", "");
+
+            function show(id) {
+                activeTab = id;
+                Array.prototype.forEach.call(bar.children, function (b) {
+                    b.classList.toggle("active", b.dataset.tab === id);
+                });
+                stage.replaceChildren(el("p", "oq-note", "Loading…"));
+                Promise.resolve(views[id](stage, show)).catch(function (error) {
+                    console.error("Admin tool error:", error);
+                    showError(stage, error, "Could not load this tool.");
+                });
+            }
+
+            TABS.filter(function (t) { return t[2].indexOf(flag) >= 0; }).forEach(function (tab) {
+                const b = el("button", "oq-at-tab", tab[1]);
+                b.type = "button";
+                b.dataset.tab = tab[0];
+                b.addEventListener("click", function () { show(tab[0]); });
+                bar.appendChild(b);
+            });
+
+            body.replaceChildren(bar, stage);
+            show(activeTab);
+        }
+    });
+
+    /* ---------- overview + approvals ---------- */
+
+    function goToAdminSection(hash) {
+        T.close();
+        setTimeout(function () {
+            const open = document.getElementById("openAdminDashboard");
+            const dash = document.getElementById("adminDashboard");
+            if (open && dash && dash.classList.contains("hidden")) open.click();
+            setTimeout(function () {
+                const link = document.querySelector('#adminDashboard .admin-nav-link[href="' + hash + '"]');
+                if (link) link.click();
+            }, 250);
+        }, 120);
+    }
+
+    views.overview = async function (box, show) {
+
+        const counts = await call("admin_pending_counts");
+        box.replaceChildren();
+
+        box.appendChild(el("h3", "oq-at-h", "Waiting for you"));
+
+        const items = [
+            ["businesses", "Businesses to approve", "#adminBusinesses"],
+            ["jobs", "Jobs to approve", "#adminJobs"],
+            ["services", "Services to approve", "#adminServices"],
+            ["reports", "Open reports", "#adminReports"],
+            ["story_group_reports", "Story and group reports", null],
+            ["user_reports", "Reports about people", "userreports"],
+            ["flagged_words", "Flagged by banned words", "words"]
+        ];
+
+        const grid = el("div", "oq-at-grid", "");
+        let any = false;
+
+        items.forEach(function (item) {
+            const n = counts && counts[item[0]];
+            if (n === null || n === undefined) return;        // that table is not in this database
+            if (roleCache.role !== "admin" && item[2] && item[2] !== "words" && item[2] !== "userreports") return;
+            any = true;
+            const tile = el("button", "oq-at-tile" + (Number(n) > 0 ? " hot" : ""), "");
+            tile.type = "button";
+            tile.appendChild(el("strong", "", String(n)));
+            tile.appendChild(el("span", "", item[1]));
+            tile.addEventListener("click", function () {
+                if (item[2] === "words" || item[2] === "userreports") show(item[2]);
+                else if (item[2]) goToAdminSection(item[2]);
+                else if (typeof T.open === "function") { T.close(); setTimeout(function () { T.open("restricted"); }, 120); }
+            });
+            grid.appendChild(tile);
+        });
+
+        box.appendChild(any ? grid : el("p", "oq-note", "Nothing is waiting."));
+
+        box.appendChild(el("h3", "oq-at-h", "Quick actions"));
+        const row = el("div", "oq-at-actions", "");
+        if (roleCache.role === "admin") {
+            row.appendChild(button("📣 Post announcement", "btn btn-outline", function () { show("announce"); }));
+            row.appendChild(button("🔔 Send broadcast", "btn btn-outline", function () { show("broadcast"); }));
+        }
+        row.appendChild(button("👥 Find a user", "btn btn-outline", function () { show("users"); }));
+        row.appendChild(button("🚨 Repeat offenders", "btn btn-outline", function () { show("offenders"); }));
+        box.appendChild(row);
+
+        if (roleCache.role === "admin") {
+            box.appendChild(el("p", "oq-note",
+                "Provider verification, role requests and the admin team are in the Admin Centre menu on the left."));
+        } else {
+            box.appendChild(el("p", "oq-note", "You are a moderator: you can handle reviews, banned words, reports and restrictions."));
+        }
+    };
+
+    /* ---------- messaging status ---------- */
+
+    views.messaging = async function (box) {
+
+        const status = await call("admin_messaging_status");
+        box.replaceChildren();
+
+        const grid = el("div", "oq-at-grid", "");
+        [["total_users", "People registered"], ["with_secure_chat", "Ready to receive messages"],
+         ["without_secure_chat", "Not set up yet"]].forEach(function (item, i) {
+            const tile = el("div", "oq-at-tile" + (i === 2 && Number(status[item[0]]) > 0 ? " hot" : ""), "");
+            tile.appendChild(el("strong", "", String(status[item[0]])));
+            tile.appendChild(el("span", "", item[1]));
+            grid.appendChild(tile);
+        });
+        box.appendChild(grid);
+
+        box.appendChild(el("p", "oq-note",
+            "People who are not set up cannot receive new messages. They fix it by logging in once on their phone and tapping Dashboard, Messaging check, Repair messaging."));
+
+        if (roleCache.role === "admin" && Number(status.without_secure_chat) > 0) {
+            box.appendChild(button("🔔 Remind everyone who is not set up", "btn btn-gold oq-at-wide", async function () {
+                if (!window.confirm("Send a reminder notification to " + status.without_secure_chat + " people?")) return;
+                try { const n = await call("admin_notify_no_secure_chat"); say("Reminder sent to " + n + " people."); }
+                catch (e) { say(friendly(e)); }
+            }));
+        }
+
+        box.appendChild(el("h3", "oq-at-h", "Not set up yet"));
+        const rows = await call("admin_users_without_secure_chat", { p_limit: 40 });
+        if (!rows.length) { box.appendChild(el("p", "oq-note", "Everyone is ready. 🎉")); return; }
+        rows.forEach(function (u) {
+            box.appendChild(card(u.name, ["Joined " + when(u.joined) + (u.last_seen ? " · last seen " + when(u.last_seen) : " · never logged in")]));
+        });
+    };
+
+    /* ---------- team: moderators ---------- */
+
+    views.team = async function (box) {
+
+        const search = input("Search a person to make moderator");
+        const found = el("div", "oq-at-list", "");
+        const list = el("div", "oq-at-list", "");
+
+        async function loadTeam() {
+            const rows = await call("admin_list_moderators");
+            list.replaceChildren();
+            if (!rows.length) { list.appendChild(el("p", "oq-note", "No moderators yet.")); return; }
+            rows.forEach(function (m) {
+                const c = card(m.name, ["Moderator since " + when(m.added_at)]);
+                c.appendChild(button("Remove", "btn btn-danger", async function () {
+                    try { await call("admin_set_moderator", { p_user_id: m.user_id, p_on: false }); loadTeam(); }
+                    catch (e) { say(friendly(e)); }
+                }));
+                list.appendChild(c);
+            });
+        }
+
+        async function run() {
+            if (search.value.trim().length < 2) return;
+            try {
+                const rows = await call("admin_find_users", { p_q: search.value.trim(), p_limit: 8 });
+                found.replaceChildren();
+                rows.forEach(function (u) {
+                    const row = el("button", "oq-at-row", "");
+                    row.type = "button";
+                    const text = el("span", "oq-at-rowtext", "");
+                    text.appendChild(el("strong", "", u.name));
+                    text.appendChild(el("small", "", u.email || ""));
+                    row.append(text, el("span", "oq-at-go", "＋"));
+                    row.addEventListener("click", async function () {
+                        if (!window.confirm("Make " + u.name + " a moderator?")) return;
+                        try { await call("admin_set_moderator", { p_user_id: u.user_id, p_on: true }); found.replaceChildren(); search.value = ""; say(u.name + " is now a moderator."); loadTeam(); }
+                        catch (e) { say(friendly(e)); }
+                    });
+                    found.appendChild(row);
+                });
+            } catch (e) { say(friendly(e)); }
+        }
+
+        const wrap = el("div", "oq-at-searchrow", "");
+        wrap.append(search, button("Search", "btn btn-gold", run));
+        search.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); run(); } });
+
+        box.replaceChildren(
+            el("p", "oq-note", "Moderators can handle reviews, banned words, reports and restrictions. They cannot see emails, exports, broadcasts or the admin team."),
+            wrap, found, el("h3", "oq-at-h", "Your moderators"), list);
+        await loadTeam();
+    };
+
+    /* ---------- users ---------- */
+
+    async function restrictDialog(userId, name, restricted, after) {
+        if (restricted) {
+            try { await call("admin_unban_user", { p_user_id: userId }); say(name + " can post again."); after(); }
+            catch (e) { say(friendly(e)); }
+            return;
+        }
+        const reason = await askAdminReason({
+            title: "Restrict " + name + "?",
+            message: "They will not be able to post or comment in the community.",
+            confirmText: "Restrict", danger: true,
+            quick: ["Spam", "Scam attempt", "Abusive language"], required: false
+        });
+        if (reason === null) return;
+        try { await call("admin_ban_user", { p_user_id: userId, p_reason: reason || null }); say(name + " is restricted."); after(); }
+        catch (e) { say(friendly(e)); }
+    }
+
+    async function userDetail(box, userId, back) {
+
+        box.replaceChildren(el("p", "oq-note", "Loading…"));
+        const d = await call("admin_user_overview", { p_user_id: userId });
+        if (!d) { box.replaceChildren(el("p", "oq-note", "This user was not found.")); return; }
+
+        box.replaceChildren();
+        box.appendChild(button("← All users", "oq-at-back", back));
+
+        const head = el("div", "oq-at-userhead", "");
+        head.appendChild(el("h3", "", d.name || "Member"));
+        if (d.email) head.appendChild(el("p", "oq-at-line", d.email));
+        head.appendChild(el("p", "oq-at-line",
+            "Joined " + (d.joined ? new Date(d.joined).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }) : "—") +
+            (d.last_seen ? " · last seen " + when(d.last_seen) : "")));
+        if ((d.roles || []).length) head.appendChild(el("p", "oq-at-line", "Roles: " + d.roles.join(", ").replace(/_/g, " ")));
+        if (d.restricted) head.appendChild(el("p", "oq-at-warn", "🚫 Restricted" + (d.restricted_reason ? ": " + d.restricted_reason : "")));
+        box.appendChild(head);
+
+        const stats = [
+            ["Posts", d.posts], ["Comments", d.comments], ["Stories", d.stories], ["Groups", d.groups_owned],
+            ["Requests made", d.requests_made], ["Requests received", d.requests_received],
+            ["Reviews given", d.reviews_given], ["Reviews received", d.reviews_received],
+            ["Rating", d.avg_rating ? "★ " + d.avg_rating : "—"],
+            ["Reports against", d.reports_against], ["Flagged words", d.flagged_words]
+        ];
+
+        const grid = el("div", "oq-at-grid small", "");
+        stats.forEach(function (s) {
+            if (s[1] === null || s[1] === undefined) return;
+            const tile = el("div", "oq-at-tile" + ((s[0] === "Reports against" || s[0] === "Flagged words") && Number(s[1]) > 0 ? " hot" : ""), "");
+            tile.appendChild(el("strong", "", String(s[1])));
+            tile.appendChild(el("span", "", s[0]));
+            grid.appendChild(tile);
+        });
+        box.appendChild(grid);
+
+        const actions = el("div", "oq-at-actions", "");
+        actions.appendChild(button(d.restricted ? "✅ Allow posting again" : "🚫 Restrict", d.restricted ? "btn btn-outline" : "btn btn-danger",
+            function () { restrictDialog(userId, d.name, d.restricted, function () { userDetail(box, userId, back); }); }));
+        actions.appendChild(button("👤 Public profile", "btn btn-outline", function () {
+            T.close();
+            if (typeof window.oqOpenProfile === "function") setTimeout(function () { window.oqOpenProfile(userId, d.name); }, 120);
+        }));
+        actions.appendChild(button("💬 Message", "btn btn-outline", function () {
+            T.close();
+            if (typeof window.oqMessageUser === "function") setTimeout(function () { window.oqMessageUser(userId, d.name); }, 120);
+        }));
+        box.appendChild(actions);
+    }
+
+    views.users = async function (box) {
+
+        const search = input("Search by name or email");
+        const list = el("div", "oq-at-list", "");
+        const detail = el("div", "", "");
+
+        function showList() { detail.replaceChildren(); search.parentNode.classList.remove("hidden"); list.classList.remove("hidden"); }
+
+        async function run() {
+            list.replaceChildren(el("p", "oq-note", "Searching…"));
+            try {
+                const rows = await call("admin_find_users", { p_q: search.value.trim(), p_limit: 25 });
+                list.replaceChildren();
+                if (!rows.length) { list.appendChild(el("p", "oq-note", "No users found.")); return; }
+                rows.forEach(function (u) {
+                    const row = el("button", "oq-at-row", "");
+                    row.type = "button";
+                    const text = el("span", "oq-at-rowtext", "");
+                    text.appendChild(el("strong", "", u.name));
+                    text.appendChild(el("small", "", (u.email || "") + (u.is_restricted ? " · 🚫 restricted" : "")));
+                    row.appendChild(text);
+                    row.appendChild(el("span", "oq-at-go", "›"));
+                    row.addEventListener("click", function () {
+                        search.parentNode.classList.add("hidden");
+                        list.classList.add("hidden");
+                        userDetail(detail, u.user_id, showList).catch(function (e) { showError(detail, e, "Could not load this user."); });
+                    });
+                    list.appendChild(row);
+                });
+            } catch (e) { showError(list, e, "Search failed."); }
+        }
+
+        const wrap = el("div", "oq-at-searchrow", "");
+        wrap.appendChild(search);
+        wrap.appendChild(button("Search", "btn btn-gold", run));
+        search.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); run(); } });
+
+        box.replaceChildren(wrap, list, detail);
+        await run();
+    };
+
+    /* ---------- reviews ---------- */
+
+    views.reviews = async function (box) {
+
+        let maxRating = 5;
+        const chips = el("div", "oq-at-chips", "");
+        const watch = el("div", "", "");
+        const list = el("div", "oq-at-list", "");
+
+        async function load() {
+            list.replaceChildren(el("p", "oq-note", "Loading…"));
+            try {
+                const rows = await call("admin_list_reviews", { p_max_rating: maxRating, p_limit: 60 });
+                list.replaceChildren();
+                if (!rows.length) { list.appendChild(el("p", "oq-note", "No reviews here.")); return; }
+                rows.forEach(function (r) {
+                    const c = el("div", "oq-at-card", "");
+                    c.appendChild(el("div", "oq-review-stars", "★".repeat(r.rating) + "☆".repeat(5 - r.rating)));
+                    if (r.comment) c.appendChild(el("p", "", r.comment));
+                    c.appendChild(el("small", "", r.reviewer_name + " → " + r.provider_name +
+                        (r.service_title ? " · " + r.service_title : "") + " · " + when(r.created_at)));
+                    c.appendChild(button("Remove review", "btn btn-danger", async function () {
+                        const reason = await askAdminReason({
+                            title: "Remove this review?", message: "It will disappear from the provider's rating.",
+                            confirmText: "Remove", danger: true, quick: ["Fake review", "Abusive language", "Not about the service"]
+                        });
+                        if (reason === null) return;
+                        try { await call("admin_delete_review", { p_id: r.id, p_reason: reason }); say("Review removed."); load(); loadWatch(); }
+                        catch (e) { say(friendly(e)); }
+                    }));
+                    list.appendChild(c);
+                });
+            } catch (e) { showError(list, e, "Could not load reviews."); }
+        }
+
+        async function loadWatch() {
+            try {
+                const rows = await call("admin_flagged_providers");
+                watch.replaceChildren();
+                if (!rows.length) return;
+                watch.appendChild(el("h3", "oq-at-h", "Providers to watch"));
+                rows.forEach(function (p) {
+                    const c = card(p.provider_name, ["★ " + p.avg_rating + " from " + p.review_count + " reviews · " + p.low_count + " low ratings"]);
+                    c.classList.add("warn");
+                    c.appendChild(button("Open", "btn btn-outline", function () {
+                        T.close();
+                        if (typeof window.oqOpenProfile === "function") setTimeout(function () { window.oqOpenProfile(p.provider_id, p.provider_name); }, 120);
+                    }));
+                    watch.appendChild(c);
+                });
+            } catch (e) { /* the list below shows the message */ }
+        }
+
+        [[5, "All"], [2, "1–2 stars"], [3, "Up to 3 stars"]].forEach(function (c) {
+            const chip = el("button", "oq-at-chip" + (c[0] === maxRating ? " active" : ""), c[1]);
+            chip.type = "button";
+            chip.addEventListener("click", function () {
+                maxRating = c[0];
+                Array.prototype.forEach.call(chips.children, function (x) { x.classList.toggle("active", x === chip); });
+                load();
+            });
+            chips.appendChild(chip);
+        });
+
+        box.replaceChildren(watch, chips, list);
+        loadWatch();
+        await load();
+    };
+
+    /* ---------- announcements ---------- */
+
+    views.announce = async function (box) {
+
+        const title = input("Title (for example: Maintenance tonight)");
+        title.maxLength = 80;
+        const text = area("Message (optional)", 300);
+        const kind = select([["info", "ℹ️ Information"], ["warning", "⚠️ Warning"], ["success", "✅ Good news"]]);
+        const days = select([["1", "1 day"], ["3", "3 days"], ["7", "7 days"], ["30", "30 days"], ["0", "Until I switch it off"]]);
+        days.value = "7";
+        const list = el("div", "oq-at-list", "");
+
+        async function load() {
+            try {
+                const rows = await call("admin_list_announcements");
+                list.replaceChildren();
+                if (!rows.length) { list.appendChild(el("p", "oq-note", "No announcements yet.")); return; }
+                rows.forEach(function (a) {
+                    const live = a.is_active && (!a.expires_at || new Date(a.expires_at) > new Date());
+                    const c = card(a.title, [a.body, (live ? "🟢 Showing now" : "⚪ Not showing") + " · " + when(a.created_at)]);
+                    c.appendChild(button(a.is_active ? "Switch off" : "Switch on", "btn btn-outline", async function () {
+                        try { await call("admin_announcement_toggle", { p_id: a.id, p_active: !a.is_active }); load(); if (window.OqAnnounce) window.OqAnnounce.refresh(); }
+                        catch (e) { say(friendly(e)); }
+                    }));
+                    c.appendChild(button("Delete", "btn btn-danger", async function () {
+                        try { await call("admin_announcement_delete", { p_id: a.id }); load(); if (window.OqAnnounce) window.OqAnnounce.refresh(); }
+                        catch (e) { say(friendly(e)); }
+                    }));
+                    list.appendChild(c);
+                });
+            } catch (e) { showError(list, e, "Could not load announcements."); }
+        }
+
+        const post = button("Post announcement", "btn btn-gold oq-at-wide", async function () {
+            try {
+                await call("admin_announcement_save", {
+                    p_title: title.value, p_body: text.value, p_kind: kind.value, p_days: Number(days.value)
+                });
+                title.value = ""; text.value = "";
+                say("Announcement is live.");
+                load();
+                if (window.OqAnnounce) window.OqAnnounce.refresh();
+            } catch (e) { say(isMissing(e) ? "Run oqavira-admin-tools.sql first." : friendly(e)); }
+        });
+
+        box.replaceChildren(
+            el("p", "oq-note", "Shows as a banner at the top of OQAVIRA for everyone, even before they log in."),
+            labelled("Title", title), labelled("Message", text), labelled("Style", kind), labelled("Show for", days), post,
+            el("h3", "oq-at-h", "Your announcements"), list);
+        await load();
+    };
+
+    /* ---------- broadcast ---------- */
+
+    views.broadcast = async function (box) {
+
+        const title = input("Title");
+        title.maxLength = 80;
+        const text = area("Message (300 characters at most)", 300);
+        const audience = select([
+            ["all", "Everyone"], ["customer", "Customers"], ["job_seeker", "Job seekers"],
+            ["service_provider", "Service providers"], ["employer", "Employers"], ["business_owner", "Business owners"]
+        ]);
+        const list = el("div", "oq-at-list", "");
+
+        async function load() {
+            try {
+                const rows = await call("admin_list_broadcasts");
+                list.replaceChildren();
+                if (!rows.length) { list.appendChild(el("p", "oq-note", "Nothing sent yet.")); return; }
+                rows.forEach(function (b) {
+                    list.appendChild(card(b.title, [b.body, "To " + b.audience.replace(/_/g, " ") + " · " + b.sent_count + " people · " + when(b.created_at)]));
+                });
+            } catch (e) { showError(list, e, "Could not load the history."); }
+        }
+
+        const send = button("Send notification", "btn btn-gold oq-at-wide", async function () {
+            if (!window.confirm("Send this to " + audience.options[audience.selectedIndex].text.toLowerCase() + "? It cannot be taken back.")) return;
+            try {
+                const n = await call("admin_broadcast", { p_title: title.value, p_body: text.value, p_audience: audience.value });
+                title.value = ""; text.value = "";
+                say("Sent to " + n + " people.");
+                load();
+            } catch (e) { say(isMissing(e) ? "Run oqavira-admin-tools.sql first." : friendly(e)); }
+        });
+
+        box.replaceChildren(
+            el("p", "oq-note", "People see it in their 🔔 notifications. You can send 5 a day."),
+            labelled("Send to", audience), labelled("Title", title), labelled("Message", text), send,
+            el("h3", "oq-at-h", "Sent before"), list);
+        await load();
+    };
+
+    /* ---------- banned words ---------- */
+
+    views.words = async function (box) {
+
+        const word = input("Word or phrase");
+        word.maxLength = 40;
+        const action = select([["block", "Block the post"], ["flag", "Allow, but tell me"]]);
+        const flagged = el("div", "oq-at-list", "");
+        const list = el("div", "oq-at-list", "");
+
+        async function loadWords() {
+            try {
+                const rows = await call("admin_list_banned_words");
+                list.replaceChildren();
+                if (!rows.length) { list.appendChild(el("p", "oq-note", "No words yet. Try “send money first”.")); return; }
+                const wrap = el("div", "oq-at-chips", "");
+                rows.forEach(function (w) {
+                    const chip = el("button", "oq-at-chip word" + (w.action === "block" ? " block" : ""), w.word + "  ✕");
+                    chip.type = "button";
+                    chip.title = (w.action === "block" ? "Blocks the post" : "Flags the post") + " — tap to remove";
+                    chip.addEventListener("click", async function () {
+                        try { await call("admin_remove_banned_word", { p_id: w.id }); loadWords(); }
+                        catch (e) { say(friendly(e)); }
+                    });
+                    wrap.appendChild(chip);
+                });
+                list.appendChild(wrap);
+                list.appendChild(el("small", "oq-note", "Red = blocked, gold = flagged for you. Tap a word to remove it."));
+            } catch (e) { showError(list, e, "Could not load the list."); }
+        }
+
+        async function loadFlagged() {
+            try {
+                const rows = await call("admin_list_flagged", { p_limit: 40 });
+                flagged.replaceChildren();
+                if (!rows.length) { flagged.appendChild(el("p", "oq-note", "Nothing flagged.")); return; }
+                rows.forEach(function (f) {
+                    const c = card(f.user_name + " · " + f.content_type, ["Word: “" + f.word + "”", f.snippet, when(f.created_at)]);
+                    c.appendChild(button("Mark as checked", "btn btn-outline", async function () {
+                        try { await call("admin_resolve_flagged", { p_id: f.id }); loadFlagged(); }
+                        catch (e) { say(friendly(e)); }
+                    }));
+                    flagged.appendChild(c);
+                });
+            } catch (e) { flagged.replaceChildren(); }
+        }
+
+        const add = button("Add to list", "btn btn-gold oq-at-wide", async function () {
+            try {
+                await call("admin_add_banned_word", { p_word: word.value, p_action: action.value });
+                word.value = "";
+                loadWords();
+            } catch (e) { say(isMissing(e) ? "Run oqavira-admin-tools.sql first." : friendly(e)); }
+        });
+
+        box.replaceChildren(
+            el("p", "oq-note", "Posts, comments, stories and group names are checked. Admins are never blocked."),
+            labelled("Word or phrase", word), labelled("What to do", action), add,
+            el("h3", "oq-at-h", "Your list"), list,
+            el("h3", "oq-at-h", "Flagged for you"), flagged);
+        await loadWords();
+        loadFlagged();
+    };
+
+    /* ---------- reports about people ---------- */
+
+    views.userreports = async function (box) {
+
+        let status = "open";
+        const chips = el("div", "oq-at-chips", "");
+        const list = el("div", "oq-at-list", "");
+
+        async function load() {
+            list.replaceChildren(el("p", "oq-note", "Loading…"));
+            try {
+                const rows = await call("admin_list_user_reports", { p_status: status });
+                list.replaceChildren();
+                if (!rows.length) { list.appendChild(el("p", "oq-note", status === "open" ? "No open reports about people. 🎉" : "Nothing here.")); return; }
+                rows.forEach(function (r) {
+                    const c = card(r.reported_name, [
+                        "Reason: " + r.reason + (r.details && r.details !== r.reason ? " — " + r.details : ""),
+                        "Reported by " + r.reporter_name + " · " + when(r.created_at),
+                        r.report_count + " report" + (Number(r.report_count) === 1 ? "" : "s") + " about this person" + (r.is_restricted ? " · 🚫 restricted" : "")
+                    ]);
+                    if (Number(r.report_count) > 1) c.classList.add("warn");
+                    if (status === "open") {
+                        if (!r.is_restricted) c.appendChild(button("Restrict", "btn btn-danger", async function () {
+                            try { await call("admin_resolve_user_report", { p_id: r.id, p_action: "restrict" }); say(r.reported_name + " is restricted."); load(); }
+                            catch (e) { say(friendly(e)); }
+                        }));
+                        c.appendChild(button("Mark as checked", "btn btn-outline", async function () {
+                            try { await call("admin_resolve_user_report", { p_id: r.id, p_action: "checked" }); load(); }
+                            catch (e) { say(friendly(e)); }
+                        }));
+                        c.appendChild(button("Dismiss", "btn btn-outline", async function () {
+                            try { await call("admin_resolve_user_report", { p_id: r.id, p_action: "dismiss" }); load(); }
+                            catch (e) { say(friendly(e)); }
+                        }));
+                    }
+                    c.appendChild(button("Public profile", "btn btn-outline", function () {
+                        T.close();
+                        if (typeof window.oqOpenProfile === "function") setTimeout(function () { window.oqOpenProfile(r.reported_id, r.reported_name); }, 120);
+                    }));
+                    list.appendChild(c);
+                });
+            } catch (e) { showError(list, e, "Could not load the reports."); }
+        }
+
+        [["open", "Open"], ["checked", "Checked"], ["dismissed", "Dismissed"]].forEach(function (c) {
+            const chip = el("button", "oq-at-chip" + (c[0] === status ? " active" : ""), c[1]);
+            chip.type = "button";
+            chip.addEventListener("click", function () {
+                status = c[0];
+                Array.prototype.forEach.call(chips.children, function (x) { x.classList.toggle("active", x === chip); });
+                load();
+            });
+            chips.appendChild(chip);
+        });
+
+        box.replaceChildren(
+            el("p", "oq-note", "Reports members sent about other people from chats and profiles. Private messages are encrypted, so reports describe behaviour, not message text."),
+            chips, list);
+        await load();
+    };
+
+    /* ---------- repeat offenders ---------- */
+
+    views.offenders = async function (box) {
+
+        let min = 2;
+        const chips = el("div", "oq-at-chips", "");
+        const list = el("div", "oq-at-list", "");
+
+        async function load() {
+            list.replaceChildren(el("p", "oq-note", "Loading…"));
+            try {
+                const rows = await call("admin_repeat_offenders", { p_min: min });
+                list.replaceChildren();
+                if (!rows.length) { list.appendChild(el("p", "oq-note", "Nobody has " + min + " or more reports in the last 90 days. 🎉")); return; }
+                rows.forEach(function (u) {
+                    const c = card(u.user_name, [u.report_count + " reports or flags · last " + when(u.last_report) + (u.is_restricted ? " · 🚫 restricted" : "")]);
+                    c.classList.add("warn");
+                    if (!u.is_restricted) {
+                        c.appendChild(button("Restrict", "btn btn-danger", function () { restrictDialog(u.user_id, u.user_name, false, load); }));
+                    }
+                    c.appendChild(button("Public profile", "btn btn-outline", function () {
+                        T.close();
+                        if (typeof window.oqOpenProfile === "function") setTimeout(function () { window.oqOpenProfile(u.user_id, u.user_name); }, 120);
+                    }));
+                    list.appendChild(c);
+                });
+            } catch (e) { showError(list, e, "Could not load the list."); }
+        }
+
+        [[2, "2 or more"], [3, "3 or more"], [5, "5 or more"]].forEach(function (c) {
+            const chip = el("button", "oq-at-chip" + (c[0] === min ? " active" : ""), c[1]);
+            chip.type = "button";
+            chip.addEventListener("click", function () {
+                min = c[0];
+                Array.prototype.forEach.call(chips.children, function (x) { x.classList.toggle("active", x === chip); });
+                load();
+            });
+            chips.appendChild(chip);
+        });
+
+        box.replaceChildren(
+            el("p", "oq-note", "People whose posts, stories, services and groups were reported, or caught by the banned words list, in the last 90 days."),
+            chips, list);
+        await load();
+    };
+
+    /* ---------- activity ---------- */
+
+    const LABELS = {
+        user_report_restrict: "restricted a reported person", user_report_dismiss: "dismissed a report about a person",
+        user_report_checked: "checked a report about a person", moderator_add: "added a moderator", moderator_remove: "removed a moderator",
+        restrict_user: "restricted", unrestrict_user: "allowed posting again", pin_post: "pinned a post",
+        unpin_post: "unpinned a post", delete_post: "deleted a post", delete_review: "removed a review",
+        announcement_post: "posted an announcement", announcement_on: "switched an announcement on",
+        announcement_off: "switched an announcement off", announcement_delete: "deleted an announcement",
+        broadcast: "sent a broadcast", banned_word_add: "added a banned word", banned_word_remove: "removed a banned word",
+        export_users: "exported users", export_bookings: "exported requests", export_reviews: "exported reviews", export_reports: "exported reports"
+    };
+
+    views.activity = async function (box) {
+
+        let rows = [];
+        let found = false;
+
+        try {
+            const mine = await call("admin_activity_list", { p_limit: 80 });
+            found = true;
+            mine.forEach(function (r) {
+                rows.push({ at: r.created_at, who: r.admin_name, what: LABELS[r.action] || String(r.action).replace(/_/g, " "), detail: r.detail });
+            });
+        } catch (e) { if (!isMissing(e)) throw e; }
+
+        try {
+            const old = await call("admin_list_audit");
+            found = true;
+            const names = (typeof ADM_ACTION_LABELS !== "undefined") ? ADM_ACTION_LABELS : {};
+            (old || []).forEach(function (r) {
+                rows.push({
+                    at: r.created_at, adminId: r.admin_id, who: "Admin",
+                    what: names[r.action] || String(r.action || "").replace(/_/g, " "), detail: r.reason
+                });
+            });
+        } catch (e) { /* the older log may not exist */ }
+
+        if (!found) { box.replaceChildren(missingNote()); return; }
+
+        rows.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+        rows = rows.slice(0, 100);
+
+        box.replaceChildren();
+        if (!rows.length) { box.appendChild(el("p", "oq-note", "No admin activity yet.")); return; }
+
+        rows.forEach(function (r) {
+            const row = el("div", "adm-audit-row", "");
+            const who = el("strong", "", r.who || "Admin");
+            row.append(who, el("span", "", " " + r.what + (r.detail ? " — " + r.detail : "")), el("small", "", when(r.at)));
+            if (r.adminId && typeof admName === "function") admName(r.adminId).then(function (n) { who.textContent = n; });
+            box.appendChild(row);
+        });
+    };
+
+    /* ---------- export ---------- */
+
+    views.export = async function (box) {
+
+        box.replaceChildren(el("p", "oq-note",
+            "Downloads a spreadsheet file (CSV) you can open in Excel or Google Sheets. Up to 5,000 rows. Exports are written to the activity log."));
+
+        [
+            ["users", "👥 Users", "Name, email, joined date, last seen"],
+            ["bookings", "📋 Service requests", "Every request and its status"],
+            ["reviews", "⭐ Reviews", "All ratings and comments"],
+            ["reports", "🚩 Reports", "All reports and reasons"]
+        ].forEach(function (item) {
+            const c = card(item[1], [item[2]]);
+            c.appendChild(button("Download CSV", "btn btn-outline", async function () {
+                try {
+                    const rows = await call("admin_export", { p_kind: item[0] });
+                    downloadCsv("oqavira-" + item[0] + "-" + new Date().toISOString().slice(0, 10) + ".csv", rows || []);
+                } catch (e) { say(isMissing(e) ? "Run oqavira-admin-tools.sql first." : friendly(e)); }
+            }));
+            box.appendChild(c);
+        });
+    };
+
+    /* ---------- entry points (admins only) ---------- */
+
+    async function addEntry() {
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        const adminCard = document.getElementById("oqAdminCard");
+
+        if (grid && !adminCard && !document.getElementById("oqAdminToolsCard") && !addEntry.busy) {
+            addEntry.busy = true;
+            const role = await staffRole();
+            addEntry.busy = false;
+            if (role === "moderator" && !document.getElementById("oqAdminToolsCard")) {
+                const node = el("article", "dashboard-card", "");
+                node.id = "oqAdminToolsCard";
+                node.appendChild(el("h3", "", "🛡️ Moderator tools"));
+                node.appendChild(el("p", "", "Reviews, banned words, reports and restrictions."));
+                node.appendChild(button("Open Moderator tools", "btn btn-gold", function () { T.open("admintools"); }));
+                grid.insertBefore(node, grid.firstChild);
+            }
+        }
+
+        if (grid && adminCard && !document.getElementById("oqAdminToolsCard")) {
+            const node = el("article", "dashboard-card", "");
+            node.id = "oqAdminToolsCard";
+            node.appendChild(el("h3", "", "🧰 Admin tools"));
+            node.appendChild(el("p", "", "Users, reviews, announcements, broadcast, banned words and exports."));
+            node.appendChild(button("Open Admin tools", "btn btn-gold", function () { T.open("admintools"); }));
+            grid.insertBefore(node, adminCard.nextSibling);
+        }
+
+        const nav = document.getElementById("adminNav");
+        if (nav && !document.getElementById("oqAdminToolsLink")) {
+            const link = el("a", "admin-nav-link", "🧰 Admin tools");
+            link.id = "oqAdminToolsLink";
+            link.href = "#";
+            link.addEventListener("click", function (event) { event.preventDefault(); T.open("admintools"); });
+            nav.appendChild(link);
+        }
+    }
+
+    setInterval(addEntry, 2000);
+    addEntry();
+
+    /* ---------- announcement banner (everyone) ---------- */
+
+    let bannerBox = null;
+
+    function dismissed() {
+        try { return JSON.parse(localStorage.getItem("oqDismissedNotices") || "[]"); } catch (e) { return []; }
+    }
+
+    async function paintBanner() {
+
+        let rows = [];
+        try {
+            const result = await supabaseClient.rpc("announcements_active");
+            if (result.error) return;
+            rows = result.data || [];
+        } catch (e) { return; }
+
+        const hidden = dismissed();
+        rows = rows.filter(function (r) { return hidden.indexOf(r.id) < 0; });
+
+        if (!bannerBox) {
+            bannerBox = el("div", "oq-notice-wrap", "");
+            document.body.insertBefore(bannerBox, document.body.firstChild);
+        }
+
+        bannerBox.replaceChildren();
+
+        rows.forEach(function (r) {
+            const note = el("div", "oq-notice " + (r.kind || "info"), "");
+            const text = el("div", "oq-notice-text", "");
+            text.appendChild(el("strong", "", r.title));
+            if (r.body) text.appendChild(el("span", "", r.body));
+            const close = el("button", "oq-notice-close", "✕");
+            close.type = "button";
+            close.setAttribute("aria-label", "Dismiss");
+            close.addEventListener("click", function () {
+                const list = dismissed();
+                list.push(r.id);
+                try { localStorage.setItem("oqDismissedNotices", JSON.stringify(list.slice(-30))); } catch (e) { /* fine */ }
+                note.remove();
+            });
+            note.append(text, close);
+            bannerBox.appendChild(note);
+        });
+    }
+
+    window.OqAnnounce = { refresh: paintBanner };
+
+    setTimeout(paintBanner, 1200);
+    setInterval(paintBanner, 10 * 60 * 1000);
+
+})();
+
+
+/* =========================================================
+   OQAVIRA THEME
+   White and gold (default) or Navy (like the Admin Centre).
+   The choice is remembered on this phone.
+   ========================================================= */
+(function () {
+
+    const KEY = "oqTheme";
+
+    function current() {
+        return document.documentElement.getAttribute("data-theme") === "navy" ? "navy" : "gold";
+    }
+
+    function apply(theme) {
+
+        if (theme === "navy") document.documentElement.setAttribute("data-theme", "navy");
+        else document.documentElement.removeAttribute("data-theme");
+
+        try { localStorage.setItem(KEY, theme); } catch (e) { /* private mode */ }
+
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "navy" ? "#071a31" : "#0b1f3a");
+
+        refresh();
+    }
+
+    function toggle() { apply(current() === "navy" ? "gold" : "navy"); }
+
+    function refresh() {
+
+        const navy = current() === "navy";
+
+        document.querySelectorAll(".oq-theme-btn").forEach(function (b) {
+            b.textContent = navy ? "☀️" : "🌙";
+            b.title = navy ? "Switch to white and gold" : "Switch to navy";
+            b.setAttribute("aria-label", b.title);
+        });
+
+        document.querySelectorAll(".oq-theme-choice").forEach(function (b) {
+            b.classList.toggle("on", b.dataset.theme === current());
+        });
+    }
+
+    function makeButton() {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "oq-theme-btn";
+        b.addEventListener("click", toggle);
+        return b;
+    }
+
+    function place(host, before) {
+        if (!host || host.querySelector(":scope > .oq-theme-btn")) return;
+        const b = makeButton();
+        if (before && before.parentNode === host) host.insertBefore(b, before);
+        else host.appendChild(b);
+    }
+
+    function addAppearance() {
+
+        const panel = document.getElementById("profilePanel");
+        if (!panel || panel.querySelector(".profile-appearance")) return;
+
+        const box = document.createElement("div");
+        box.className = "profile-appearance";
+
+        const title = document.createElement("h3");
+        title.textContent = "Appearance";
+        box.appendChild(title);
+
+        const row = document.createElement("div");
+        row.className = "profile-appearance-row";
+
+        [["gold", "☀️ White and gold"], ["navy", "🌙 Navy"]].forEach(function (item) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "oq-theme-choice";
+            b.dataset.theme = item[0];
+            b.textContent = item[1];
+            b.addEventListener("click", function () { apply(item[0]); });
+            row.appendChild(b);
+        });
+
+        box.appendChild(row);
+
+        const anchor = panel.querySelector(".role-management");
+        if (anchor) panel.insertBefore(box, anchor);
+        else panel.appendChild(box);
+    }
+
+    function boot() {
+
+        place(document.querySelector(".header .header-actions"), document.getElementById("loginNavBtn"));
+        place(document.querySelector("#dashboard .dashboard-welcome"));
+
+        const adminBar = document.querySelector("#adminDashboard .admin-topbar-actions");
+        if (adminBar) place(adminBar, document.getElementById("adminBackBtn"));
+
+        addAppearance();
+        refresh();
+    }
+
+    window.OqTheme = { apply: apply, toggle: toggle, current: current };
+
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+
+    setInterval(boot, 2000);
+
+})();
+
+
+/* =========================================================
+   OQAVIRA INSTALL AS APP
+   Registers the service worker and offers an Install banner.
+   ========================================================= */
+(function () {
+
+    const DISMISS_KEY = "oq_install_dismissed_v1";
+
+    const isHttp = location.protocol === "http:" || location.protocol === "https:";
+
+    if (isHttp && "serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+            navigator.serviceWorker.register("sw.js").catch(function (error) {
+                console.warn("Service worker not registered:", error);
+            });
+        });
+    }
+
+    function dismissed() {
+        try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch (e) { return false; }
+    }
+
+    function remember() {
+        try { localStorage.setItem(DISMISS_KEY, "1"); } catch (e) { /* ignore */ }
+    }
+
+    function alreadyInstalled() {
+        return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+            window.navigator.standalone === true;
+    }
+
+    function banner(message, buttonText, onInstall) {
+
+        if (document.querySelector(".oq-install")) return;
+
+        const box = document.createElement("div");
+        box.className = "oq-install";
+        box.setAttribute("role", "region");
+        box.setAttribute("aria-label", "Install OQAVIRA");
+
+        const text = document.createElement("p");
+        text.textContent = message;
+        box.appendChild(text);
+
+        if (buttonText) {
+            const yes = document.createElement("button");
+            yes.type = "button";
+            yes.className = "oq-install-yes";
+            yes.textContent = buttonText;
+            yes.addEventListener("click", function () {
+                box.remove();
+                onInstall();
+            });
+            box.appendChild(yes);
+        }
+
+        const no = document.createElement("button");
+        no.type = "button";
+        no.className = "oq-install-no";
+        no.textContent = buttonText ? "Not now" : "OK";
+        no.addEventListener("click", function () {
+            remember();
+            box.remove();
+        });
+        box.appendChild(no);
+
+        document.body.appendChild(box);
+    }
+
+    /* Android / desktop Chrome */
+    window.addEventListener("beforeinstallprompt", function (event) {
+
+        event.preventDefault();
+        if (dismissed() || alreadyInstalled()) return;
+
+        banner("Install OQAVIRA on your phone for faster access.", "Install", function () {
+            event.prompt();
+            event.userChoice.finally(remember);
+        });
+    });
+
+    window.addEventListener("appinstalled", function () {
+        remember();
+        const box = document.querySelector(".oq-install");
+        if (box) box.remove();
+    });
+
+    /* iPhone / iPad Safari has no install event, so show a hint once */
+    const ua = navigator.userAgent || "";
+    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const isSafari = /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
+
+    if (isIos && isSafari && !alreadyInstalled() && !dismissed()) {
+        window.addEventListener("load", function () {
+            setTimeout(function () {
+                banner("To install OQAVIRA, tap the Share button, then \"Add to Home Screen\".", "", null);
+            }, 4000);
+        });
+    }
+
+})();
+
+
+/* =========================================================
+   OQAVIRA PROVIDER DASHBOARD
+   A simple overview for service providers: requests, rating,
+   profile views and how complete the profile is.
+   ========================================================= */
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+
+    function when(iso) {
+        try { return new Date(iso).toLocaleDateString("en-NG", { day: "numeric", month: "short" }); }
+        catch (e) { return ""; }
+    }
+
+    let myId = null;
+
+    async function load() {
+        const result = await supabaseClient.rpc("provider_dashboard");
+        if (result.error) throw result.error;
+        return result.data;
+    }
+
+    function tile(number, label, hot) {
+        const t = el("div", "oq-at-tile" + (hot ? " hot" : ""), "");
+        t.appendChild(el("strong", "", String(number)));
+        t.appendChild(el("span", "", label));
+        return t;
+    }
+
+    const STATUS = { pending: "New", accepted: "Accepted", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled", rejected: "Declined" };
+
+    T.register("provider", {
+        title: "My business overview",
+        tagline: "How you are doing on OQAVIRA",
+        open: async function (body) {
+
+            body.replaceChildren(el("p", "oq-note", "Loading…"));
+
+            let d;
+            try { d = await load(); }
+            catch (error) {
+                const missing = error && /PGRST202|42883|Could not find|does not exist/i.test(String(error.code) + String(error.message));
+                body.replaceChildren(el("p", "oq-note", missing
+                    ? "Run oqavira-admin-tools.sql in Supabase to switch this on." : "Could not load this right now."));
+                return;
+            }
+
+            body.replaceChildren();
+
+            const grid = el("div", "oq-at-grid small", "");
+            grid.append(
+                tile(d.requests_pending, "New requests", Number(d.requests_pending) > 0),
+                tile(d.requests_active, "In progress"),
+                tile(d.requests_completed, "Completed"),
+                tile(d.rating ? "★ " + d.rating : "—", d.rating_count ? d.rating_count + " reviews" : "No reviews yet"),
+                tile(d.views_7d, "Profile views (7 days)"),
+                tile(d.views_30d, "Profile views (30 days)")
+            );
+            body.appendChild(grid);
+
+            const progress = el("div", "oq-at-card", "");
+            progress.appendChild(el("strong", "", "Profile strength: " + d.completeness + "%"));
+            const bar = el("div", "oq-progress", "");
+            const fill = el("span", "", "");
+            fill.style.width = Math.max(4, Number(d.completeness)) + "%";
+            bar.appendChild(fill);
+            progress.appendChild(bar);
+            if ((d.missing || []).length) {
+                const list = el("ul", "oq-at-todo", "");
+                d.missing.forEach(function (m) { list.appendChild(el("li", "", m)); });
+                progress.appendChild(list);
+            } else {
+                progress.appendChild(el("p", "oq-at-line", "Your profile is complete. Well done! 🎉"));
+            }
+            body.appendChild(progress);
+
+            body.appendChild(el("h3", "oq-at-h", "Latest requests"));
+            if (!(d.recent || []).length) {
+                body.appendChild(el("p", "oq-note", "No requests yet. A complete profile and a verified service bring more."));
+            } else {
+                d.recent.forEach(function (r) {
+                    const c = el("div", "oq-at-card", "");
+                    c.appendChild(el("strong", "", r.service_title || "Service request"));
+                    c.appendChild(el("p", "oq-at-line", r.customer_name + " · " + when(r.created_at) + " · " + (STATUS[r.status] || r.status)));
+                    body.appendChild(c);
+                });
+            }
+
+            const actions = el("div", "oq-at-actions", "");
+            if (myId && typeof window.oqOpenProfile === "function") {
+                const view = el("button", "btn btn-outline", "👤 See my public profile");
+                view.type = "button";
+                view.addEventListener("click", function () { T.close(); setTimeout(function () { window.oqOpenProfile(myId, ""); }, 120); });
+                actions.appendChild(view);
+            }
+            body.appendChild(actions);
+        }
+    });
+
+    let checkedFor = null;
+
+    async function addCard() {
+
+        if (document.getElementById("oqProviderCard")) return;
+
+        const grid = document.querySelector("#dashboard .dashboard-grid");
+        if (!grid) return;
+
+        let id = null;
+        try {
+            const auth = await supabaseClient.auth.getSession();
+            id = auth && auth.data && auth.data.session && auth.data.session.user && auth.data.session.user.id;
+        } catch (e) { return; }
+
+        if (!id || checkedFor === id) return;
+        checkedFor = id;
+        myId = id;
+
+        try {
+            const d = await load();
+            if (!d || !d.is_provider || document.getElementById("oqProviderCard")) return;
+
+            const card = el("article", "dashboard-card", "");
+            card.id = "oqProviderCard";
+            card.appendChild(el("div", "division-icon", "📈"));
+            card.appendChild(el("h3", "", "My business overview"));
+            card.appendChild(el("p", "", Number(d.requests_pending) > 0
+                ? d.requests_pending + " new request" + (Number(d.requests_pending) === 1 ? "" : "s") + " waiting for you."
+                : "Requests, rating, profile views and profile strength."));
+            const open = el("button", "btn btn-gold", "Open overview");
+            open.type = "button";
+            open.addEventListener("click", function () { T.open("provider"); });
+            card.appendChild(open);
+
+            const anchor = document.getElementById("oqAdminToolsCard") || document.getElementById("oqAdminCard");
+            grid.insertBefore(card, anchor ? anchor.nextSibling : grid.firstChild);
+        } catch (e) { /* SQL not run yet: no card */ }
+    }
+
+    setInterval(addCard, 2500);
+    setTimeout(addCard, 800);
+
+})();
+
+
+/* =========================================================
+   OQAVIRA BLOCK AND REPORT PEOPLE
+   Menu inside chats, buttons on profiles and a Blocked people list.
+   Needs oqavira-safety-plus.sql.
+   ========================================================= */
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+
+    function isMissing(error) {
+        return !!error && /PGRST202|42883|Could not find|does not exist/i.test(String(error.code) + " " + String(error.message));
+    }
+
+    function friendly(error, fallback) {
+        const text = String((error && error.message) || "");
+        if (isMissing(error)) return "This needs oqavira-safety-plus.sql to be run in Supabase.";
+        return /^OQAVIRA:/.test(text) ? text.replace(/^OQAVIRA:\s*/, "") : (fallback || "Something went wrong.");
+    }
+
+    async function stateOf(userId) {
+        const result = await supabaseClient.rpc("can_message_user", { p_user_id: userId });
+        return result.error ? "ok" : result.data;
+    }
+
+    async function toggleBlock(userId, name, done) {
+
+        const state = await stateOf(userId);
+
+        if (state === "i_blocked") {
+            const r = await supabaseClient.rpc("unblock_user", { p_user_id: userId });
+            if (r.error) { T.toast(friendly(r.error)); return; }
+            T.toast((name || "This person") + " is unblocked.");
+            if (done) done("ok");
+            return;
+        }
+
+        if (!window.confirm("Block " + (name || "this person") + "?\n\nThey will not be able to message you, and you will not see each other's posts or comments. They are not told.")) return;
+
+        const r = await supabaseClient.rpc("block_user", { p_user_id: userId });
+        if (r.error) { T.toast(friendly(r.error)); return; }
+        T.toast((name || "This person") + " is blocked.");
+        if (done) done("i_blocked");
+    }
+
+    async function reportPerson(userId, name) {
+
+        const reason = await askAdminReason({
+            title: "Report " + (name || "this person"),
+            message: "Private messages are encrypted, so we cannot read them. Tell us what this person did.",
+            confirmText: "Send report",
+            danger: true,
+            placeholder: "What happened?",
+            quick: ["Scam or fraud", "Harassment", "Fake account", "Inappropriate behaviour"]
+        });
+
+        if (reason === null) return;
+
+        const r = await supabaseClient.rpc("report_user", {
+            p_user_id: userId, p_reason: reason.slice(0, 40), p_details: reason
+        });
+
+        if (r.error) { T.toast(friendly(r.error, "Could not send the report.")); return; }
+        T.toast(r.data === false ? "You already reported this person." : "Thank you. The OQAVIRA team will look at it.");
+    }
+
+    /* ----- buttons under a profile ----- */
+
+    window.oqPersonTools = function (userId, name) {
+
+        const row = el("div", "oq-prof-more", "");
+
+        const block = el("button", "oq-btn", "🚫 Block");
+        block.type = "button";
+        block.addEventListener("click", function () {
+            toggleBlock(userId, name, function (state) { block.textContent = state === "i_blocked" ? "✅ Unblock" : "🚫 Block"; });
+        });
+
+        const report = el("button", "oq-btn", "🚩 Report");
+        report.type = "button";
+        report.addEventListener("click", function () { reportPerson(userId, name); });
+
+        row.append(block, report);
+
+        stateOf(userId).then(function (state) { if (state === "i_blocked") block.textContent = "✅ Unblock"; });
+
+        return row;
+    };
+
+    /* ----- menu in the chat header ----- */
+
+    function guardComposer(blocked, userId, name) {
+
+        const win = document.getElementById("privateChatWindow");
+        if (!win) return;
+
+        const form = win.querySelector(".oq-demo-send-form");
+        const old = win.querySelector(".oq-blocked-note");
+        if (old) old.remove();
+
+        if (form) form.style.display = blocked ? "none" : "";
+
+        if (blocked && form) {
+            const note = el("div", "oq-blocked-note", "");
+            note.appendChild(el("span", "", "You blocked " + (name || "this person") + "."));
+            const undo = el("button", "oq-btn oq-btn-gold", "Unblock");
+            undo.type = "button";
+            undo.addEventListener("click", function () { toggleBlock(userId, name, function () { guardComposer(false, userId, name); }); });
+            note.appendChild(undo);
+            form.parentNode.insertBefore(note, form);
+        }
+    }
+
+    window.oqChatMenu = function (userId, name) {
+
+        const wrap = el("div", "oq-chat-more-wrap", "");
+        const button = el("button", "oq-chat-more", "⋮");
+        button.type = "button";
+        button.setAttribute("aria-label", "More");
+
+        const menu = el("div", "oq-chat-menu hidden", "");
+        wrap.append(button, menu);
+
+        let blocked = false;
+
+        function item(label, run) {
+            const b = el("button", "", label);
+            b.type = "button";
+            b.addEventListener("click", function () { menu.classList.add("hidden"); run(); });
+            return b;
+        }
+
+        function build() {
+            menu.replaceChildren(
+                item("👤 View profile", function () {
+                    if (typeof window.oqOpenProfile === "function") window.oqOpenProfile(userId, name);
+                }),
+                item("🔍 Search", function () { if (window.oqChatSearch) window.oqChatSearch(); }),
+                item(blocked ? "✅ Unblock" : "🚫 Block", function () {
+                    toggleBlock(userId, name, function (state) { blocked = state === "i_blocked"; guardComposer(blocked, userId, name); });
+                }),
+                item("🚩 Report", function () { reportPerson(userId, name); })
+            );
+        }
+
+        build();
+
+        button.addEventListener("click", function (event) {
+            event.stopPropagation();
+            build();
+            menu.classList.toggle("hidden");
+        });
+        document.addEventListener("click", function () { menu.classList.add("hidden"); });
+
+        stateOf(userId).then(function (state) {
+            blocked = state === "i_blocked";
+            if (blocked) setTimeout(function () { guardComposer(true, userId, name); }, 150);
+        });
+
+        return wrap;
+    };
+
+    /* ----- Blocked people screen ----- */
+
+    T.register("blocked", {
+        title: "Blocked people",
+        tagline: "They cannot message you or see your posts",
+        open: async function (body) {
+
+            body.replaceChildren(el("p", "oq-note", "Loading…"));
+            const r = await supabaseClient.rpc("my_blocks");
+
+            if (r.error) { body.replaceChildren(el("p", "oq-note", friendly(r.error, "Could not load this list."))); return; }
+            if (!r.data.length) { body.replaceChildren(el("p", "oq-note", "You have not blocked anyone.")); return; }
+
+            body.replaceChildren();
+            r.data.forEach(function (row) {
+                const card = el("div", "oq-at-card", "");
+                card.appendChild(el("strong", "", row.name));
+                const undo = el("button", "btn btn-outline", "Unblock");
+                undo.type = "button";
+                undo.addEventListener("click", async function () {
+                    const x = await supabaseClient.rpc("unblock_user", { p_user_id: row.user_id });
+                    if (x.error) { T.toast(friendly(x.error)); return; }
+                    card.remove();
+                });
+                card.appendChild(undo);
+                body.appendChild(card);
+            });
+        }
+    });
+
+    /* entry in My Profile */
+    function addEntry() {
+
+        const panel = document.getElementById("profilePanel");
+        if (!panel || panel.querySelector(".profile-blocked")) return;
+
+        const box = el("div", "oq-privacy-box profile-blocked", "");
+        box.appendChild(el("h3", "", "Privacy"));
+        const open = el("button", "btn btn-outline", "🚫 Blocked people");
+        open.type = "button";
+        open.addEventListener("click", function () { T.open("blocked"); });
+        box.appendChild(open);
+
+        const anchor = panel.querySelector(".role-management");
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else panel.appendChild(box);
+    }
+
+    setInterval(addEntry, 2000);
+    addEntry();
+
+})();
+
+
+/* =========================================================
+   OQAVIRA WELCOME TOUR
+   Three short screens for new members: what you want to do,
+   staying safe, and getting ready (secure chat and profile).
+   ========================================================= */
+(function () {
+
+    const T = window.OqTools;
+    if (!T) return;
+
+    const el = T.el;
+    const GOALS = [
+        ["service", "🔧", "Find a service", "Plumbers, tailors, cleaners and more"],
+        ["job",     "💼", "Find a job", "Jobs near you"],
+        ["offer",   "🏪", "Offer my services", "Get customers and requests"],
+        ["community", "💬", "Meet people", "Posts, groups and stories"]
+    ];
+
+    let overlay = null;
+
+    function keyFor(id) { return "oqWelcomeDone_" + id; }
+
+    function finish(id) {
+        try { localStorage.setItem(keyFor(id), "1"); } catch (e) { /* fine */ }
+        if (overlay) { overlay.remove(); overlay = null; }
+        document.body.classList.remove("oq-welcome-open");
+    }
+
+    function go(goal) {
+        if (goal === "service" || goal === "job") {
+            if (T.open) T.open("search");
+        } else if (goal === "offer") {
+            const b = document.getElementById("openProfileBtn");
+            if (b) b.click();
+            setTimeout(function () {
+                const roles = document.querySelector("#profilePanel .role-management");
+                if (roles) roles.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 400);
+        } else if (goal === "community") {
+            const b = document.getElementById("openCommunityBtn");
+            if (b) b.click();
+        }
+    }
+
+    function show(userId) {
+
+        if (overlay) return;
+
+        overlay = el("div", "oq-welcome", "");
+        document.body.classList.add("oq-welcome-open");
+
+        const card = el("div", "oq-welcome-card", "");
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+
+        let goal = "";
+
+        const skip = el("button", "oq-welcome-skip", "Skip");
+        skip.type = "button";
+        skip.addEventListener("click", function () { finish(userId); });
+
+        function dots(n) {
+            const d = el("div", "oq-welcome-dots", "");
+            for (let i = 0; i < 3; i++) d.appendChild(el("span", i === n ? "on" : "", ""));
+            return d;
+        }
+
+        function step1() {
+            card.replaceChildren(skip, dots(0),
+                el("h2", "", "Welcome to OQAVIRA 👋"),
+                el("p", "", "What would you like to do first?"));
+            const grid = el("div", "oq-welcome-goals", "");
+            GOALS.forEach(function (g) {
+                const b = el("button", "oq-welcome-goal", "");
+                b.type = "button";
+                b.append(el("span", "oq-welcome-icon", g[1]), el("strong", "", g[2]), el("small", "", g[3]));
+                b.addEventListener("click", function () { goal = g[0]; step2(); });
+                grid.appendChild(b);
+            });
+            card.appendChild(grid);
+        }
+
+        function step2() {
+            card.replaceChildren(skip, dots(1),
+                el("h2", "", "Stay safe 🛡️"));
+            const list = el("ul", "oq-welcome-list", "");
+            [
+                "Never share your password, OTP or recovery phrase. OQAVIRA staff never ask for them.",
+                "Never pay a stranger a registration or recruitment fee.",
+                "Agree the price and the job in the app chat before you pay.",
+                "Meet new people in public places.",
+                "Use Block and Report on any chat or profile if something feels wrong."
+            ].forEach(function (t) { list.appendChild(el("li", "", t)); });
+            card.appendChild(list);
+            const next = el("button", "btn btn-gold oq-at-wide", "Next");
+            next.type = "button";
+            next.addEventListener("click", step3);
+            card.appendChild(next);
+        }
+
+        function step3() {
+
+            card.replaceChildren(skip, dots(2),
+                el("h2", "", "Get ready ✅"),
+                el("p", "", "Two quick things so people can reach you."));
+
+            const chat = el("div", "oq-welcome-check", "⏳ Setting up secure chat…");
+            const profile = el("div", "oq-welcome-check", "");
+            profile.appendChild(el("span", "", "📝 Add your photo and details"));
+            const open = el("button", "oq-btn", "Open profile");
+            open.type = "button";
+            open.addEventListener("click", function () {
+                finish(userId);
+                const b = document.getElementById("openProfileBtn");
+                if (b) b.click();
+            });
+            profile.appendChild(open);
+
+            card.append(chat, profile);
+
+            const ensure = typeof window.oqEnsureMyDevice === "function" ? window.oqEnsureMyDevice() : Promise.resolve();
+            Promise.race([ensure, new Promise(function (r) { setTimeout(function () { r("slow"); }, 6000); })])
+                .then(function (result) {
+                    chat.textContent = result === "slow"
+                        ? "⏳ Secure chat is still setting up. You can check it later in Dashboard, Messaging check."
+                        : "✅ Secure chat is ready";
+                })
+                .catch(function () { chat.textContent = "⚠️ Secure chat needs a repair. Open Dashboard, Messaging check."; });
+
+            const start = el("button", "btn btn-gold oq-at-wide", "Start using OQAVIRA");
+            start.type = "button";
+            start.addEventListener("click", function () { finish(userId); go(goal); });
+            card.appendChild(start);
+        }
+
+        step1();
+    }
+
+    window.OqWelcome = {
+        show: function () {
+            supabaseClient.auth.getSession().then(function (r) {
+                const user = r && r.data && r.data.session && r.data.session.user;
+                show(user ? user.id : "guest");
+            });
+        }
+    };
+
+    async function check() {
+
+        if (overlay) return;
+        const dash = document.getElementById("dashboard");
+        if (!dash || dash.classList.contains("hidden")) return;
+
+        let user = null;
+        try {
+            const r = await supabaseClient.auth.getSession();
+            user = r && r.data && r.data.session && r.data.session.user;
+        } catch (e) { return; }
+        if (!user) return;
+
+        let done = false;
+        try { done = !!localStorage.getItem(keyFor(user.id)); } catch (e) { return; }
+        if (done) return;
+
+        // only members who joined in the last 14 days see it by themselves
+        const age = Date.now() - new Date(user.created_at || 0).getTime();
+        if (!(age >= 0 && age < 14 * 86400000)) {
+            try { localStorage.setItem(keyFor(user.id), "1"); } catch (e) { /* fine */ }
+            return;
+        }
+
+        show(user.id);
+    }
+
+    setInterval(check, 3000);
+    setTimeout(check, 1500);
+
+})();
+
+
+/* =========================================================
+   OQAVIRA DISCOVERY FILTERS
+   Price, rating and sort for Services. Job type, workplace,
+   salary and sort for Jobs. No SQL needed: uses ratings that
+   are already in the database (ratings_for_services).
+   ========================================================= */
+(function () {
+
+    const state = {
+        svc: { min: "", max: "", rating: "", sort: "" },
+        job: { type: "", place: "", salary: "", sort: "" }
+    };
+    const ratings = {};
+    let ratingsLoaded = false;
+
+    function num(v) { const n = Number(String(v).replace(/[^0-9.]/g, "")); return isFinite(n) && String(v).trim() !== "" ? n : null; }
+    function ago(job) { return new Date(job.created_at || 0).getTime(); }
+
+    function rate(id) { const r = ratings[id]; return r && Number(r.review_count) > 0 ? Number(r.avg_rating) : 0; }
+
+    function count() {
+        const v = state.svc;
+        return [v.min, v.max, v.rating, v.sort].filter(Boolean).length;
+    }
+
+    window.OqFilters = {
+
+        hasSort: function () { return !!state.svc.sort; },
+
+        services: function (list, distanceOf) {
+            const f = state.svc;
+            const min = num(f.min), max = num(f.max), stars = Number(f.rating) || 0;
+
+            for (let i = list.length - 1; i >= 0; i--) {
+                const price = list[i].price === null || list[i].price === undefined ? null : Number(list[i].price);
+                if (min !== null && (price === null || price < min)) { list.splice(i, 1); continue; }
+                if (max !== null && (price === null || price > max)) { list.splice(i, 1); continue; }
+                if (stars && rate(list[i].id) < stars) { list.splice(i, 1); }
+            }
+
+            const by = {
+                price_low:  function (a, b) { return (a.price == null ? 1e15 : Number(a.price)) - (b.price == null ? 1e15 : Number(b.price)); },
+                price_high: function (a, b) { return (b.price == null ? -1 : Number(b.price)) - (a.price == null ? -1 : Number(a.price)); },
+                rating:     function (a, b) { return rate(b.id) - rate(a.id); },
+                newest:     function (a, b) { return new Date(b.created_at || 0) - new Date(a.created_at || 0); },
+                nearest:    function (a, b) { return distanceOf ? distanceOf(a) - distanceOf(b) : 0; }
+            }[f.sort];
+            if (by) list.sort(by);
+        },
+
+        jobs: function (list) {
+            const f = state.job;
+            const minSalary = num(f.salary);
+
+            for (let i = list.length - 1; i >= 0; i--) {
+                const j = list[i];
+                if (f.type && j.job_type !== f.type) { list.splice(i, 1); continue; }
+                if (f.place && j.workplace_type !== f.place) { list.splice(i, 1); continue; }
+                if (minSalary !== null && !(Number(j.salary_max || j.salary_min || 0) >= minSalary)) { list.splice(i, 1); }
+            }
+
+            if (f.sort === "salary") list.sort(function (a, b) { return Number(b.salary_max || b.salary_min || 0) - Number(a.salary_max || a.salary_min || 0); });
+            if (f.sort === "oldest") list.sort(function (a, b) { return ago(a) - ago(b); });
+            if (f.sort === "newest") list.sort(function (a, b) { return ago(b) - ago(a); });
+        }
+    };
+
+    function field(label, control) {
+        const wrap = document.createElement("label");
+        wrap.className = "oq-flt-field";
+        const span = document.createElement("span");
+        span.textContent = label;
+        wrap.append(span, control);
+        return wrap;
+    }
+
+    function select(options, value, onChange) {
+        const s = document.createElement("select");
+        options.forEach(function (o) {
+            const opt = document.createElement("option");
+            opt.value = o[0]; opt.textContent = o[1];
+            s.appendChild(opt);
+        });
+        s.value = value;
+        s.addEventListener("change", function () { onChange(s.value); });
+        return s;
+    }
+
+    function input(placeholder, value, onChange) {
+        const i = document.createElement("input");
+        i.type = "text"; i.inputMode = "numeric"; i.placeholder = placeholder; i.value = value;
+        i.addEventListener("input", function () { onChange(i.value); });
+        return i;
+    }
+
+    function panel(title, build, rerender, clear, countOf) {
+
+        const box = document.createElement("div");
+        box.className = "oq-flt";
+
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "oq-flt-toggle";
+
+        const body = document.createElement("div");
+        body.className = "oq-flt-body hidden";
+
+        function paintToggle() {
+            const n = countOf();
+            toggle.textContent = "⚙️ " + title + (n ? " (" + n + ")" : "");
+            toggle.classList.toggle("on", n > 0);
+        }
+
+        const grid = document.createElement("div");
+        grid.className = "oq-flt-grid";
+        build(grid, function () { paintToggle(); rerender(); });
+
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "btn btn-outline oq-flt-clear";
+        reset.textContent = "Clear filters";
+        reset.addEventListener("click", function () {
+            clear();
+            grid.replaceChildren();
+            build(grid, function () { paintToggle(); rerender(); });
+            paintToggle(); rerender();
+        });
+
+        body.append(grid, reset);
+        toggle.addEventListener("click", function () { body.classList.toggle("hidden"); });
+        box.append(toggle, body);
+        paintToggle();
+        return box;
+    }
+
+    async function loadRatings() {
+        if (ratingsLoaded) return;
+        ratingsLoaded = true;
+        try {
+            const ids = (typeof availableServices !== "undefined" ? availableServices : []).map(function (x) { return x.id; });
+            for (let i = 0; i < ids.length; i += 200) {
+                const r = await supabaseClient.rpc("ratings_for_services", { p_ids: ids.slice(i, i + 200) });
+                if (!r.error) (r.data || []).forEach(function (row) { ratings[row.service_id] = row; });
+            }
+        } catch (e) { /* ratings are optional */ }
+    }
+
+    function addServices() {
+        const anchor = document.querySelector(".service-search");
+        if (!anchor || document.getElementById("oqSvcFilters")) return;
+
+        const box = panel("Price, rating and sort", function (grid, changed) {
+            const f = state.svc;
+            grid.append(
+                field("Lowest price (₦)", input("e.g. 5000", f.min, function (v) { f.min = v; changed(); })),
+                field("Highest price (₦)", input("e.g. 20000", f.max, function (v) { f.max = v; changed(); })),
+                field("Rating", select([["", "Any"], ["3", "★ 3 and above"], ["4", "★ 4 and above"], ["4.5", "★ 4.5 and above"]], f.rating, function (v) {
+                    f.rating = v; if (v) loadRatings().then(function () { changed(); }); else changed();
+                })),
+                field("Sort by", select([["", "Default"], ["newest", "Newest"], ["price_low", "Price: low to high"], ["price_high", "Price: high to low"], ["rating", "Best rated"], ["nearest", "Nearest (use location)"]], f.sort, function (v) {
+                    f.sort = v; if (v === "rating") loadRatings().then(function () { changed(); }); else changed();
+                }))
+            );
+        }, function () { displayServices(); }, function () { state.svc = { min: "", max: "", rating: "", sort: "" }; }, count);
+
+        box.id = "oqSvcFilters";
+        anchor.insertAdjacentElement("afterend", box);
+    }
+
+    function addJobs() {
+        const anchor = document.querySelector(".jobs-search");
+        if (!anchor || document.getElementById("oqJobFilters")) return;
+
+        const box = panel("Type, salary and sort", function (grid, changed) {
+            const f = state.job;
+            grid.append(
+                field("Job type", select([["", "Any"], ["full_time", "Full-time"], ["part_time", "Part-time"], ["contract", "Contract"], ["temporary", "Temporary"], ["internship", "Internship"], ["apprenticeship", "Apprenticeship"], ["freelance", "Freelance"], ["casual", "Casual"]], f.type, function (v) { f.type = v; changed(); })),
+                field("Workplace", select([["", "Any"], ["onsite", "On-site"], ["hybrid", "Hybrid"], ["remote", "Remote"]], f.place, function (v) { f.place = v; changed(); })),
+                field("Pays at least (₦)", input("e.g. 100000", f.salary, function (v) { f.salary = v; changed(); })),
+                field("Sort by", select([["", "Default"], ["newest", "Newest"], ["oldest", "Oldest"], ["salary", "Highest salary"]], f.sort, function (v) { f.sort = v; changed(); }))
+            );
+        }, function () { displayJobs(); }, function () { state.job = { type: "", place: "", salary: "", sort: "" }; },
+        function () { return Object.values(state.job).filter(Boolean).length; });
+
+        box.id = "oqJobFilters";
+        anchor.insertAdjacentElement("afterend", box);
+    }
+
+    function boot() { addServices(); addJobs(); }
+    boot();
+    setTimeout(boot, 1200);
+    setInterval(boot, 4000);
+
+})();
+
+
+/* =========================================================
+   OQAVIRA SPEED ON MOBILE DATA
+   1. Photos are shrunk on the phone before upload.
+   2. Images load only when you scroll to them.
+   3. The service worker keeps pictures for repeat visits.
+   ========================================================= */
+(function () {
+
+    const MAX_SIDE = 1600;
+    const SKIP_BELOW = 350 * 1024;
+
+    function shrink(file) {
+
+        return new Promise(function (resolve) {
+
+            try {
+                if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < SKIP_BELOW) { resolve(file); return; }
+
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+
+                img.onload = function () {
+                    try {
+                        URL.revokeObjectURL(url);
+                        const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+                        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+                        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+                        const canvas = document.createElement("canvas");
+                        canvas.width = w; canvas.height = h;
+                        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+
+                        const type = file.type === "image/png" ? "image/png" : file.type;
+                        canvas.toBlob(function (blob) {
+                            if (!blob || blob.size >= file.size) { resolve(file); return; }
+                            try { resolve(new File([blob], file.name, { type: blob.type, lastModified: Date.now() })); }
+                            catch (e) { resolve(blob); }
+                        }, type, 0.82);
+                    } catch (e) { resolve(file); }
+                };
+                img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+                img.src = url;
+
+            } catch (e) { resolve(file); }
+        });
+    }
+
+    window.OqShrinkImage = shrink;
+
+    /* wrap storage uploads once the client exists */
+    try {
+        const storage = supabaseClient.storage;
+        const originalFrom = storage.from.bind(storage);
+
+        storage.from = function (bucket) {
+            const api = originalFrom(bucket);
+            if (!api || typeof api.upload !== "function" || api.__oqShrink) return api;
+            const upload = api.upload.bind(api);
+            api.upload = async function (path, body, options) {
+                const small = await shrink(body);
+                const opts = small !== body && options && options.contentType
+                    ? Object.assign({}, options, { contentType: small.type || options.contentType })
+                    : options;
+                return upload(path, small, opts);
+            };
+            api.__oqShrink = true;
+            return api;
+        };
+    } catch (e) { /* uploads still work without shrinking */ }
+
+    /* lazy images */
+    function lazy(img) {
+        if (!img || img.__oqLazy) return;
+        img.__oqLazy = true;
+        if (img.closest("header, .site-header, .oq-welcome, .oq-brand")) return;
+        if (!img.hasAttribute("loading")) img.loading = "lazy";
+        if (!img.hasAttribute("decoding")) img.decoding = "async";
+    }
+
+    document.querySelectorAll("img").forEach(lazy);
+
+    new MutationObserver(function (list) {
+        list.forEach(function (m) {
+            m.addedNodes.forEach(function (n) {
+                if (n.nodeType !== 1) return;
+                if (n.tagName === "IMG") lazy(n);
+                else if (n.querySelectorAll) n.querySelectorAll("img").forEach(lazy);
+            });
+        });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+
+})();
+
+
+/* =========================================================
+   OQAVIRA LIVE CHAT STATUS
+   Shows "typing…" and "online" in the chat header.
+   Uses Supabase Realtime only (no SQL, nothing is stored).
+   ========================================================= */
+(function () {
+
+    let channel = null;
+    let convId = null;
+    let me = null;
+    let typingTimer = null;
+    let lastSent = 0;
+    let otherOnline = false;
+    let otherTyping = false;
+
+    function label() { return document.querySelector("#privateChatWindow .oq-chat-profile small"); }
+
+    function paint() {
+        const small = label();
+        if (!small) return;
+        small.textContent = otherTyping ? "typing…" : (otherOnline ? "● online" : "Private conversation");
+        small.classList.toggle("oq-live-on", otherOnline || otherTyping);
+    }
+
+    async function detach() {
+        if (!channel) return;
+        const old = channel;
+        channel = null; convId = null; otherOnline = false; otherTyping = false;
+        clearTimeout(typingTimer);
+        try { await supabaseClient.removeChannel(old); } catch (e) { /* fine */ }
+    }
+
+    async function attach(conversationId) {
+
+        if (convId === conversationId && channel) return;
+        await detach();
+
+        try {
+            const r = await supabaseClient.auth.getUser();
+            me = r && r.data && r.data.user && r.data.user.id;
+            if (!me) return;
+
+            convId = conversationId;
+            const ch = supabaseClient.channel("oq-live-" + conversationId, { config: { presence: { key: me }, broadcast: { self: false } } });
+            channel = ch;
+
+            ch.on("broadcast", { event: "typing" }, function (msg) {
+                if (!msg || !msg.payload || msg.payload.user === me) return;
+                otherTyping = true; paint();
+                clearTimeout(typingTimer);
+                typingTimer = setTimeout(function () { otherTyping = false; paint(); }, 3500);
+            });
+
+            ch.on("presence", { event: "sync" }, function () {
+                const state = ch.presenceState ? ch.presenceState() : {};
+                otherOnline = Object.keys(state).some(function (k) { return k !== me; });
+                paint();
+            });
+
+            ch.subscribe(function (status) {
+                if (status === "SUBSCRIBED") ch.track({ at: Date.now() });
+            });
+
+            setTimeout(paint, 300);
+        } catch (e) { /* live status is optional */ }
+    }
+
+    /* tell the other person we are typing (at most every 2.5 seconds) */
+    document.addEventListener("input", function (event) {
+        if (!channel || !event.target || event.target.id !== "privateMessageInput") return;
+        const now = Date.now();
+        if (now - lastSent < 2500) return;
+        lastSent = now;
+        try { channel.send({ type: "broadcast", event: "typing", payload: { user: me } }); } catch (e) { /* fine */ }
+    });
+
+    /* join when a chat opens */
+    const original = window.oqaviraStartMessageHistory;
+    if (typeof original === "function") {
+        window.oqaviraStartMessageHistory = function (conversationId) {
+            attach(conversationId);
+            return original.apply(this, arguments);
+        };
+        try { oqaviraStartMessageHistory = window.oqaviraStartMessageHistory; } catch (e) { /* global binding */ }
+    }
+
+    /* leave when the chat is closed */
+    setInterval(function () {
+        if (channel && !document.querySelector("#privateChatWindow .oq-demo-chat-header")) detach();
+        else if (channel && !document.body.classList.contains("oq-chat-screen-open") && !document.querySelector(".chat-open")) detach();
+    }, 4000);
+
+    window.addEventListener("pagehide", detach);
+
+    window.OqLive = { attach: attach, detach: detach };
+
+})();
+
+
+/* =========================================================
+   OQAVIRA WHATSAPP-STYLE CHAT
+   - Full emoji picker (categories, search, recents)
+   - Big emoji-only messages
+   - Day separators (Today, Yesterday)
+   - Emoji reactions on messages (press and hold, or double tap)
+   Needs oqavira-chat-reactions.sql for reactions only.
+   ========================================================= */
+(function () {
+
+    /* ---------- emoji data ---------- */
+    const CATS = [
+        ["😀", "Smileys", "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾"],
+        ["👍", "Hands", "👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 👏 🙌 👐 🤲 🙏 ✍️ 💪 🦾 🫶 🫰 🫱 🫲 🫳 🫴 💅 🤳 👀 👁️ 👅 👄 🧠 🫀 🦷 👂 👃"],
+        ["❤️", "Hearts", "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ♥️ 💌 💋 💍 💎 🌹 🥀 🌷 🌸 💐 ✨ ⭐ 🌟 💫 🔥 💥 💯 💢 💦 💨 🎉 🎊 🎈 🎁 🏆 🥇 🥈 🥉"],
+        ["🧑", "People", "👶 🧒 👦 👧 🧑 👨 👩 🧓 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷 👮 💂 🕵️ 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🤱 👼 🎅 🤶 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🏃 💃 🕺 🧍 🧎 👯 🧖 🧗 🏄 🏊 🚴 🤸 ⛹️ 🏋️ 👨‍👩‍👧 👪"],
+        ["🐶", "Animals", "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐒 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🦟 🐢 🐍 🦎 🐙 🦑 🦐 🦀 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🐘 🦛 🦏 🐪 🐫 🦒 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🐐 🦌 🐕 🐩 🐈 🐓 🦃 🕊️ 🐇 🐁 🐀 🐿️ 🌵 🌴 🌳 🌲 🌱 🌿 🍀 🍁 🍂 🌾 🌻 🌼 🌞 🌝 🌙 ⭐ ☁️ ⛅ 🌧️ ⛈️ 🌈 ❄️ ☃️ 🌊"],
+        ["🍔", "Food", "🍎 🍏 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶️ 🌽 🥕 🧄 🧅 🥔 🍠 🥐 🍞 🥖 🧀 🥚 🍳 🥞 🧇 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🥪 🌮 🌯 🥗 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍙 🍚 🍘 🍥 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 🍯 🥛 🍼 ☕ 🍵 🧃 🥤 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🍾 🧊 🥄 🍴 🍽️"],
+        ["⚽", "Activities", "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥊 🥋 ⛳ 🎣 🎽 🛹 ⛸️ 🎿 🏂 🏆 🥇 🎖️ 🏅 🎯 🎮 🕹️ 🎲 🧩 ♟️ 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🎻 📚 🎓 🎪 🎟️"],
+        ["🚗", "Travel", "🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🚚 🚛 🚜 🛵 🏍️ 🚲 🛺 🚂 🚆 🚇 ✈️ 🛫 🛬 🚀 🚁 ⛵ 🚤 🛳️ ⚓ ⛽ 🚦 🚧 🗺️ 🗽 🗼 🏰 🏯 🏟️ 🎡 🎢 ⛲ ⛺ 🏠 🏡 🏢 🏥 🏦 🏨 🏪 🏫 🏭 ⛪ 🕌 🛕 🕍 🌅 🌄 🌆 🌃 🌉"],
+        ["📱", "Objects", "⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💾 📷 📹 🎥 📞 ☎️ 📺 📻 🔋 🔌 💡 🔦 🕯️ 💰 💵 💴 💳 🧾 ✉️ 📧 📦 📮 ✏️ 🖊️ 📝 📁 📂 📅 📆 📈 📉 📊 📌 📎 ✂️ 🔒 🔓 🔑 🔨 ⛏️ 🛠️ 🔧 🔩 ⚙️ 🧰 🧲 💊 💉 🩺 🩹 🧹 🧺 🧼 🧽 🪣 🚪 🛏️ 🚿 🛁 🚽 🛒 🎒 👜 👛 👓 🕶️ 👔 👕 👖 👗 👘 👟 👠 👑 🎩"],
+        ["✅", "Symbols", "✅ ❌ ❎ ✔️ ➕ ➖ ➗ ✖️ ❓ ❔ ❕ ❗ ‼️ ⁉️ ⚠️ 🚫 ⛔ 📵 🔞 ♻️ 💲 ©️ ®️ ™️ #️⃣ 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 ⬆️ ⬇️ ⬅️ ➡️ ↩️ ↪️ 🔄 🔔 🔕 🔊 🔇 ⏰ ⌛ ⏳ 🆗 🆕 🆒 🆓 🔝 🔜"],
+        ["🇳🇬", "Flags", "🇳🇬 🇬🇭 🇿🇦 🇰🇪 🇪🇬 🇲🇦 🇸🇳 🇨🇲 🇨🇮 🇪🇹 🇹🇿 🇺🇬 🇷🇼 🇬🇧 🇺🇸 🇨🇦 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇵🇹 🇳🇱 🇧🇷 🇦🇷 🇲🇽 🇮🇳 🇨🇳 🇯🇵 🇰🇷 🇦🇪 🇸🇦 🇹🇷 🇦🇺 🏳️ 🏴 🏁 🚩"]
+    ];
+
+    const KEYWORDS = {
+        laugh: "😂 🤣 😆 😄 😹", funny: "😂 🤣 😜 🤡", smile: "😀 😃 😄 😊 🙂", happy: "😊 😄 🥳 😁 🎉", love: "❤️ 😍 🥰 😘 💕 💖", heart: "❤️ 🧡 💛 💚 💙 💜 🖤 💔",
+        sad: "😢 😭 😞 😔 🥺", cry: "😭 😢 🥲 😿", angry: "😡 😠 🤬 👿", cool: "😎 😏 🆒", kiss: "😘 😗 💋", wink: "😉 😜",
+        thanks: "🙏 🤝 ❤️", pray: "🙏", ok: "👌 👍 ✅ 🆗", yes: "✅ 👍 ✔️", no: "❌ 👎 🚫", good: "👍 👌 💯 ✅", fire: "🔥 💥", money: "💰 💵 💳 🤑",
+        party: "🎉 🥳 🎊 🎈", birthday: "🎂 🎈 🎁 🥳", food: "🍔 🍕 🍗 🍛 🍲", eat: "🍔 🍕 🍗 🍛 😋", drink: "🍺 🥤 ☕ 🍷", work: "💼 🛠️ 🔧 👷", phone: "📱 📞 ☎️",
+        car: "🚗 🚕 🚌", home: "🏠 🏡", time: "⏰ ⌛ ⏳", sleep: "😴 🛏️", think: "🤔 🧐", shock: "😱 😮 🤯 😲", sorry: "🙏 😔 🥺", hello: "👋 🙋", bye: "👋",
+        nigeria: "🇳🇬", congrats: "🎉 👏 🥳 🏆", clap: "👏 🙌", strong: "💪", sick: "🤒 🤢 🤧 😷", tired: "😩 😫 🥱 😴", scared: "😨 😰 😱", baby: "👶 🍼", dog: "🐶 🐕", cat: "🐱 🐈"
+    };
+
+    const CAT_TOKENS = CATS.map(function (c) { return c[2].split(/\s+/).filter(Boolean); });
+    const RECENT_KEY = "oqEmojiRecent";
+    const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+    function recents() {
+        try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]").slice(0, 32); } catch (e) { return []; }
+    }
+    function pushRecent(e) {
+        try {
+            const list = [e].concat(recents().filter(function (x) { return x !== e; })).slice(0, 32);
+            localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+        } catch (err) { /* fine */ }
+    }
+
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+    }
+
+    function toast(text) {
+        if (window.OqTools && window.OqTools.toast) window.OqTools.toast(text);
+    }
+
+    /* ---------- emoji picker (shared: composer + reactions "+") ---------- */
+    function buildPicker(onPick, opts) {
+
+        opts = opts || {};
+        const panel = mk("div", "oq-ep");
+
+        const search = mk("input", "oq-ep-search");
+        search.type = "search";
+        search.placeholder = "Search emoji (e.g. love, laugh, money)";
+        search.setAttribute("aria-label", "Search emoji");
+
+        const tabs = mk("div", "oq-ep-tabs");
+        const grid = mk("div", "oq-ep-grid");
+        let active = recents().length ? -1 : 0;
+
+        function fill(list) {
+            grid.replaceChildren();
+            if (!list.length) { grid.appendChild(mk("p", "oq-ep-none", "No emoji found")); return; }
+            list.forEach(function (e) {
+                const b = mk("button", "oq-ep-emoji", e);
+                b.type = "button";
+                b.addEventListener("click", function () { pushRecent(e); onPick(e); });
+                grid.appendChild(b);
+            });
+        }
+
+        function show() {
+            tabs.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.i) === active); });
+            fill(active === -1 ? recents() : CAT_TOKENS[active]);
+            grid.scrollTop = 0;
+        }
+
+        const rec = mk("button", "oq-ep-tab", "🕘");
+        rec.type = "button"; rec.dataset.i = "-1"; rec.setAttribute("aria-label", "Recent");
+        rec.addEventListener("click", function () { search.value = ""; active = -1; show(); });
+        tabs.appendChild(rec);
+
+        CATS.forEach(function (c, i) {
+            const b = mk("button", "oq-ep-tab", c[0]);
+            b.type = "button"; b.dataset.i = String(i); b.setAttribute("aria-label", c[1]);
+            b.addEventListener("click", function () { search.value = ""; active = i; show(); });
+            tabs.appendChild(b);
+        });
+
+        search.addEventListener("input", function () {
+            const q = search.value.trim().toLowerCase();
+            if (!q) { show(); return; }
+            const found = [];
+            function add(list) { list.forEach(function (e) { if (found.indexOf(e) < 0) found.push(e); }); }
+            Object.keys(KEYWORDS).forEach(function (k) { if (k.indexOf(q) === 0 || q.indexOf(k) === 0) add(KEYWORDS[k].split(" ")); });
+            CATS.forEach(function (c, i) { if (c[1].toLowerCase().indexOf(q) === 0) add(CAT_TOKENS[i]); });
+            fill(found);
+        });
+
+        const head = mk("div", "oq-ep-head");
+        head.appendChild(search);
+        if (opts.extra) head.appendChild(opts.extra);
+
+        panel.append(head, tabs, grid);
+        show();
+        return panel;
+    }
+
+    /* ---------- composer: emoji panel takes the keyboard's place ---------- */
+    function enhanceComposer(form) {
+
+        if (form.dataset.oqWa) return;
+        form.dataset.oqWa = "1";
+
+        const input = form.querySelector("#privateMessageInput");
+        const emojiBtn = form.querySelector(".oq-composer-main .oq-composer-icon-btn");
+        const send = form.querySelector('button[type="submit"]');
+        const chat = document.getElementById("privateChatWindow");
+        if (!input || !emojiBtn || !chat) return;
+
+        form.classList.add("oq-wa-form");
+
+        if (send) {
+            send.textContent = "➤";
+            send.setAttribute("aria-label", "Send");
+            send.classList.add("oq-wa-send");
+        }
+
+        let dock = null;
+
+        function close(showKeyboard) {
+            if (dock) { dock.remove(); dock = null; }
+            emojiBtn.textContent = "😊";
+            input.inputMode = "text";
+            if (showKeyboard) input.focus();
+        }
+
+        function insert(emoji) {
+            // keep the caret where it was; the keyboard stays hidden
+            const start = input.selectionStart == null ? input.value.length : input.selectionStart;
+            const end = input.selectionEnd == null ? start : input.selectionEnd;
+            input.setRangeText(emoji, start, end, "end");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            try { input.focus({ preventScroll: true }); } catch (e) { /* fine */ }
+        }
+
+        function backspace() {
+            const start = input.selectionStart == null ? input.value.length : input.selectionStart;
+            const end = input.selectionEnd == null ? start : input.selectionEnd;
+            if (start !== end) {
+                input.setRangeText("", start, end, "end");
+            } else if (start > 0) {
+                const before = Array.from(input.value.slice(0, start));
+                const removed = before.pop();
+                input.setRangeText("", start - removed.length, start, "end");
+            }
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+
+        function open() {
+            const del = mk("button", "oq-ep-del", "⌫");
+            del.type = "button";
+            del.setAttribute("aria-label", "Delete");
+            // do not steal focus from the message box
+            del.addEventListener("mousedown", function (e) { e.preventDefault(); });
+            del.addEventListener("click", backspace);
+
+            const picker = buildPicker(insert, { extra: del });
+            picker.querySelectorAll(".oq-ep-emoji, .oq-ep-tab").forEach(function () {});
+            picker.addEventListener("mousedown", function (e) { if (e.target.tagName !== "INPUT") e.preventDefault(); });
+
+            dock = mk("div", "oq-ep-dock");
+            dock.appendChild(picker);
+            form.insertAdjacentElement("afterend", dock);
+
+            emojiBtn.textContent = "⌨️";
+            // caret stays visible in the box, but no keyboard pops up
+            input.inputMode = "none";
+            input.focus();
+            const end = input.value.length;
+            try { input.setSelectionRange(end, end); } catch (e) { /* fine */ }
+        }
+
+        emojiBtn.addEventListener("click", function (event) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            if (dock) close(true); else open();
+        }, true);
+
+        // tapping the box while the panel is open brings the keyboard back
+        input.addEventListener("click", function () { if (dock) close(true); });
+        form.addEventListener("submit", function () { close(false); });
+        window.__oqCloseEmoji = function () { if (dock) close(false); };
+    }
+
+    /* ---------- message polish: emoji-only bubbles, day separators ---------- */
+    const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u200d\ufe0f\u20e3]|\s)+$/u;
+
+    function emojiCount(text) {
+        const segs = typeof Intl !== "undefined" && Intl.Segmenter
+            ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)).map(function (s) { return s.segment; })
+            : Array.from(text);
+        return segs.filter(function (s) { return s.trim(); }).length;
+    }
+
+    function dayLabel(date) {
+        const d = new Date(date), now = new Date();
+        const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const b = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const diff = Math.round((b - a) / 86400000);
+        if (diff === 0) return "Today";
+        if (diff === 1) return "Yesterday";
+        return d.toLocaleDateString(undefined, { weekday: diff < 7 ? "long" : undefined, day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+    }
+
+    function polish(list) {
+
+        let last = "";
+        list.querySelectorAll(":scope > .oq-day, :scope > .oq-message-item").forEach(function (node) {
+
+            if (node.classList.contains("oq-day")) {
+                const next = node.nextElementSibling;
+                if (!next || !next.classList.contains("oq-message-item") || next.dataset.day !== node.dataset.day) node.remove();
+                return;
+            }
+
+            const bubble = node.querySelector(".oq-message-bubble");
+            if (bubble && !node.dataset.oqEmo) {
+                node.dataset.oqEmo = "1";
+                const clone = bubble.cloneNode(true);
+                clone.querySelectorAll(".oq-meta, .oq-quote").forEach(function (n) { n.remove(); });
+                const text = (clone.textContent || "").trim();
+                if (text && text.length <= 24 && !bubble.querySelector("button, img, audio, .oq-quote") && EMOJI_ONLY.test(text) && emojiCount(text) <= 3) {
+                    bubble.classList.add("oq-emoji-only");
+                }
+            }
+
+            if (!node.dataset.day && node.dataset.createdAt) {
+                const d = new Date(node.dataset.createdAt);
+                node.dataset.day = isNaN(d) ? "" : d.toDateString();
+            }
+
+            if (node.dataset.day && node.dataset.day !== last) {
+                last = node.dataset.day;
+                const prev = node.previousElementSibling;
+                if (!(prev && prev.classList.contains("oq-day") && prev.dataset.day === last)) {
+                    const chip = mk("div", "oq-day");
+                    chip.dataset.day = last;
+                    chip.appendChild(mk("span", "", dayLabel(node.dataset.createdAt)));
+                    list.insertBefore(chip, node);
+                }
+            }
+        });
+    }
+
+    /* ---------- reactions ---------- */
+    let rx = { convId: null, me: null, byMessage: {}, channel: null, off: false };
+
+    async function me() {
+        if (rx.me) return rx.me;
+        try {
+            const r = await supabaseClient.auth.getUser();
+            rx.me = r && r.data && r.data.user && r.data.user.id;
+        } catch (e) { /* fine */ }
+        return rx.me;
+    }
+
+    function paintReactions(messageId) {
+
+        const item = document.querySelector('#privateMessageList [data-message-id="' + messageId + '"]');
+        if (!item) return;
+
+        let bar = item.querySelector(".oq-rx");
+        const rows = rx.byMessage[messageId] || {};
+        const emojis = {};
+        Object.keys(rows).forEach(function (uid) { emojis[rows[uid]] = (emojis[rows[uid]] || 0) + 1; });
+        const keys = Object.keys(emojis);
+
+        if (!keys.length) { if (bar) bar.remove(); return; }
+
+        if (!bar) {
+            bar = mk("div", "oq-rx");
+            const bubble = item.querySelector(".oq-message-bubble");
+            if (bubble) bubble.insertAdjacentElement("afterend", bar); else item.appendChild(bar);
+        }
+
+        bar.replaceChildren();
+        keys.forEach(function (e) {
+            const chip = mk("button", "oq-rx-chip" + (rows[rx.me] === e ? " mine" : ""), e + (emojis[e] > 1 ? " " + emojis[e] : ""));
+            chip.type = "button";
+            chip.addEventListener("click", function () { react(messageId, e); });
+            bar.appendChild(chip);
+        });
+    }
+
+    async function react(messageId, emoji) {
+
+        const uid = await me();
+        if (!uid || !rx.convId) return;
+
+        const rows = rx.byMessage[messageId] = rx.byMessage[messageId] || {};
+        const same = rows[uid] === emoji;
+
+        // show it straight away, undo if the database refuses
+        const before = rows[uid];
+        if (same) delete rows[uid]; else rows[uid] = emoji;
+        paintReactions(messageId);
+
+        let error = null;
+        if (same) {
+            error = (await supabaseClient.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", uid)).error;
+        } else {
+            error = (await supabaseClient.from("message_reactions").upsert(
+                { message_id: messageId, conversation_id: rx.convId, user_id: uid, emoji: emoji },
+                { onConflict: "message_id,user_id" })).error;
+        }
+
+        if (error) {
+            if (before === undefined) delete rows[uid]; else rows[uid] = before;
+            paintReactions(messageId);
+            toast(/does not exist|Could not find|42P01|PGRST205/i.test(String(error.message) + String(error.code))
+                ? "Reactions need oqavira-chat-reactions.sql to be run in Supabase."
+                : "Could not save your reaction.");
+        }
+    }
+
+    async function loadReactions(conversationId) {
+
+        if (rx.channel) { try { await supabaseClient.removeChannel(rx.channel); } catch (e) { /* fine */ } rx.channel = null; }
+        rx.convId = conversationId; rx.byMessage = {};
+        await me();
+
+        try {
+            const r = await supabaseClient.from("message_reactions").select("message_id,user_id,emoji").eq("conversation_id", conversationId);
+            if (!r.error) {
+                (r.data || []).forEach(function (row) {
+                    (rx.byMessage[row.message_id] = rx.byMessage[row.message_id] || {})[row.user_id] = row.emoji;
+                });
+                Object.keys(rx.byMessage).forEach(paintReactions);
+            }
+
+            rx.channel = supabaseClient.channel("oq-rx-" + conversationId)
+                .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions", filter: "conversation_id=eq." + conversationId }, function (p) {
+                    const row = p.eventType === "DELETE" ? p.old : p.new;
+                    if (!row || !row.message_id) return;
+                    const rows = rx.byMessage[row.message_id] = rx.byMessage[row.message_id] || {};
+                    if (p.eventType === "DELETE") delete rows[row.user_id]; else rows[row.user_id] = row.emoji;
+                    paintReactions(row.message_id);
+                })
+                .subscribe();
+        } catch (e) { /* reactions are optional */ }
+    }
+
+    /* the reaction menu */
+    let menu = null;
+    function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+
+    function openMenu(item) {
+
+        closeMenu();
+        window.__oqMenuItem = item;
+        const id = item.dataset.messageId;
+        if (!id) return;
+
+        menu = mk("div", "oq-rx-menu");
+        const bar = mk("div", "oq-rx-quick");
+
+        QUICK.forEach(function (e) {
+            const b = mk("button", "", e);
+            b.type = "button";
+            b.addEventListener("click", function () { closeMenu(); react(id, e); });
+            bar.appendChild(b);
+        });
+
+        const more = mk("button", "oq-rx-more", "＋");
+        more.type = "button";
+        more.setAttribute("aria-label", "More emoji");
+        more.addEventListener("click", function () {
+            menu.replaceChildren(buildPicker(function (e) { closeMenu(); react(id, e); }));
+            menu.classList.add("big");
+        });
+        bar.appendChild(more);
+        menu.appendChild(bar);
+
+        const bubble = item.querySelector(".oq-message-bubble");
+        const text = bubble && !bubble.querySelector("img, button") ? (bubble.textContent || "") : "";
+        if (text) {
+            const copy = mk("button", "oq-rx-act", "📋 Copy");
+            copy.type = "button";
+            copy.addEventListener("click", function () {
+                closeMenu();
+                try { navigator.clipboard.writeText(text).then(function () { toast("Copied"); }); } catch (e) { toast("Could not copy"); }
+            });
+            menu.appendChild(copy);
+        }
+
+        const holder = document.createElement("div");
+        holder.className = "oq-rx-layer";
+        holder.appendChild(menu);
+        holder.addEventListener("click", function (ev) { if (ev.target === holder) { holder.remove(); menu = null; } });
+        document.body.appendChild(holder);
+        menu.__holder = holder;
+    }
+
+    const oldClose = closeMenu;
+    closeMenu = function () { if (menu && menu.__holder) menu.__holder.remove(); oldClose(); };
+
+    /* long press or double tap on a message */
+    (function gestures() {
+        let timer = null, startX = 0, startY = 0, lastTap = 0;
+
+        function itemOf(target) { return target && target.closest ? target.closest("#privateMessageList .oq-message-item") : null; }
+
+        document.addEventListener("touchstart", function (e) {
+            const item = itemOf(e.target);
+            if (!item || e.target.closest("button, a, .oq-rx")) return;
+            const t = e.touches[0]; startX = t.clientX; startY = t.clientY;
+            timer = setTimeout(function () { timer = null; openMenu(item); }, 500);
+        }, { passive: true });
+
+        document.addEventListener("touchmove", function (e) {
+            if (!timer) return;
+            const t = e.touches[0];
+            if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) { clearTimeout(timer); timer = null; }
+        }, { passive: true });
+
+        ["touchend", "touchcancel"].forEach(function (n) {
+            document.addEventListener(n, function () { if (timer) { clearTimeout(timer); timer = null; } }, { passive: true });
+        });
+
+        document.addEventListener("dblclick", function (e) {
+            const item = itemOf(e.target);
+            if (item && !e.target.closest("button, a")) openMenu(item);
+        });
+
+        document.addEventListener("contextmenu", function (e) {
+            const item = itemOf(e.target);
+            if (item) { e.preventDefault(); openMenu(item); }
+        });
+    })();
+
+    /* ---------- wiring ---------- */
+    function sweep() {
+        const form = document.querySelector("#privateChatWindow .oq-demo-send-form");
+        if (form) enhanceComposer(form);
+        const list = document.getElementById("privateMessageList");
+        if (list) {
+            if (!list.__oqObs) {
+                list.__oqObs = true;
+                new MutationObserver(function () { polish(list); Object.keys(rx.byMessage).forEach(paintReactions); }).observe(list, { childList: true });
+            }
+            polish(list);
+        }
+    }
+
+    new MutationObserver(function () { sweep(); }).observe(document.documentElement, { childList: true, subtree: true });
+    sweep();
+
+    const start = window.oqaviraStartMessageHistory;
+    if (typeof start === "function") {
+        const wrapped = function (conversationId) {
+            loadReactions(conversationId);
+            return start.apply(this, arguments);
+        };
+        window.oqaviraStartMessageHistory = wrapped;
+        try { oqaviraStartMessageHistory = wrapped; } catch (e) { /* fine */ }
+    }
+
+    window.OqEmojiPicker = { build: buildPicker };
+
+})();
+
+
+/* =========================================================
+   OQAVIRA CHAT PLUS (WhatsApp-style extras)
+   Reply, voice notes, attach sheet with photo preview,
+   delete for everyone, photo viewer, auto-load photos,
+   clickable links, time and ticks inside the bubble,
+   scroll-to-bottom button, encryption notice.
+   Needs oqavira-chat-plus.sql for delete and voice notes.
+   ========================================================= */
+(function () {
+
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+    }
+    function toast(t) { if (window.OqTools && window.OqTools.toast) window.OqTools.toast(t); }
+    function chat() { return document.getElementById("privateChatWindow"); }
+    function form() { return document.querySelector("#privateChatWindow .oq-demo-send-form"); }
+    function list() { return document.getElementById("privateMessageList"); }
+    function inputEl() { return document.getElementById("privateMessageInput"); }
+    function fileInputs() { const f = form(); return f ? Array.from(f.querySelectorAll('input[type="file"]')) : []; }
+
+    /* ---------- reply ---------- */
+    let reply = null;
+
+    function paintReply() {
+        const f = form();
+        if (!f) return;
+        let bar = document.querySelector("#privateChatWindow .oq-replybar");
+        if (!reply) { if (bar) bar.remove(); return; }
+        if (!bar) {
+            bar = mk("div", "oq-replybar");
+            f.parentNode.insertBefore(bar, f);
+        }
+        bar.replaceChildren();
+        const body = mk("div", "oq-replybar-body");
+        body.append(mk("strong", "", reply.name), mk("span", "", reply.text));
+        const x = mk("button", "oq-replybar-x", "✕");
+        x.type = "button";
+        x.setAttribute("aria-label", "Cancel reply");
+        x.addEventListener("click", function () { reply = null; paintReply(); });
+        bar.append(body, x);
+    }
+
+    window.oqPeekReply = function () { return reply; };
+    window.oqClearReply = function () { reply = null; paintReply(); };
+
+    function bubbleText(item) {
+        const bubble = item.querySelector(".oq-message-bubble");
+        if (!bubble) return "";
+        if (bubble.querySelector("audio")) return "🎤 Voice message";
+        if (bubble.querySelector("img")) return "📷 Photo";
+        const file = bubble.querySelector("button[data-oq-type]");
+        if (file) {
+            const t = file.dataset.oqType || "";
+            if (t.startsWith("audio/")) return "🎤 Voice message";
+            if (t.startsWith("image/")) return "📷 Photo";
+            return "📎 Document";
+        }
+        const copy = bubble.cloneNode(true);
+        copy.querySelectorAll(".oq-quote, .oq-meta").forEach(function (n) { n.remove(); });
+        return (copy.textContent || "").trim();
+    }
+
+    function startReply(item) {
+        const mine = item.classList.contains("is-outgoing");
+        const header = document.querySelector("#privateChatWindow .oq-chat-profile strong");
+        reply = {
+            id: item.dataset.messageId,
+            name: mine ? "You" : (header ? header.textContent : "Message"),
+            text: bubbleText(item).slice(0, 140)
+        };
+        paintReply();
+        const i = inputEl();
+        if (i) i.focus();
+    }
+    window.oqStartReply = startReply;
+
+    /* swipe a message to the right to reply */
+    (function swipe() {
+        let item = null, x0 = 0, y0 = 0, moved = false;
+        document.addEventListener("touchstart", function (e) {
+            item = e.target.closest ? e.target.closest("#privateMessageList .oq-message-item") : null;
+            if (!item || e.target.closest("audio, button, a, .oq-rx")) { item = null; return; }
+            x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; moved = false;
+        }, { passive: true });
+        document.addEventListener("touchmove", function (e) {
+            if (!item) return;
+            const dx = e.touches[0].clientX - x0, dy = Math.abs(e.touches[0].clientY - y0);
+            if (dy > 24) { item.style.transform = ""; item = null; return; }
+            if (dx > 8) { moved = true; item.style.transform = "translateX(" + Math.min(dx, 70) + "px)"; }
+        }, { passive: true });
+        document.addEventListener("touchend", function (e) {
+            if (!item) return;
+            const dx = (e.changedTouches[0] || {}).clientX - x0;
+            item.style.transform = "";
+            if (moved && dx > 60) startReply(item);
+            item = null;
+        }, { passive: true });
+    })();
+
+    /* ---------- extra items in the message menu (reply, delete) ---------- */
+    const menuObs = new MutationObserver(function () {
+        const menu = document.querySelector(".oq-rx-menu:not(.big):not([data-oq-plus])");
+        if (!menu || !menu.parentNode) return;
+        menu.dataset.oqPlus = "1";
+        const id = menu.__itemId || (window.__oqMenuItem && window.__oqMenuItem.dataset.messageId);
+        const item = window.__oqMenuItem;
+        if (!item) return;
+
+        const rep = mk("button", "oq-rx-act", "↩️ Reply");
+        rep.type = "button";
+        rep.addEventListener("click", function () { menu.parentNode.remove(); startReply(item); });
+        menu.appendChild(rep);
+
+        if (item.classList.contains("is-outgoing")) {
+            const del = mk("button", "oq-rx-act danger", "🗑️ Delete for everyone");
+            del.type = "button";
+            del.addEventListener("click", async function () {
+                if (!window.confirm("Delete this message for everyone?")) return;
+                menu.parentNode.remove();
+                const r = await supabaseClient.rpc("delete_message", { p_id: id });
+                if (r.error) {
+                    toast(/PGRST202|42883|Could not find|does not exist/i.test(String(r.error.code) + String(r.error.message))
+                        ? "Delete needs oqavira-chat-plus.sql to be run in Supabase."
+                        : "Could not delete this message.");
+                    return;
+                }
+                markDeleted(id);
+            });
+            menu.appendChild(del);
+        }
+    });
+    menuObs.observe(document.body, { childList: true });
+
+    function markDeleted(id) {
+        const item = document.querySelector('#privateMessageList [data-message-id="' + id + '"]');
+        if (!item) return;
+        const bubble = item.querySelector(".oq-message-bubble");
+        if (bubble) {
+            const meta = bubble.querySelector(".oq-meta");
+            bubble.replaceChildren(mk("em", "oq-deleted", "🚫 This message was deleted"));
+            if (meta) bubble.appendChild(meta);
+            bubble.classList.remove("oq-emoji-only");
+        }
+        const rx = item.querySelector(".oq-rx");
+        if (rx) rx.remove();
+    }
+
+    /* live deletes from the other side */
+    let delChannel = null, delConv = null;
+    async function watchDeletes(conversationId) {
+        if (delConv === conversationId && delChannel) return;
+        if (delChannel) { try { await supabaseClient.removeChannel(delChannel); } catch (e) { /* fine */ } }
+        delConv = conversationId;
+        try {
+            delChannel = supabaseClient.channel("oq-del-" + conversationId)
+                .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: "conversation_id=eq." + conversationId }, function (p) {
+                    if (p.new && p.new.deleted_at) markDeleted(p.new.id);
+                }).subscribe();
+        } catch (e) { /* optional */ }
+    }
+
+    /* ---------- photo viewer ---------- */
+    window.oqViewImage = function (url, name) {
+        const layer = mk("div", "oq-viewer");
+        const img = mk("img");
+        img.src = url; img.alt = name || "Photo";
+        const close = mk("button", "oq-viewer-x", "✕");
+        close.type = "button"; close.setAttribute("aria-label", "Close");
+        const save = mk("a", "oq-viewer-save", "⬇ Save");
+        save.href = url; save.download = name || "photo";
+        layer.append(img, close, save);
+        function shut() { layer.remove(); }
+        close.addEventListener("click", shut);
+        layer.addEventListener("click", function (e) { if (e.target === layer) shut(); });
+        document.body.appendChild(layer);
+    };
+
+    /* ---------- attach sheet + photo preview ---------- */
+    function openAttachSheet() {
+        const inputs = fileInputs();
+        const fileIn = inputs[0], camIn = inputs[1];
+        if (!fileIn) return;
+
+        const layer = mk("div", "oq-sheet-layer");
+        const sheet = mk("div", "oq-sheet");
+
+        function option(icon, label, run) {
+            const b = mk("button", "oq-sheet-opt");
+            b.type = "button";
+            b.append(mk("span", "oq-sheet-ico", icon), mk("span", "", label));
+            b.addEventListener("click", function () { layer.remove(); run(); });
+            return b;
+        }
+
+        sheet.append(
+            option("🖼️", "Gallery", function () { fileIn.accept = "image/jpeg,image/png,image/webp"; fileIn.click(); }),
+            option("📷", "Camera", function () { if (camIn) camIn.click(); }),
+            option("📄", "Document (PDF)", function () { fileIn.accept = "application/pdf"; fileIn.click(); })
+        );
+        layer.appendChild(sheet);
+        layer.addEventListener("click", function (e) { if (e.target === layer) layer.remove(); });
+        document.body.appendChild(layer);
+    }
+
+    function paintPreview() {
+        const f = form();
+        if (!f) return;
+        let bar = document.querySelector("#privateChatWindow .oq-preview");
+        const file = fileInputs().map(function (i) { return i.files && i.files[0]; }).filter(Boolean)[0];
+        if (!file) { if (bar) bar.remove(); return; }
+        if (bar && bar.dataset.name === file.name + file.size) return;
+        if (bar) bar.remove();
+
+        bar = mk("div", "oq-preview");
+        bar.dataset.name = file.name + file.size;
+        if (/^image\//.test(file.type)) {
+            const t = mk("img");
+            t.src = URL.createObjectURL(file);
+            bar.appendChild(t);
+        } else {
+            bar.appendChild(mk("span", "oq-preview-ico", file.type.indexOf("audio/") === 0 ? "🎤" : "📄"));
+        }
+        const info = mk("div", "oq-preview-info");
+        info.append(mk("strong", "", file.type.indexOf("audio/") === 0 ? "Voice message" : file.name), mk("small", "", (file.size / 1024 < 1024 ? Math.round(file.size / 1024) + " KB" : (file.size / 1048576).toFixed(1) + " MB") + " · add a caption below, then send"));
+        const x = mk("button", "oq-replybar-x", "✕");
+        x.type = "button";
+        x.addEventListener("click", function () { fileInputs().forEach(function (i) { i.value = ""; }); paintPreview(); updateSendMode(); });
+        bar.append(info, x);
+        f.parentNode.insertBefore(bar, f);
+    }
+
+    /* ---------- voice notes ---------- */
+    let rec = null;
+
+    function pickMime() {
+        const list = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+        if (!window.MediaRecorder) return "";
+        for (let i = 0; i < list.length; i++) { try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) { /* next */ } }
+        return "";
+    }
+
+    function paintRec() {
+        const f = form();
+        let bar = document.querySelector("#privateChatWindow .oq-recbar");
+        if (!rec) { if (bar) bar.remove(); if (f) f.classList.remove("oq-recording"); return; }
+        if (!bar) {
+            bar = mk("div", "oq-recbar");
+            bar.append(mk("span", "oq-rec-dot", "●"), mk("span", "oq-rec-time", "0:00"), mk("span", "oq-rec-hint", "Recording… tap ➤ to send"));
+            const del = mk("button", "oq-rec-cancel", "🗑️");
+            del.type = "button"; del.setAttribute("aria-label", "Cancel recording");
+            del.addEventListener("click", function () { stopRec(false); });
+            bar.appendChild(del);
+            f.parentNode.insertBefore(bar, f);
+        }
+        f.classList.add("oq-recording");
+        const s = Math.floor((Date.now() - rec.t0) / 1000);
+        bar.querySelector(".oq-rec-time").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
+
+    async function startRec() {
+        if (rec) return;
+        if (!navigator.mediaDevices || !window.MediaRecorder) { toast("Voice messages are not supported on this phone."); return; }
+        let stream;
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+        catch (e) { toast("Allow the microphone to send voice messages."); return; }
+
+        const mime = pickMime();
+        const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        rec = { recorder: recorder, stream: stream, chunks: [], t0: Date.now(), timer: null, send: false };
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size) rec.chunks.push(e.data); };
+        recorder.start(250);
+        rec.timer = setInterval(function () {
+            paintRec();
+            if (Date.now() - rec.t0 > 5 * 60 * 1000) stopRec(true);
+        }, 400);
+        paintRec();
+        updateSendMode();
+    }
+
+    function stopRec(send) {
+        if (!rec) return;
+        const r = rec;
+        r.send = !!send;
+        clearInterval(r.timer);
+        r.recorder.onstop = function () {
+            r.stream.getTracks().forEach(function (t) { t.stop(); });
+            if (!r.send) return;
+            const base = (r.recorder.mimeType || "audio/webm").split(";")[0];
+            const type = /^audio\/(webm|ogg|mp4|mpeg)$/.test(base) ? base : "audio/webm";
+            const ext = type.split("/")[1] === "mpeg" ? "mp3" : type.split("/")[1];
+            const file = new File(r.chunks, "voice-" + Date.now() + "." + ext, { type: type });
+            if (file.size < 800) { toast("That was too short."); return; }
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            const ins = fileInputs();
+            if (ins[0]) { ins[0].files = dt.files; }
+            const f = form();
+            if (f) f.requestSubmit();
+        };
+        rec = null;
+        paintRec();
+        try { r.recorder.stop(); } catch (e) { /* already stopped */ }
+        updateSendMode();
+    }
+
+    /* mic when empty, send when there is something to send */
+    function hasContent() {
+        const i = inputEl();
+        return !!(i && i.value.trim()) || fileInputs().some(function (x) { return x.files && x.files.length; });
+    }
+    function updateSendMode() {
+        const f = form();
+        if (!f) return;
+        const send = f.querySelector("button.oq-wa-send");
+        if (!send) return;
+        const mic = !rec && !hasContent();
+        const icon = mic ? "🎤" : "➤";
+        if (send.textContent !== icon) send.textContent = icon;
+        send.dataset.mode = mic ? "mic" : "send";
+    }
+
+    document.addEventListener("click", function (e) {
+        const send = e.target.closest ? e.target.closest("button.oq-wa-send") : null;
+        if (send) {
+            if (send.dataset.mode === "mic") { e.preventDefault(); e.stopImmediatePropagation(); startRec(); return; }
+            if (rec) { e.preventDefault(); e.stopImmediatePropagation(); stopRec(true); return; }
+        }
+        const clip = e.target.closest ? e.target.closest("#privateChatWindow .oq-composer-main .oq-composer-icon-btn") : null;
+        if (clip && clip.getAttribute("aria-label") === "Attach file") {
+            e.preventDefault(); e.stopImmediatePropagation();
+            if (window.__oqCloseEmoji) window.__oqCloseEmoji();
+            openAttachSheet();
+        }
+    }, true);
+
+    document.addEventListener("input", function (e) { if (e.target && e.target.id === "privateMessageInput") updateSendMode(); });
+    document.addEventListener("change", function (e) { if (e.target && e.target.type === "file" && e.target.closest("#privateChatWindow")) { paintPreview(); updateSendMode(); } });
+    document.addEventListener("submit", function () { setTimeout(function () { updateSendMode(); paintPreview(); }, 400); setTimeout(function () { updateSendMode(); paintPreview(); }, 2500); }, true);
+
+    /* ---------- bubble polish ---------- */
+    const URL_RE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g;
+
+    function linkify(bubble) {
+        if (bubble.dataset.oqLinks) return;
+        bubble.dataset.oqLinks = "1";
+        if (bubble.querySelector("button, img, audio")) return;
+        bubble.childNodes.forEach(function (n) {
+            if (n.nodeType !== 3 || !URL_RE.test(n.nodeValue)) return;
+            URL_RE.lastIndex = 0;
+            const frag = document.createDocumentFragment();
+            let last = 0, m;
+            const text = n.nodeValue;
+            while ((m = URL_RE.exec(text))) {
+                frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+                const a = mk("a", "oq-link", m[0]);
+                a.href = m[0]; a.target = "_blank"; a.rel = "noopener noreferrer nofollow";
+                frag.appendChild(a);
+                last = m.index + m[0].length;
+            }
+            frag.appendChild(document.createTextNode(text.slice(last)));
+            n.replaceWith(frag);
+        });
+    }
+
+    const photoObs = "IntersectionObserver" in window ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+            if (!en.isIntersecting) return;
+            photoObs.unobserve(en.target);
+            if (!en.target.disabled) en.target.click();
+        });
+    }, { rootMargin: "200px" }) : null;
+
+    function decorate(item) {
+
+        const bubble = item.querySelector(".oq-message-bubble");
+        if (!bubble) return;
+
+        if (!bubble.querySelector(".oq-meta")) {
+            const time = item.querySelector(".oq-message-time");
+            const receipt = item.querySelector("[data-read-for]");
+            if (time) {
+                const meta = mk("span", "oq-meta");
+                meta.appendChild(time);
+                if (receipt) meta.appendChild(receipt);
+                bubble.appendChild(meta);
+            }
+        }
+
+        linkify(bubble);
+
+        const file = bubble.querySelector('button[data-oq-type^="image/"]');
+        if (file && !file.dataset.oqAuto && photoObs) {
+            file.dataset.oqAuto = "1";
+            photoObs.observe(file);
+        }
+    }
+
+    function furnish() {
+        const l = list();
+        if (!l) return;
+
+        l.querySelectorAll(":scope > .oq-message-item").forEach(decorate);
+
+        if (!l.querySelector(".oq-enc-note")) {
+            const note = mk("div", "oq-enc-note", "🔒 Messages are end-to-end encrypted. Only the people in this chat can read them.");
+            l.insertBefore(note, l.firstChild);
+        }
+
+        if (!chat().querySelector(".oq-down")) {
+            const down = mk("button", "oq-down hidden", "⌄");
+            down.type = "button"; down.setAttribute("aria-label", "Scroll to latest");
+            down.addEventListener("click", function () { l.scrollTo({ top: l.scrollHeight, behavior: "smooth" }); });
+            chat().appendChild(down);
+            l.addEventListener("scroll", function () {
+                down.classList.toggle("hidden", l.scrollHeight - l.scrollTop - l.clientHeight < 240);
+            }, { passive: true });
+        }
+        updateSendMode();
+    }
+
+    new MutationObserver(function () { if (chat() && list()) furnish(); }).observe(document.documentElement, { childList: true, subtree: true });
+
+    /* remember which message the menu was opened for */
+    document.addEventListener("click", function () {}, true);
+    const origOpen = window.__oqOpenMenuHook;
+
+    /* start watching deletes when a chat opens */
+    const prevStart = window.oqaviraStartMessageHistory;
+    if (typeof prevStart === "function") {
+        const wrapped = function (conversationId) { watchDeletes(conversationId); return prevStart.apply(this, arguments); };
+        window.oqaviraStartMessageHistory = wrapped;
+        try { oqaviraStartMessageHistory = wrapped; } catch (e) { /* fine */ }
+    }
+
+})();
+
+
+/* =========================================================
+   OQAVIRA CHAT EXTRAS
+   Chat list previews, forward, star, search in chat,
+   message info, voice and video calls.
+   Needs oqavira-chat-extras.sql for stars and calls.
+   ========================================================= */
+(function () {
+
+    /* Calls use STUN (free). Many mobile networks also need a TURN server.
+       To add one later, put its details here, for example:
+       { urls: "turn:your-turn-server:3478", username: "user", credential: "pass" } */
+    const ICE_SERVERS = [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" }
+    ];
+
+    const T = window.OqTools;
+
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+    function toast(t) { if (T && T.toast) T.toast(t); }
+    function missing(e) { return !!e && /PGRST202|PGRST205|42883|42P01|Could not find|does not exist/i.test(String(e.code) + " " + String(e.message)); }
+    function say(e, fallback) {
+        if (missing(e)) return "This needs oqavira-chat-extras.sql to be run in Supabase.";
+        const m = String((e && e.message) || "");
+        return /^OQAVIRA:/.test(m) ? m.replace(/^OQAVIRA:\s*/, "") : fallback;
+    }
+    async function myId() { try { const r = await supabaseClient.auth.getUser(); return r && r.data && r.data.user && r.data.user.id; } catch (e) { return null; } }
+    function activeConv() { const w = document.getElementById("privateChatWindow"); return w ? { id: w.dataset.conversationId, other: w.dataset.recipientUserId } : {}; }
+    function chatName() { const s = document.querySelector("#privateChatWindow .oq-chat-profile strong"); return s ? s.textContent : "this person"; }
+
+    /* ---------- cached decrypt helpers ---------- */
+    const keyCache = {};
+    async function keyFor(convId) {
+        if (!keyCache[convId]) keyCache[convId] = window.oqaviraGetConversationKey(convId).catch(function (e) { delete keyCache[convId]; throw e; });
+        return keyCache[convId];
+    }
+    async function plain(msg) {
+        const key = await keyFor(msg.conversation_id);
+        return window.oqaviraDecryptMessage(msg.ciphertext, key);
+    }
+    function describe(text) {
+        try {
+            const p = JSON.parse(text);
+            if (p && p.oqavira_attachment === 1) {
+                const t = (p.attachment && p.attachment.type) || "";
+                return (t.indexOf("audio/") === 0 ? "🎤 Voice message" : t.indexOf("image/") === 0 ? "📷 Photo" : "📎 " + ((p.attachment && p.attachment.name) || "Document")) + (p.caption ? " " + p.caption : "");
+            }
+            if (p && (p.oqavira_reply === 1 || p.oqavira_fwd === 1)) return String(p.text || "");
+        } catch (e) { /* plain text */ }
+        return text;
+    }
+
+    /* ---------- 1. chat list: last message preview ---------- */
+    const previewing = new WeakSet();
+
+    async function previewCard(card) {
+        if (previewing.has(card) || !card.dataset.conversationId) return;
+        previewing.add(card);
+        const me = await myId();
+        try {
+            const r = await supabaseClient.from("messages").select("id,conversation_id,sender_id,ciphertext,created_at")
+                .eq("conversation_id", card.dataset.conversationId).is("deleted_at", null)
+                .order("created_at", { ascending: false }).limit(1);
+            const msg = r.data && r.data[0];
+            if (!msg) return;
+            let text;
+            try { text = describe(await plain(msg)); } catch (e) { text = "🔒 Message"; }
+            const line = mk("div", "oq-conv-preview");
+            line.textContent = (msg.sender_id === me ? "You: " : "") + String(text).replace(/\s+/g, " ").slice(0, 60);
+            const details = card.querySelector(".conversation-details");
+            if (details && !details.querySelector(".oq-conv-preview")) details.appendChild(line);
+            if (Number(card.dataset.unread) > 0) card.classList.add("oq-unread");
+        } catch (e) { /* previews are optional */ }
+    }
+
+    function sweepList() {
+        document.querySelectorAll("#conversationsList .conversation-item").forEach(previewCard);
+    }
+
+    /* ---------- 2. menu extras: star, forward, info ---------- */
+    let stars = {};
+    let starConv = null;
+
+    async function loadStars(convId) {
+        starConv = convId; stars = {};
+        try {
+            const r = await supabaseClient.from("starred_messages").select("message_id").eq("conversation_id", convId);
+            (r.data || []).forEach(function (x) { stars[x.message_id] = true; });
+            paintStars();
+        } catch (e) { /* optional */ }
+    }
+
+    function paintStars() {
+        document.querySelectorAll("#privateMessageList .oq-message-item").forEach(function (item) {
+            const meta = item.querySelector(".oq-meta");
+            if (!meta) return;
+            let star = meta.querySelector(".oq-star");
+            if (stars[item.dataset.messageId]) {
+                if (!star) { star = mk("span", "oq-star", "★"); meta.insertBefore(star, meta.firstChild); }
+            } else if (star) star.remove();
+        });
+    }
+
+    async function toggleStar(item) {
+        const me = await myId(), id = item.dataset.messageId, conv = activeConv().id;
+        if (!me || !id || !conv) return;
+        const on = !stars[id];
+        if (on) stars[id] = true; else delete stars[id];
+        paintStars();
+        const r = on
+            ? await supabaseClient.from("starred_messages").upsert({ user_id: me, message_id: id, conversation_id: conv }, { onConflict: "user_id,message_id" })
+            : await supabaseClient.from("starred_messages").delete().eq("user_id", me).eq("message_id", id);
+        if (r.error) { if (on) delete stars[id]; else stars[id] = true; paintStars(); toast(say(r.error, "Could not star this message.")); }
+        else toast(on ? "Starred ⭐" : "Removed from starred");
+    }
+
+    async function showInfo(item) {
+        const sent = new Date(item.dataset.createdAt);
+        const layer = mk("div", "oq-sheet-layer");
+        const box = mk("div", "oq-sheet oq-info");
+        box.append(mk("h3", "", "Message info"), mk("p", "", "Sent: " + sent.toLocaleString()));
+        const read = mk("p", "", "Read: checking…");
+        box.appendChild(read);
+        layer.appendChild(box);
+        layer.addEventListener("click", function (e) { if (e.target === layer) layer.remove(); });
+        document.body.appendChild(layer);
+        const me = await myId();
+        const r = await supabaseClient.from("message_reads").select("user_id,read_at").eq("message_id", item.dataset.messageId);
+        const other = (r.data || []).filter(function (x) { return x.user_id !== me; })[0];
+        read.textContent = other && other.read_at ? "Read: " + new Date(other.read_at).toLocaleString() : "Read: not yet";
+    }
+
+    /* forward */
+    async function sendInto(targetConv, targetUser, payload, me) {
+        let key;
+        try { key = await keyFor(targetConv); }
+        catch (e) { throw new Error("No secure key for this chat yet. Open it once, then try again."); }
+        const enc = await window.oqaviraEncryptMessage(payload, key);
+        const r = await supabaseClient.from("messages").insert({ conversation_id: targetConv, sender_id: me, ciphertext: enc.ciphertext, encryption_version: enc.encryption_version });
+        if (r.error) throw r.error;
+    }
+
+    async function buildForward(item, targetConv) {
+        const raw = item._oqRaw || "";
+        let p = null;
+        try { p = JSON.parse(raw); } catch (e) { /* text */ }
+        if (p && p.oqavira_attachment === 1) {
+            const srcKey = await keyFor(item._oqConv);
+            const dstKey = await keyFor(targetConv);
+            const blob = await window.oqaviraDownloadAndDecryptAttachment(p.attachment, srcKey);
+            const file = new File([blob], p.attachment.name, { type: p.attachment.type });
+            const att = await window.oqaviraEncryptAndUploadAttachment(file, targetConv, dstKey);
+            return JSON.stringify({ oqavira_attachment: 1, attachment: att, caption: p.caption || "", forwarded: true });
+        }
+        let text = raw;
+        if (p && (p.oqavira_reply === 1 || p.oqavira_fwd === 1)) text = String(p.text || "");
+        return JSON.stringify({ oqavira_fwd: 1, text: text });
+    }
+
+    async function openForward(item) {
+        if (!document.querySelector("#conversationsList .conversation-item") && typeof loadConversations === "function") {
+            try { await loadConversations(); } catch (e) { /* fine */ }
+        }
+        const cards = Array.from(document.querySelectorAll("#conversationsList .conversation-item")).filter(function (c) { return c.dataset.conversationId; });
+        if (!cards.length) { toast("Open Messages once so your chats can load."); return; }
+
+        const layer = mk("div", "oq-sheet-layer");
+        const box = mk("div", "oq-sheet oq-fwd-box");
+        box.appendChild(mk("h3", "", "Forward to…"));
+        const chosen = {};
+        const rows = mk("div", "oq-fwd-list");
+        cards.forEach(function (c) {
+            const row = mk("label", "oq-fwd-row");
+            const cb = mk("input"); cb.type = "checkbox";
+            cb.addEventListener("change", function () { if (cb.checked) chosen[c.dataset.conversationId] = c; else delete chosen[c.dataset.conversationId]; go.disabled = !Object.keys(chosen).length; });
+            row.append(cb, mk("span", "", c.dataset.displayName || "OQAVIRA User"));
+            rows.appendChild(row);
+        });
+        const go = mk("button", "btn btn-gold oq-at-wide", "Send");
+        go.type = "button"; go.disabled = true;
+        go.addEventListener("click", async function () {
+            go.disabled = true; go.textContent = "Sending…";
+            const me = await myId();
+            let done = 0, fail = "";
+            for (const id of Object.keys(chosen)) {
+                try { await sendInto(id, chosen[id].dataset.otherUserId, await buildForward(item, id), me); done++; }
+                catch (e) { fail = (e && e.message) || "Could not forward."; }
+            }
+            layer.remove();
+            toast(done ? "Forwarded to " + done + (done === 1 ? " chat" : " chats") : fail);
+        });
+        box.append(rows, go);
+        layer.appendChild(box);
+        layer.addEventListener("click", function (e) { if (e.target === layer) layer.remove(); });
+        document.body.appendChild(layer);
+    }
+
+    new MutationObserver(function () {
+        const menu = document.querySelector(".oq-rx-menu:not(.big):not([data-oq-extras])");
+        const item = window.__oqMenuItem;
+        if (!menu || !item) return;
+        menu.dataset.oqExtras = "1";
+        function act(label, fn) {
+            const b = mk("button", "oq-rx-act", label);
+            b.type = "button";
+            b.addEventListener("click", function () { const layer = menu.parentNode; if (layer) layer.remove(); fn(item); });
+            menu.appendChild(b);
+        }
+        act(stars[item.dataset.messageId] ? "⭐ Unstar" : "⭐ Star", toggleStar);
+        act("↪️ Forward", openForward);
+        if (item.classList.contains("is-outgoing")) act("ℹ️ Info", showInfo);
+    }).observe(document.body, { childList: true });
+
+    /* ---------- 3. starred messages screen + calls screen ---------- */
+    if (T) {
+        T.register("starred", {
+            title: "Starred messages", tagline: "Only you can see your stars",
+            open: async function (body) {
+                body.replaceChildren(mk("p", "oq-note", "Loading…"));
+                const r = await supabaseClient.from("starred_messages").select("message_id,conversation_id,created_at").order("created_at", { ascending: false }).limit(60);
+                if (r.error) { body.replaceChildren(mk("p", "oq-note", say(r.error, "Could not load."))); return; }
+                if (!r.data.length) { body.replaceChildren(mk("p", "oq-note", "No starred messages yet. Press and hold a message and choose Star.")); return; }
+                const ids = r.data.map(function (x) { return x.message_id; });
+                const m = await supabaseClient.from("messages").select("id,conversation_id,sender_id,ciphertext,created_at").in("id", ids);
+                const me = await myId();
+                const byId = {}; (m.data || []).forEach(function (x) { byId[x.id] = x; });
+                body.replaceChildren();
+                for (const row of r.data) {
+                    const msg = byId[row.message_id]; if (!msg) continue;
+                    let text; try { text = describe(await plain(msg)); } catch (e) { text = "🔒 Cannot open on this phone"; }
+                    const card = mk("div", "oq-at-card");
+                    card.append(mk("strong", "", (msg.sender_id === me ? "You" : "Them") + " · " + new Date(msg.created_at).toLocaleDateString()), mk("p", "", text));
+                    const un = mk("button", "btn btn-outline", "Remove star"); un.type = "button";
+                    un.addEventListener("click", async function () { await supabaseClient.from("starred_messages").delete().eq("message_id", msg.id); card.remove(); });
+                    card.appendChild(un);
+                    body.appendChild(card);
+                }
+            }
+        });
+
+        T.register("calls", {
+            title: "Calls", tagline: "Your recent voice and video calls",
+            open: async function (body) {
+                body.replaceChildren(mk("p", "oq-note", "Loading…"));
+                const me = await myId();
+                const r = await supabaseClient.from("call_logs").select("*").order("created_at", { ascending: false }).limit(40);
+                if (r.error) { body.replaceChildren(mk("p", "oq-note", say(r.error, "Could not load."))); return; }
+                if (!r.data.length) { body.replaceChildren(mk("p", "oq-note", "No calls yet.")); return; }
+                body.replaceChildren();
+                for (const c of r.data) {
+                    const out = c.caller_id === me, other = out ? c.callee_id : c.caller_id;
+                    let name = "OQAVIRA User";
+                    try { const p = await supabaseClient.rpc("get_public_profiles", { p_user_id: other }); const x = p.data && p.data[0]; if (x) name = ((x.first_name || "") + " " + (x.last_name || "")).trim() || name; } catch (e) { /* fine */ }
+                    const missed = !out && (c.status === "missed" || c.status === "cancelled");
+                    const secs = c.answered_at && c.ended_at ? Math.round((new Date(c.ended_at) - new Date(c.answered_at)) / 1000) : 0;
+                    const card = mk("div", "oq-at-card oq-call-row" + (missed ? " missed" : ""));
+                    card.append(mk("strong", "", name),
+                        mk("small", "", (out ? "↗ Outgoing " : "↙ Incoming ") + (c.kind === "video" ? "video" : "voice") + " · " + (missed ? "Missed" : c.status === "declined" ? "Declined" : secs ? Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") : c.status) + " · " + new Date(c.created_at).toLocaleString()));
+                    const back = mk("button", "btn btn-outline", c.kind === "video" ? "🎥 Call back" : "📞 Call back"); back.type = "button";
+                    back.addEventListener("click", function () { T.close(); startCall(other, name, c.kind); });
+                    card.appendChild(back);
+                    body.appendChild(card);
+                }
+            }
+        });
+    }
+
+    function addInboxButtons() {
+        const head = document.querySelector("#messagesSection .oq-inbox-heading");
+        if (!head || head.querySelector(".oq-inbox-extra") || !T) return;
+        const wrap = mk("div", "oq-inbox-extra");
+        [["⭐", "Starred messages", "starred"], ["📞", "Calls", "calls"]].forEach(function (x) {
+            const b = mk("button", "oq-inbox-icon", x[0]); b.type = "button"; b.setAttribute("aria-label", x[1]);
+            b.addEventListener("click", function () { T.open(x[2]); });
+            wrap.appendChild(b);
+        });
+        head.insertBefore(wrap, head.querySelector("#newMessageBtn"));
+    }
+
+    /* ---------- 4. search inside a chat ---------- */
+    window.oqChatSearch = function () {
+        const win = document.getElementById("privateChatWindow");
+        if (!win || win.querySelector(".oq-searchbar")) return;
+        const bar = mk("div", "oq-searchbar");
+        const input = mk("input"); input.type = "search"; input.placeholder = "Search in this chat";
+        const count = mk("span", "oq-search-count", "");
+        const up = mk("button", "", "▲"), down = mk("button", "", "▼"), x = mk("button", "", "✕");
+        [up, down, x].forEach(function (b) { b.type = "button"; });
+        bar.append(input, count, up, down, x);
+        win.insertBefore(bar, document.getElementById("privateMessageList"));
+        let hits = [], at = -1;
+
+        function clear() { document.querySelectorAll("#privateMessageList .oq-hit, #privateMessageList .oq-hit-now").forEach(function (n) { n.classList.remove("oq-hit", "oq-hit-now"); }); }
+        function jump(i) {
+            if (!hits.length) return;
+            at = (i + hits.length) % hits.length;
+            hits.forEach(function (h) { h.classList.remove("oq-hit-now"); });
+            hits[at].classList.add("oq-hit-now");
+            hits[at].scrollIntoView({ behavior: "smooth", block: "center" });
+            count.textContent = (at + 1) + "/" + hits.length;
+        }
+        input.addEventListener("input", function () {
+            clear(); hits = []; at = -1;
+            const q = input.value.trim().toLowerCase();
+            if (!q) { count.textContent = ""; return; }
+            document.querySelectorAll("#privateMessageList .oq-message-item .oq-message-bubble").forEach(function (b) {
+                const c = b.cloneNode(true); c.querySelectorAll(".oq-meta").forEach(function (n) { n.remove(); });
+                if ((c.textContent || "").toLowerCase().indexOf(q) >= 0) { b.classList.add("oq-hit"); hits.push(b); }
+            });
+            count.textContent = hits.length ? "" : "0";
+            jump(hits.length - 1);
+        });
+        up.addEventListener("click", function () { jump(at - 1); });
+        down.addEventListener("click", function () { jump(at + 1); });
+        x.addEventListener("click", function () { clear(); bar.remove(); });
+        input.focus();
+    };
+
+    /* ---------- 5. calls (WebRTC) ---------- */
+    let call = null;         // the call in progress
+    let watching = false;
+    let ringTimer = null, ringCtx = null;
+
+    function ringStart() {
+        try {
+            ringCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const beep = function () {
+                if (!ringCtx) return;
+                const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+                o.frequency.value = 480; g.gain.value = 0.08; o.connect(g); g.connect(ringCtx.destination);
+                o.start(); o.stop(ringCtx.currentTime + 0.4);
+            };
+            beep(); ringTimer = setInterval(beep, 1800);
+        } catch (e) { /* silent ring */ }
+        try { navigator.vibrate && navigator.vibrate([400, 300, 400]); } catch (e) { /* fine */ }
+    }
+    function ringStop() {
+        clearInterval(ringTimer); ringTimer = null;
+        if (ringCtx) { try { ringCtx.close(); } catch (e) { /* fine */ } ringCtx = null; }
+        try { navigator.vibrate && navigator.vibrate(0); } catch (e) { /* fine */ }
+    }
+
+    function callUi(title, sub, video) {
+        let ui = document.querySelector(".oq-call");
+        if (ui) ui.remove();
+        ui = mk("div", "oq-call");
+        const remote = mk("video", "oq-call-remote"); remote.autoplay = true; remote.playsInline = true;
+        const local = mk("video", "oq-call-local"); local.autoplay = true; local.muted = true; local.playsInline = true;
+        const info = mk("div", "oq-call-info"); info.append(mk("h2", "", title), mk("p", "oq-call-sub", sub));
+        const actions = mk("div", "oq-call-actions");
+        ui.append(remote, info, local, actions);
+        if (!video) { local.classList.add("hidden"); ui.classList.add("voice"); }
+        document.body.appendChild(ui);
+        return { ui: ui, remote: remote, local: local, sub: info.querySelector(".oq-call-sub"), actions: actions, title: info.querySelector("h2") };
+    }
+
+    function cleanup(status) {
+        ringStop();
+        if (!call) return;
+        const c = call; call = null;
+        clearTimeout(c.timeout); clearInterval(c.timer);
+        try { c.pc && c.pc.close(); } catch (e) { /* fine */ }
+        try { c.stream && c.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* fine */ }
+        if (c.channel) { try { supabaseClient.removeChannel(c.channel); } catch (e) { /* fine */ } }
+        if (c.view) { if (status) { c.view.sub.textContent = status; setTimeout(function () { c.view.ui.remove(); }, 1200); } else c.view.ui.remove(); }
+    }
+
+    async function media(video) {
+        if (!navigator.mediaDevices || !window.RTCPeerConnection) throw new Error("Calls are not supported on this phone.");
+        try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: "user" } : false }); }
+        catch (e) { throw new Error("Allow the microphone" + (video ? " and camera" : "") + " to make calls."); }
+    }
+
+    function buildPeer(c) {
+        const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+        c.pc = pc;
+        c.stream.getTracks().forEach(function (t) { pc.addTrack(t, c.stream); });
+        pc.ontrack = function (e) { c.view.remote.srcObject = e.streams[0]; };
+        pc.onicecandidate = function (e) { if (e.candidate) send(c, { type: "ice", candidate: e.candidate }); };
+        pc.onconnectionstatechange = function () {
+            if (pc.connectionState === "connected") connected(c);
+            if (pc.connectionState === "failed") { toast("The call could not connect. The network may block calls."); hangUp(); }
+        };
+        return pc;
+    }
+
+    function send(c, payload) { try { c.channel.send({ type: "broadcast", event: "sig", payload: payload }); } catch (e) { /* fine */ } }
+
+    function connected(c) {
+        if (c.timer) return;
+        c.t0 = Date.now(); c.view.ui.classList.add("live");
+        c.timer = setInterval(function () { const s = Math.floor((Date.now() - c.t0) / 1000); c.view.sub.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }, 500);
+    }
+
+    function controls(c) {
+        const a = c.view.actions; a.replaceChildren();
+        const mute = mk("button", "oq-call-btn2", "🎙️"); mute.type = "button";
+        mute.addEventListener("click", function () { const t = c.stream.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; mute.textContent = t.enabled ? "🎙️" : "🔇"; } });
+        const end = mk("button", "oq-call-btn2 end", "📵"); end.type = "button";
+        end.addEventListener("click", hangUp);
+        a.append(mute);
+        if (c.video) {
+            const cam = mk("button", "oq-call-btn2", "📹"); cam.type = "button";
+            cam.addEventListener("click", function () { const t = c.stream.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; cam.textContent = t.enabled ? "📹" : "🚫"; } });
+            a.append(cam);
+        }
+        a.append(end);
+    }
+
+    async function listen(c, isCaller) {
+        const queue = [];
+        c.channel = supabaseClient.channel("oq-call-" + c.id, { config: { broadcast: { self: false } } });
+        c.channel.on("broadcast", { event: "sig" }, async function (m) {
+            const p = m && m.payload; if (!p || !call) return;
+            try {
+                if (p.type === "ready" && isCaller) {
+                    const pc = buildPeer(c);
+                    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+                    send(c, { type: "offer", sdp: pc.localDescription });
+                } else if (p.type === "offer" && !isCaller) {
+                    const pc = c.pc || buildPeer(c);
+                    await pc.setRemoteDescription(p.sdp);
+                    queue.splice(0).forEach(function (x) { pc.addIceCandidate(x).catch(function () {}); });
+                    const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+                    send(c, { type: "answer", sdp: pc.localDescription });
+                } else if (p.type === "answer" && isCaller) {
+                    await c.pc.setRemoteDescription(p.sdp);
+                    queue.splice(0).forEach(function (x) { c.pc.addIceCandidate(x).catch(function () {}); });
+                } else if (p.type === "ice") {
+                    if (c.pc && c.pc.remoteDescription) c.pc.addIceCandidate(p.candidate).catch(function () {}); else queue.push(p.candidate);
+                } else if (p.type === "bye") {
+                    cleanup("Call ended");
+                }
+            } catch (e) { /* ignore a bad signal */ }
+        });
+        await new Promise(function (resolve) { c.channel.subscribe(function (s) { if (s === "SUBSCRIBED") resolve(); }); setTimeout(resolve, 4000); });
+    }
+
+    async function startCall(userId, name, kind) {
+        if (call) { toast("You are already in a call."); return; }
+        const video = kind === "video";
+        let stream;
+        try { stream = await media(video); } catch (e) { toast(e.message); return; }
+        const r = await supabaseClient.rpc("start_call", { p_callee: userId, p_kind: kind });
+        if (r.error) { stream.getTracks().forEach(function (t) { t.stop(); }); toast(say(r.error, "Could not start the call.")); return; }
+
+        const c = call = { id: r.data, stream: stream, video: video, caller: true, view: callUi(name, "Calling…", video) };
+        c.view.local.srcObject = stream;
+        controls(c);
+        await listen(c, true);
+        c.timeout = setTimeout(async function () {
+            if (call === c && !c.t0) { await supabaseClient.rpc("update_call", { p_id: c.id, p_status: "missed" }); cleanup("No answer"); }
+        }, 45000);
+    }
+
+    async function hangUp() {
+        const c = call; if (!c) return;
+        send(c, { type: "bye" });
+        const status = c.t0 ? "ended" : (c.caller ? "cancelled" : "declined");
+        try { await supabaseClient.rpc("update_call", { p_id: c.id, p_status: status }); } catch (e) { /* fine */ }
+        cleanup("Call ended");
+    }
+
+    function incoming(row, callerName) {
+        if (call) { supabaseClient.rpc("update_call", { p_id: row.id, p_status: "declined" }); return; }
+        const video = row.kind === "video";
+        const c = call = { id: row.id, video: video, caller: false, view: callUi(callerName, "Incoming " + (video ? "video" : "voice") + " call…", false) };
+        c.view.ui.classList.add("ringing");
+        ringStart();
+        const a = c.view.actions;
+        const decline = mk("button", "oq-call-btn2 end", "📵"); decline.type = "button";
+        const answer = mk("button", "oq-call-btn2 ok", "📞"); answer.type = "button";
+        decline.addEventListener("click", hangUp);
+        answer.addEventListener("click", async function () {
+            ringStop(); c.view.ui.classList.remove("ringing");
+            try { c.stream = await media(video); } catch (e) { toast(e.message); hangUp(); return; }
+            if (video) { c.view.local.classList.remove("hidden"); c.view.ui.classList.remove("voice"); c.view.local.srcObject = c.stream; }
+            c.view.sub.textContent = "Connecting…";
+            controls(c);
+            const r = await supabaseClient.rpc("update_call", { p_id: c.id, p_status: "answered" });
+            if (r.error) { cleanup("Call ended"); return; }
+            await listen(c, false);
+            send(c, { type: "ready" });
+        });
+        a.append(decline, answer);
+    }
+
+    async function watchCalls() {
+        if (watching) return;
+        const me = await myId(); if (!me) return;
+        watching = true;
+        try {
+            supabaseClient.channel("oq-calls-" + me)
+                .on("postgres_changes", { event: "INSERT", schema: "public", table: "call_logs", filter: "callee_id=eq." + me }, async function (p) {
+                    const row = p.new; if (!row || row.status !== "ringing") return;
+                    let name = "OQAVIRA User";
+                    try { const r = await supabaseClient.rpc("get_public_profiles", { p_user_id: row.caller_id }); const x = r.data && r.data[0]; if (x) name = ((x.first_name || "") + " " + (x.last_name || "")).trim() || name; } catch (e) { /* fine */ }
+                    incoming(row, name);
+                })
+                .on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_logs", filter: "callee_id=eq." + me }, function (p) {
+                    if (call && p.new && p.new.id === call.id && /cancelled|missed|ended/.test(p.new.status)) cleanup(p.new.status === "ended" ? "Call ended" : "Missed call");
+                })
+                .on("postgres_changes", { event: "UPDATE", schema: "public", table: "call_logs", filter: "caller_id=eq." + me }, function (p) {
+                    if (!call || !p.new || p.new.id !== call.id) return;
+                    if (p.new.status === "declined") { toast("Call declined"); cleanup("Declined"); }
+                    else if (p.new.status === "ended") cleanup("Call ended");
+                })
+                .subscribe();
+        } catch (e) { watching = false; }
+    }
+
+    window.OqCalls = { start: startCall, hangUp: hangUp };
+
+    function addCallButtons() {
+        const header = document.querySelector("#privateChatWindow .oq-demo-chat-header");
+        if (!header || header.querySelector(".oq-call-btns")) return;
+        const wrap = mk("div", "oq-call-btns");
+        [["📞", "Voice call", "voice"], ["🎥", "Video call", "video"]].forEach(function (x) {
+            const b = mk("button", "oq-hdr-btn", x[0]); b.type = "button"; b.setAttribute("aria-label", x[1]);
+            b.addEventListener("click", function () { const a = activeConv(); if (a.other) startCall(a.other, chatName(), x[2]); });
+            wrap.appendChild(b);
+        });
+        const menu = header.querySelector(".oq-chat-more-wrap");
+        if (menu) header.insertBefore(wrap, menu); else header.appendChild(wrap);
+    }
+
+    /* ---------- wiring ---------- */
+    new MutationObserver(function () { addInboxButtons(); addCallButtons(); sweepList(); }).observe(document.documentElement, { childList: true, subtree: true });
+    addInboxButtons();
+    setInterval(function () { watchCalls(); }, 3000);
+    setTimeout(watchCalls, 1500);
+
+    const prev = window.oqaviraStartMessageHistory;
+    if (typeof prev === "function") {
+        const wrapped = function (conversationId) { loadStars(conversationId); return prev.apply(this, arguments); };
+        window.oqaviraStartMessageHistory = wrapped;
+        try { oqaviraStartMessageHistory = wrapped; } catch (e) { /* fine */ }
+    }
+    new MutationObserver(function () { if (starConv) paintStars(); }).observe(document.documentElement, { childList: true, subtree: true });
+
+})();
+
+
+
+/* =========================================================
+   OQAVIRA PHONE NOTIFICATIONS (web push)
+ below after you make it with
+   oqavira-vapid-kml. Until then nothing is shown.
+   Needs Function.
+   ========================================================= */
+(function () {
+
+    const VAPID_PUBLIC_KEY = "BPRZVFVUINNiRjDxCP2kYH4z5EhbAILsyaxLRK1RuAfA14VybBYoSCP5_M1ZzMsGL80KvPKK9BHhDFClEsd82R8";   
+    const KEY = window.OQ_VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY;
+    const T = window.OqTools;
+
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+    function toast(t) { if (T && T.toast) T.toast(t); }
+
+    const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+
+    function keyBytes(b64) {
+        const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+        const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+        return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+    }
+
+    async function registration() {
+        return navigator.serviceWorker.ready;
+    }
+
+    async function current() {
+        try { return await (await registration()).pushManager.getSubscription(); } catch (e) { return null; }
+    }
+
+    async function save(sub) {
+        const j = sub.toJSON();
+        const r = await supabaseClient.rpc("save_push_subscription", {
+            p_endpoint: j.endpoint, p_p256dh: j.keys && j.keys.p256dh, p_auth: j.keys && j.keys.auth, p_agent: navigator.userAgent
+        });
+        if (r.error) throw r.error;
+    }
+
+    async function turnOn() {
+        if (!KEY) throw new Error("Notifications are not set up yet.");
+        if (ios && !standalone) throw new Error("On iPhone, first add OQAVIRA to your Home Screen, then open it from there.");
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") throw new Error("Notifications are blocked. Allow them in your phone or browser settings for this site.");
+        const reg = await registration();
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) });
+        await save(sub);
+        return sub;
+    }
+
+    async function turnOff() {
+        const sub = await current();
+        if (!sub) return;
+        const endpoint = sub.endpoint;
+        try { await sub.unsubscribe(); } catch (e) { /* fine */ }
+        try { await supabaseClient.from("push_subscriptions").delete().eq("endpoint", endpoint); } catch (e) { /* fine */ }
+    }
+
+    async function sendTest() {
+        const r = await supabaseClient.functions.invoke("send-push", { body: { type: "test" } });
+        if (r.error) throw new Error("The test could not be sent. Check that the send-push function is deployed.");
+        if (r.data && r.data.sent === 0) throw new Error("No phone is registered yet. Turn notifications on first.");
+    }
+
+    /* ----- card in My Profile ----- */
+    async function paintCard(box) {
+        const state = box.querySelector(".oq-push-state");
+        const actions = box.querySelector(".oq-push-actions");
+        actions.replaceChildren();
+
+        if (!supported) { state.textContent = "This phone or browser cannot show notifications."; return; }
+        if (ios && !standalone) { state.textContent = "On iPhone: tap Share, then Add to Home Screen, and open OQAVIRA from there to get notifications."; return; }
+
+        const sub = await current();
+        const on = Notification.permission === "granted" && !!sub;
+        state.textContent = Notification.permission === "denied"
+            ? "Notifications are blocked for this site. Allow them in your browser settings."
+            : on ? "On. You will get alerts for messages, calls and updates, even when the app is closed."
+                 : "Off. Turn on to get alerts for messages and calls when the app is closed.";
+
+        function btn(label, cls, run) {
+            const b = mk("button", cls, label); b.type = "button";
+            b.addEventListener("click", async function () {
+                b.disabled = true;
+                try { await run(); } catch (e) { toast((e && e.message) || "Something went wrong."); }
+                paintCard(box);
+            });
+            actions.appendChild(b);
+        }
+
+        if (on) {
+            btn("Send me a test", "btn btn-outline", async function () { await sendTest(); toast("Test sent. It should arrive in a moment."); });
+            btn("Turn off", "btn btn-outline", async function () { await turnOff(); toast("Notifications are off on this phone."); });
+        } else if (Notification.permission !== "denied") {
+            btn("🔔 Turn on notifications", "btn btn-gold", async function () { await turnOn(); toast("Notifications are on ✅"); });
+        }
+    }
+
+    function addCard() {
+        if (!KEY) return;
+        const panel = document.getElementById("profilePanel");
+        if (!panel) return;
+        const existing = panel.querySelector(".oq-push-box");
+        if (existing) {
+            // refresh if the state changed elsewhere (for example from the invitation banner)
+            current().then(function (sub) {
+                const sig = (supported ? Notification.permission : "x") + (sub ? "1" : "0");
+                if (existing.dataset.sig !== sig) { existing.dataset.sig = sig; paintCard(existing); }
+            });
+            return;
+        }
+        const box = mk("div", "oq-privacy-box oq-push-box");
+        box.append(mk("h3", "", "🔔 Notifications"), mk("p", "oq-push-state", ""), mk("div", "oq-push-actions"));
+        const anchor = panel.querySelector(".profile-blocked") || panel.querySelector(".role-management");
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else panel.appendChild(box);
+        paintCard(box);
+    }
+
+    /* ----- a polite one-time invitation ----- */
+    const ASK_KEY = "oqPushAsked";
+    async function invite() {
+        if (!KEY || !supported || (ios && !standalone) || Notification.permission !== "default") return;
+        const dash = document.getElementById("dashboard");
+        if (!dash || dash.classList.contains("hidden") || document.querySelector(".oq-push-invite") || document.querySelector(".oq-welcome")) return;
+        try { if (Date.now() - Number(localStorage.getItem(ASK_KEY) || 0) < 14 * 86400000) return; } catch (e) { return; }
+        const u = await supabaseClient.auth.getUser().catch(function () { return null; });
+        if (!u || !u.data || !u.data.user) return;
+
+        const bar = mk("div", "oq-push-invite");
+        bar.appendChild(mk("span", "", "🔔 Get alerts for messages and calls, even when the app is closed."));
+        const yes = mk("button", "btn btn-gold", "Turn on"); yes.type = "button";
+        const no = mk("button", "oq-push-no", "Not now"); no.type = "button";
+        no.addEventListener("click", function () { try { localStorage.setItem(ASK_KEY, String(Date.now())); } catch (e) { /* fine */ } bar.remove(); });
+        yes.addEventListener("click", async function () {
+            try { await turnOn(); toast("Notifications are on ✅"); } catch (e) { toast((e && e.message) || "Could not turn on notifications."); }
+            try { localStorage.setItem(ASK_KEY, String(Date.now())); } catch (e) { /* fine */ }
+            bar.remove();
+        });
+        bar.append(yes, no);
+        dash.insertBefore(bar, dash.firstChild);
+    }
+
+    /* keep this phone registered while permission stays granted */
+    let synced = false;
+    async function keepFresh() {
+        if (synced || !KEY || !supported || Notification.permission !== "granted") return;
+        const u = await supabaseClient.auth.getUser().catch(function () { return null; });
+        if (!u || !u.data || !u.data.user) return;
+        synced = true;
+        try {
+            const reg = await registration();
+            let sub = await reg.pushManager.getSubscription();
+            if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) });
+            await save(sub);
+        } catch (e) { /* try again next visit */ }
+    }
+
+    /* opening the app from a notification */
+    function openFromNotification() {
+        const dash = document.getElementById("dashboard");
+        const btn = document.getElementById("openMessagesBtn");
+        if (btn && dash && !dash.classList.contains("hidden")) { btn.click(); return true; }
+        return false;
+    }
+
+    let pendingOpen = /[?&]open=messages/.test(location.search);
+    if (pendingOpen) { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* fine */ } }
+
+    if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.addEventListener("message", function (event) {
+            if (event.data && event.data.oq === "open" && /open=messages/.test(String(event.data.url))) { if (!openFromNotification()) pendingOpen = true; }
+        });
+    }
+
+    setInterval(function () {
+        addCard();
+        invite();
+        keepFresh();
+        if (pendingOpen && openFromNotification()) pendingOpen = false;
+    }, 2500);
+
+    window.OqPush = { turnOn: turnOn, turnOff: turnOff, test: sendTest, enabled: !!KEY };
+
+})();

@@ -2,16 +2,23 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>try{if(localStorage.getItem("oqTheme")==="navy")document.documentElement.setAttribute("data-theme","navy")}catch(e){}</script>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <meta name="description" content="Oqavira connects people with services, jobs and business opportunities.">
 
     <meta name="theme-color" content="#0b1f3a">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
     <title>OQAVIRA | Connecting People. Creating Opportunities.</title>
 
     <link rel="stylesheet" href="style.css">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="OQAVIRA">
 <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -99,9 +106,7 @@
     </header>
 
 
-    <!-- MAIN WEBSITE -->
     <main id="publicWebsite">
-
         <!-- HERO -->
         <section class="hero" id="home">
 
@@ -573,10 +578,7 @@
 
             </div>
         </section>
-
     </main>
-
-
     <!-- USER DASHBOARD -->
     <main id="dashboard" class="dashboard hidden">
 
@@ -1798,15 +1800,9 @@ if (adminSidebar && mobileMenuBtn) {
     </form>
 
 </section>
-<!-- END PROVIDER VERIFICATION FORM -->
-
-
-    
-
-       
+<!-- END PROVIDER VERIFICATION FORM -->       
 <!-- SERVICES MARKETPLACE -->
 <section id="servicesMarketplace" class="marketplace-section hidden">
-
     <div class="marketplace-header">
         <button type="button" class="btn btn-outline" id="backToDashboard">
             ← Back to Dashboard
@@ -2796,53 +2792,26 @@ if (adminSidebar && mobileMenuBtn) {
         
         <!-- MY PROFILE -->
 <section id="profilePanel" class="profile-panel hidden">
+
     <div class="profile-page-header">
-
-    <button
-        type="button"
-        id="backToDashboardFromProfile"
-        class="profile-back-btn"
-    >
-        ← Back to Dashboard
-    </button>
-
-    <h2>Personal Information</h2>
-
-    <p>Manage your OQAVIRA account and preferences.</p>
-
-</div>
-
-    <h2>Account Overview</h2>
-<p>Your personal details and account settings.</p>
+        <button type="button" id="backToDashboardFromProfile" class="profile-back-btn">
+            ← Back to Dashboard
+        </button>
+        <h2>My Profile</h2>
+    </div>
 
     <div class="profile-picture-area">
-        
-        
-        
-        
-        
-        
         <div class="profile-avatar-frame">
-    <img
-        id="profileImage"
-        src="https://placehold.co/150x150?text=Profile"
-        alt="Profile picture"
-    >
-</div>
+            <img id="profileImage" src="https://placehold.co/150x150?text=Profile" alt="Profile picture">
+        </div>
 
-        <label for="profilePictureInput" class="upload-photo-btn">
-            Change Photo
-        </label>
-
-        <input
-            type="file"
-            id="profilePictureInput"
-            accept="image/*"
-            hidden
-        >
+        <label for="profilePictureInput" class="upload-photo-btn">Change Photo</label>
+        <input type="file" id="profilePictureInput" accept="image/*" hidden>
     </div>
 
     <form id="profileForm">
+
+        <h3 class="profile-block-title">Personal details</h3>
 
         <label for="profileFirstName">First name</label>
         <input type="text" id="profileFirstName" required>
@@ -2853,185 +2822,118 @@ if (adminSidebar && mobileMenuBtn) {
         <label>Email address</label>
         <p id="profileEmail">Loading...</p>
 
-        <button type="submit" id="saveProfileBtn">
-            Save Changes
-        </button>
-
-        <button type="button" id="closeProfileBtn">
-            Close
-        </button>
+        <button type="submit" id="saveProfileBtn">Save Changes</button>
 
         <p id="profileMessage"></p>
 
     </form>
-    
-<div class="role-management">
 
-    <h3>Manage My Roles</h3>
-    <p>Add roles to access other OQAVIRA sections.</p>
+    <div class="role-management">
 
-    <div id="currentRolesList">
-        Loading your roles...
-    </div>
+        <h3 class="profile-block-title">My roles</h3>
 
-    <div class="available-roles">
+        <div id="currentRolesList">Loading your roles...</div>
 
-        <label>
-            <input type="checkbox" value="customer">
-            Customer
-        </label>
+        <details class="profile-fold">
+            <summary>＋ Add another role</summary>
 
-        <label>
-            <input type="checkbox" value="job_seeker">
-            Job Seeker
-        </label>
-
-        <label>
-            <input type="checkbox" value="service_provider">
-            Service Provider
-        </label>
-
-        <label>
-            <input type="checkbox" value="employer">
-            Employer
-        </label>
-
-        <label>
-            <input type="checkbox" value="business_owner">
-            Business Owner
-        </label>
-
-    </div>
-
-    <button type="button" id="addRolesBtn">
-        Add Selected Roles
-    </button>
-
-    <p id="roleManagementMessage"></p>
-
-</div>
-<div class="active-dashboard-section">
-
-    <h3>My Active Dashboard</h3>
-
-    <p id="activeDashboardStatus">
-        Loading active dashboard...
-    </p>
-
-    <label for="activeDashboardSelect">
-        Switch dashboard
-    </label>
-
-    <select id="activeDashboardSelect">
-        <option value="">Loading dashboards...</option>
-    </select>
-
-    <button type="button" id="saveActiveDashboardBtn">
-        Switch Dashboard
-    </button>
-
-    <p id="activeDashboardMessage"></p>
-
-</div>
-
-<!-- OQAVIRA HELP AND SUPPORT -->
-
-<div class="oq-support-section">
-
-    <h2>Help & Support</h2>
-    <p>Find guidance, get assistance and understand your rights.</p>
-
-    <div class="oq-support-grid">
-
-        <details class="oq-support-card">
-            <summary>
-                <span>📘 Quick Guide</span>
-            </summary>
-            <div class="oq-support-content">
-                <p>Learn how to use OQAVIRA.</p>
-                <ul>
-                    <li>Creating and managing your account.</li>
-                    <li>Finding services and booking providers.</li>
-                    <li>Searching and applying for jobs.</li>
-                    <li>Posting vacancies as an employer.</li>
-                    <li>Managing your business profile.</li>
-                    <li>Using OQAVIRA messaging.</li>
-                </ul>
+            <div class="available-roles">
+                <label><input type="checkbox" value="customer"> Customer</label>
+                <label><input type="checkbox" value="job_seeker"> Job Seeker</label>
+                <label><input type="checkbox" value="service_provider"> Service Provider</label>
+                <label><input type="checkbox" value="employer"> Employer</label>
+                <label><input type="checkbox" value="business_owner"> Business Owner</label>
             </div>
-        </details>
 
-        <details class="oq-support-card">
-            <summary>📞 Contact Us</summary>
-            <div class="oq-support-content">
-                <p>Need assistance? Contact the OQAVIRA support team.</p>
-                <p>Our official support contact details will be published here.</p>
-            </div>
-        </details>
-
-        <details class="oq-support-card">
-            <summary>❓ Frequently Asked Questions</summary>
-            <div class="oq-support-content">
-                <p><strong>Can I use multiple roles?</strong></p>
-                <p>Yes. You can request additional roles from My Profile. Some roles require approval.</p>
-
-                <p><strong>Are all service providers verified?</strong></p>
-                <p>Check the verification status displayed on each provider's profile.</p>
-
-                <p><strong>Can I recover encrypted messages?</strong></p>
-                <p>Recovery depends on your encryption recovery arrangements. Keep your recovery phrase safe.</p>
-            </div>
-        </details>
-
-        <details class="oq-support-card">
-            <summary>🛡️ User Safety & Security</summary>
-            <div class="oq-support-content">
-                <p><strong>Protect yourself while using OQAVIRA.</strong></p>
-                <ul>
-                    <li>Never disclose your password, OTP, PIN or recovery phrase.</li>
-                    <li>Never send money to strangers outside approved payment channels.</li>
-                    <li>Verify providers, employers and job opportunities before proceeding.</li>
-                    <li>Never pay suspicious recruitment or registration fees.</li>
-                    <li>Meet new contacts in safe public locations where appropriate.</li>
-                    <li>Report fraud, harassment, impersonation and suspicious activity.</li>
-                    <li>Do not share sensitive personal or banking information unnecessarily.</li>
-                    <li>Contact the appropriate authorities if you face an immediate threat.</li>
-                </ul>
-                <p class="oq-safety-emphasis">
-                    OQAVIRA staff will never ask you to disclose your password
-                    or encryption recovery phrase.
-                </p>
-            </div>
-        </details>
-
-        <details class="oq-support-card">
-            <summary>📄 Terms of Use</summary>
-            <div class="oq-support-content">
-                <p>Read the rules, responsibilities and conditions governing the use of OQAVIRA.</p>
-                <p>We will publish the complete Terms of Use before launch.</p>
-            </div>
-        </details>
-
-        <details class="oq-support-card">
-            <summary>🔐 Privacy Policy</summary>
-            <div class="oq-support-content">
-                <p>Understand how OQAVIRA collects, uses, stores and protects personal information.</p>
-                <p>We will publish the complete Privacy Policy before launch.</p>
-            </div>
-        </details>
-
-        <details class="oq-support-card">
-            <summary>🚩 Report a Problem</summary>
-            <div class="oq-support-content">
-                <p>Report suspicious accounts, scams, harassment or technical problems.</p>
-                <p>We'll connect this section to a proper reporting system.</p>
-            </div>
+            <button type="button" id="addRolesBtn">Add Selected Roles</button>
+            <p id="roleManagementMessage"></p>
         </details>
 
     </div>
 
-</div>
+    <div class="active-dashboard-section">
 
-<!-- END OQAVIRA HELP AND SUPPORT -->
+        <h3 class="profile-block-title">Active dashboard</h3>
+
+        <p id="activeDashboardStatus">Loading active dashboard...</p>
+
+        <details class="profile-fold">
+            <summary>Switch dashboard</summary>
+
+            <select id="activeDashboardSelect">
+                <option value="">Loading dashboards...</option>
+            </select>
+
+            <button type="button" id="saveActiveDashboardBtn">Switch Dashboard</button>
+            <p id="activeDashboardMessage"></p>
+        </details>
+
+    </div>
+
+    <!-- OQAVIRA HELP AND SUPPORT -->
+    <div class="oq-support-section">
+
+        <details class="profile-fold oq-support-fold">
+            <summary>Help, safety and legal</summary>
+
+            <div class="oq-support-grid">
+
+                <details class="oq-support-card">
+                    <summary><span>📘 Quick Guide</span></summary>
+                    <div class="oq-support-content">
+                        <ul>
+                            <li>Finding services and booking providers.</li>
+                            <li>Searching and applying for jobs.</li>
+                            <li>Posting vacancies as an employer.</li>
+                            <li>Managing your business profile.</li>
+                            <li>Using OQAVIRA messaging.</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="oq-support-card">
+                    <summary>❓ Frequently Asked Questions</summary>
+                    <div class="oq-support-content">
+                        <p><strong>Can I use multiple roles?</strong></p>
+                        <p>Yes. Add roles from My Profile. Some roles need approval.</p>
+
+                        <p><strong>Are all service providers verified?</strong></p>
+                        <p>Check the verification status shown on each provider's profile.</p>
+
+                        <p><strong>Can I recover encrypted messages?</strong></p>
+                        <p>Recovery depends on your recovery phrase. Keep it safe.</p>
+                    </div>
+                </details>
+
+                <details class="oq-support-card">
+                    <summary>🛡️ User Safety &amp; Security</summary>
+                    <div class="oq-support-content">
+                        <ul>
+                            <li>Never share your password, OTP, PIN or recovery phrase.</li>
+                            <li>Never send money to strangers outside approved payment channels.</li>
+                            <li>Never pay suspicious recruitment or registration fees.</li>
+                            <li>Meet new contacts in safe public places.</li>
+                            <li>Report fraud, harassment and impersonation.</li>
+                        </ul>
+                        <p class="oq-safety-emphasis">
+                            OQAVIRA staff will never ask for your password or recovery phrase.
+                        </p>
+                    </div>
+                </details>
+
+                <details class="oq-support-card" data-legal="terms">
+                    <summary>📄 Terms of Use</summary>
+                </details>
+
+                <details class="oq-support-card" data-legal="privacy">
+                    <summary>🔐 Privacy Policy</summary>
+                </details>
+
+            </div>
+        </details>
+
+    </div>
+    <!-- END OQAVIRA HELP AND SUPPORT -->
 
 </section>
     
