@@ -1,3 +1,77 @@
+<! DOCTYPE html>
+<body>
+ <script>
+document.addEventListener("DOMContentLoaded", () => {
+  const isHolidayActive = true; // Set to false to turn off
+  const icons = ["🎄", "🎅", "⛄", "🦌","🍗","🛷","🔥"];
+  const iconCount = 11;
+
+  if (!isHolidayActive) return;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    .holiday-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 9999;
+    }
+    .holiday-icon {
+      position: absolute;
+      top: -40px;
+      opacity: 0.75;
+      animation: holidayFall linear infinite;
+    }
+    @keyframes holidayFall {
+      0% {
+        transform: translateY(-40px) rotate(0deg);
+        opacity: 0.8;
+      }
+      100% {
+        transform: translateY(105vh) rotate(25deg);
+        opacity: 0.2;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+
+  const overlay = document.createElement("div");
+  overlay.className = "holiday-overlay";
+  document.body.appendChild(overlay);
+
+  for (let i = 0; i < iconCount; i++) {
+    const span = document.createElement("span");
+    span.className = "holiday-icon";
+    span.textContent = icons[Math.floor(Math.random() * icons.length)];
+    span.style.left = Math.random() * 100 + "vw";
+    span.style.fontSize = 14 + Math.random() * 10 + "px";
+    span.style.animationDuration = 7 + Math.random() * 6 + "s";
+    span.style.animationDelay = Math.random() * 5 + "s";
+    overlay.appendChild(span);
+  }
+});
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -59,7 +133,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="app.js" defer></script>
 </head>
-
 <body>
 
     <!-- HEADER -->
