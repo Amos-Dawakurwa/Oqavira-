@@ -558,6 +558,17 @@ const registerCard = getElement("registerCard");
 const loginCard = getElement("loginCard");
 const forgotCard = getElement("forgotCard");
 const newPasswordCard = getElement("newPasswordCard");
+const verifyCard = getElement("verifyCard");
+
+/* Nigerian mobile number -> +2348031234567 (or null when it is not a real-looking number) */
+window.oqNormalizePhone = function (raw) {
+    let d = String(raw || "").replace(/\D/g, "");
+    if (d.length === 13 && d.startsWith("234")) { /* already full */ }
+    else if (d.length === 11 && d.startsWith("0")) d = "234" + d.slice(1);
+    else if (d.length === 10) d = "234" + d;
+    else return null;
+    return /^234[789]\d{9}$/.test(d) ? "+" + d : null;
+};
 
 let currentUserForRoles = null;
 let selectedRoles = [];
@@ -652,7 +663,8 @@ function showAuthCard(card) {
     registerCard,
     loginCard,
     forgotCard,
-    newPasswordCard
+    newPasswordCard,
+    verifyCard
 
     ].forEach(item => {
 
@@ -755,7 +767,8 @@ function showAuthCard(card) {
         registerCard,
         loginCard,
         forgotCard,
-        newPasswordCard
+        newPasswordCard,
+        verifyCard
     ].forEach(item => {
 
         if (item) {
@@ -1052,6 +1065,9 @@ if (registerForm) {
             const email =
                 getElement("registerEmail")?.value.trim();
 
+            const phone =
+                window.oqNormalizePhone(getElement("registerPhone")?.value);
+
             const password =
                 getElement("registerPassword")?.value;
                 
@@ -1075,6 +1091,14 @@ if (registerForm) {
 
                 return;
             }
+            if (!phone) {
+                showMessage(
+                    "Enter a valid Nigerian mobile number, for example 0803 123 4567.",
+                    "error"
+                );
+                return;
+            }
+
             if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
     showMessage(
         "Username must be 3–20 characters using only letters, numbers, and underscores.",
@@ -1190,6 +1214,16 @@ if (existingUsername && existingUsername.length > 0) {
     throw new Error("That username is already taken. Please choose another.");
 }
 
+                // ONE ACCOUNT PER PHONE NUMBER (skipped quietly if the SQL is not installed yet)
+                try {
+                    const free = await supabaseClient.rpc("oq_phone_available", { p_phone: phone });
+                    if (!free.error && free.data === false) {
+                        throw new Error("That phone number is already used by another account.");
+                    }
+                } catch (phoneError) {
+                    if (/already used/i.test(String(phoneError.message))) throw phoneError;
+                }
+
                 // CREATE SUPABASE ACCOUNT
                 const { data, error } =
                     await supabaseClient.auth.signUp({
@@ -1207,6 +1241,7 @@ options: {
         first_name: firstName,
         last_name: lastName,
         username: username,
+        phone: phone,
         selected_roles: rolesForSignup
     }
 }
@@ -1265,9 +1300,13 @@ options: {
                         JSON.stringify(rolesForSignup)
                     );
 
-                    showMessage(
-                        "Registration successful! Check your email to verify your account before logging in."
-                    );
+                    if (window.OqVerify) {
+                        window.OqVerify.open(email, true);
+                    } else {
+                        showMessage(
+                            "Registration successful! Check your email to verify your account before logging in."
+                        );
+                    }
 
                 }
 
@@ -1356,6 +1395,11 @@ if (loginForm) {
             } catch (error) {
 
                 console.error("Login error:", error);
+
+                if (/not confirmed/i.test(String((error && error.message) || "")) && window.OqVerify) {
+                    window.OqVerify.open(email, false);
+                    return;
+                }
 
                 showMessage(
                     error.message ||
@@ -2952,7 +2996,7 @@ async function oqaviraStartMessageHistory(
 
         // A key problem that is not "no key yet" is also real.
         if (!conversationKey && keyProblem &&
-            !/No encryption key found|not found in your recovery backup/i.test(String(keyProblem.message || ""))) {
+            !/No encryption key found|not found in your recovery backup|No usable restored conversation backup|Secure recovery storage is unavailable/i.test(String(keyProblem.message || ""))) {
             throw keyProblem;
         }
 
@@ -3089,12 +3133,40 @@ if (message.sender_id !== user.id) {
 
         securityStatus.textContent =
             "Message history loaded. Listening for new messages.";                        
+        if (window.__oqKeyRetry) delete window.__oqKeyRetry[conversationId];
 
     } catch (error) {
         console.error(
             "Message history loading failed:",
             error
         );
+
+        // Messages are here but this phone has not been given the chat key yet.
+        // That is normal for a brand-new chat: it opens by itself in a moment.
+        if (/No usable restored|No encryption key found|not found in your recovery backup|still being secured|key is not available/i
+                .test(String((error && error.message) || ""))) {
+
+            const note = document.createElement("div");
+            note.className = "oq-chat-empty oq-chat-waiting";
+            note.textContent = "🔒 Securing this chat. Your messages will appear here in a moment. You don't need to do anything.";
+            messageList.replaceChildren(note);
+
+            securityStatus.textContent = "Securing this chat...";
+
+            window.__oqKeyRetry = window.__oqKeyRetry || {};
+            window.__oqKeyTimer = window.__oqKeyTimer || {};
+            window.__oqKeyRetry[conversationId] = (window.__oqKeyRetry[conversationId] || 0) + 1;
+
+            if (window.__oqKeyRetry[conversationId] <= 60 && !window.__oqKeyTimer[conversationId]) {
+                window.__oqKeyTimer[conversationId] = setTimeout(function () {
+                    window.__oqKeyTimer[conversationId] = null;
+                    if (document.body.contains(messageList)) {
+                        oqaviraStartMessageHistory(conversationId, messageList, securityStatus);
+                    }
+                }, 12000);
+            }
+            return;
+        }
 
         securityStatus.textContent =
             "Unable to load messages: " + error.message;
@@ -3419,6 +3491,7 @@ if (!messageText && !selectedFile) return;
         }
 
         let conversationKey;
+        let handoverPending = false;
 
         try {
             conversationKey =
@@ -3429,7 +3502,7 @@ if (!messageText && !selectedFile) return;
         } catch (keyError) {
 
             const noKeyYet =
-                /No encryption key found|not found in your recovery backup/i
+                /No encryption key found|not found in your recovery backup|No usable restored conversation backup|Secure recovery storage is unavailable/i
                     .test(String(keyError.message || ""));
 
             if (!noKeyYet) {
@@ -3448,9 +3521,9 @@ if (!messageText && !selectedFile) return;
 
             if (existingMessages.data && existingMessages.data.length) {
                 throw new Error(
-                    "This chat already has messages, but this phone does not have its key. " +
-                    "Ask " + (displayName || "the other person") + " to open this chat on their phone " +
-                    "(it shares the key automatically), then reopen it here. [chat-key-missing]"
+                    "This chat is still being secured on this phone. " +
+                    "Ask " + (displayName || "the other person") + " to open OQAVIRA once " +
+                    "(the key is shared automatically), then try again."
                 );
             }
 
@@ -3460,10 +3533,16 @@ if (!messageText && !selectedFile) return;
             const result =
                 await window.oqaviraCreateAndDistributeConversationKey(
                     conversationId,
-                    recipientUserId
+                    recipientUserId,
+                    { allowPending: true }
                 );
 
             conversationKey = result.key;
+
+            if (result.pendingRecipient && window.OqHandover) {
+                window.OqHandover.add(conversationId, recipientUserId);
+                handoverPending = true;
+            }
         }
 
 
@@ -3545,8 +3624,9 @@ input.style.overflowY = "hidden";
 emojiTray.hidden = true;
         stopWaiting();
 
-        securityStatus.textContent =
-            "Encrypted message sent successfully.";
+        securityStatus.textContent = handoverPending
+            ? "Sent ✓ " + (displayName || "They") + " will see it as soon as they open OQAVIRA."
+            : "Encrypted message sent successfully.";
 
 input.style.height = "auto";
 input.style.overflowY = "hidden";
@@ -3918,6 +3998,7 @@ messageUserSearch?.addEventListener("input", async () => {
             const button = document.createElement("button");
             button.type = "button";
             button.className = "conversation-item";
+            button.dataset.userId = profile.user_id || "";
 
 
 
@@ -10061,7 +10142,8 @@ console.log("OQAVIRA public device lookup ready.");
 
 
 window.oqaviraCreateAndDistributeConversationKey =
-async function (conversationId, recipientUserId) {
+async function (conversationId, recipientUserId, options) {
+    options = options || {};
     try {
         const { data: authData, error: authError } =
             await supabaseClient.auth.getUser();
@@ -10124,7 +10206,11 @@ const allDevices = [
     ...recipientDevices
 ];
         
-        if (!recipientDevices.length) {
+        // The other person has not opened OQAVIRA on a phone yet. Like WhatsApp,
+        // the message still goes now; their phone gets the key later.
+        const pendingRecipient = !recipientDevices.length;
+
+        if (pendingRecipient && !options.allowPending) {
             throw new Error("Recipient has no verified registered device.");
         }
 
@@ -10213,6 +10299,7 @@ const allDevices = [
         return {
             key: conversationKey.key,
             conversationId,
+            pendingRecipient,
             devicePackagesCreated: rows.length,
             backupSaved,
             cloudBackupUploaded
@@ -24286,13 +24373,14 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
 /* =========================================================
    OQAVIRA PHONE NOTIFICATIONS (web push)
- below after you make it with
-   oqavira-vapid-kml. Until then nothing is shown.
-   Needs Function.
+   Paste your PUBLIC key below after you make it with
+   oqavira-vapid-keys.html. Until then nothing is shown.
+   Needs oqavira-push.sql and the send-push Edge Function.
    ========================================================= */
 (function () {
 
-    const VAPID_PUBLIC_KEY = "BPRZVFVUINNiRjDxCP2kYH4z5EhbAILsyaxLRK1RuAfA14VybBYoSCP5_M1ZzMsGL80KvPKK9BHhDFClEsd82R8";   
+    const VAPID_PUBLIC_KEY = "";   // <- paste the public key between the quotes
+
     const KEY = window.OQ_VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY;
     const T = window.OqTools;
 
@@ -24471,3 +24559,309 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     window.OqPush = { turnOn: turnOn, turnOff: turnOff, test: sendTest, enabled: !!KEY };
 
 })();
+
+
+/* =====================================================
+   PROFILE PHOTOS IN MESSAGING
+   Shows each person's photo in the chat list, the people
+   search and the chat header. Initials stay as the
+   fallback for people who have no photo.
+===================================================== */
+(function () {
+
+    const cache = new Map();   // userId -> Promise<string>
+
+    function photoFor(userId) {
+
+        if (!userId) return Promise.resolve("");
+        if (cache.has(userId)) return cache.get(userId);
+
+        const job = (async function () {
+            try {
+                const r = await supabaseClient.rpc("get_public_profiles", { p_user_id: userId });
+                const row = Array.isArray(r.data) ? r.data[0] : r.data;
+                if (row) return row.avatar_url || row.profile_photo_url || row.profile_image || "";
+            } catch (e) { /* try the table next */ }
+            try {
+                const r2 = await supabaseClient.from("profiles")
+                    .select("avatar_url").eq("user_id", userId).maybeSingle();
+                if (r2.data && r2.data.avatar_url) return r2.data.avatar_url;
+            } catch (e) { /* no photo */ }
+            return "";
+        })();
+
+        cache.set(userId, job);
+        return job;
+    }
+
+    function paint(box, userId) {
+
+        if (!box || !userId) return;
+        if (box.dataset.oqPhotoFor === userId) return;
+        box.dataset.oqPhotoFor = userId;
+
+        photoFor(userId).then(function (url) {
+            if (!url || box.dataset.oqPhotoFor !== userId) return;
+            if (box.querySelector(".oq-av-img, .user-search-photo")) return;
+
+            const img = document.createElement("img");
+            img.className = "oq-av-img";
+            img.alt = "";
+            img.loading = "lazy";
+            img.addEventListener("error", function () { img.remove(); });
+            img.src = url;
+            box.appendChild(img);
+        });
+    }
+
+    function sweep() {
+
+        document.querySelectorAll("#conversationsList .conversation-item").forEach(function (card) {
+            paint(card.querySelector(".conversation-avatar"), card.dataset.otherUserId);
+        });
+
+        document.querySelectorAll("#messageUserResults .conversation-item").forEach(function (card) {
+            paint(card.querySelector(".user-search-avatar"), card.dataset.userId);
+        });
+
+        const chat = document.getElementById("privateChatWindow");
+        if (chat && chat.dataset.recipientUserId) {
+            paint(chat.querySelector(".oq-chat-profile .conversation-avatar"), chat.dataset.recipientUserId);
+        }
+    }
+
+    let timer = null;
+    function soon() {
+        if (timer) return;
+        timer = setTimeout(function () { timer = null; sweep(); }, 120);
+    }
+
+    function start() {
+        const root = document.getElementById("messagesSection");
+        if (!root) return;
+        new MutationObserver(soon).observe(root, { childList: true, subtree: true });
+        sweep();
+    }
+
+    window.OqAvatars = { photoFor: photoFor, sweep: sweep };
+
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+    else start();
+})();
+
+
+/* =====================================================
+   KEY HAND-OVER
+   When you message someone who has not opened OQAVIRA on
+   a phone yet, the message is sent straight away. This
+   quietly gives them the chat key the moment they appear,
+   so you do not have to do anything.
+===================================================== */
+(function () {
+
+    const STORE = "oqPendingHandover";
+    let busy = false;
+    let timer = null;
+
+    function read() {
+        try { return JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { return {}; }
+    }
+
+    function write(map) {
+        try { localStorage.setItem(STORE, JSON.stringify(map)); } catch (e) { /* fine */ }
+    }
+
+    async function giveKey(conversationId, recipientId) {
+        // make sure this phone has the key in its local backup first
+        try { await window.oqaviraGetConversationKey(conversationId, { localOnly: true }); } catch (e) { /* the next call says if it matters */ }
+        return window.oqaviraAddDeviceToExistingConversation(conversationId, recipientId);
+    }
+
+    async function run() {
+
+        if (busy || document.hidden) return;
+        if (typeof window.oqaviraAddDeviceToExistingConversation !== "function") return;
+
+        const map = read();
+        const ids = Object.keys(map);
+        if (!ids.length) return;
+
+        busy = true;
+
+        try {
+            for (const id of ids) {
+
+                const item = map[id];
+
+                if (!item || Date.now() - item.at > 14 * 86400000) { delete map[id]; continue; }
+
+                try {
+                    const r = await giveKey(id, item.to);
+                    if (r && (r.added > 0 || /already have/i.test(r.message || ""))) delete map[id];
+
+                } catch (e) {
+                    // "no registered device" just means they have not opened the app yet: keep waiting
+                    if (!/no verified registered device/i.test(String((e && e.message) || ""))) {
+                        item.fails = (item.fails || 0) + 1;
+                        if (item.fails > 20) delete map[id];
+                    }
+                }
+            }
+        } finally {
+            write(map);
+            busy = false;
+        }
+    }
+
+    function start() {
+        if (timer) return;
+        timer = setInterval(run, 20000);
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) run(); });
+        setTimeout(run, 4000);
+    }
+
+    window.OqHandover = {
+        add: function (conversationId, recipientId) {
+            const map = read();
+            map[conversationId] = { to: recipientId, at: Date.now(), fails: 0 };
+            write(map);
+            start();
+        },
+        run: run
+    };
+
+    start();
+})();
+
+
+/* =====================================================
+   EMAIL CODE (OTP) AND PHONE NUMBER
+   After signing up, the person types the 6-digit code we
+   email them. Their phone number is saved once the account
+   is open (one account per number).
+===================================================== */
+(function () {
+
+    const form = document.getElementById("verifyForm");
+    if (!form) return;
+
+    const code = document.getElementById("verifyCode");
+    const shown = document.getElementById("verifyEmailShown");
+    const resend = document.getElementById("verifyResendBtn");
+    const change = document.getElementById("verifyChangeBtn");
+    const submit = document.getElementById("verifySubmitBtn");
+
+    let email = "";
+    let left = 0;
+    let timer = null;
+
+    function paintResend() {
+        resend.disabled = left > 0;
+        resend.textContent = left > 0 ? "Send a new code (" + left + "s)" : "Send a new code";
+    }
+
+    function cooldown(seconds) {
+        left = seconds;
+        paintResend();
+        if (timer) clearInterval(timer);
+        timer = setInterval(function () {
+            left -= 1;
+            paintResend();
+            if (left <= 0) { clearInterval(timer); timer = null; }
+        }, 1000);
+    }
+
+    async function sendCode() {
+        if (!email || left > 0) return;
+        cooldown(60);
+        const r = await supabaseClient.auth.resend({ type: "signup", email: email });
+        if (r.error) {
+            showMessage(
+                /rate|seconds|too many/i.test(r.error.message || "")
+                    ? "Please wait a moment before asking for another code."
+                    : (r.error.message || "Could not send a new code."),
+                "error"
+            );
+        } else {
+            showMessage("A new code is on its way to " + email + ".");
+        }
+    }
+
+    function open(address, justSent) {
+        if (address !== email) {          /* a different person or address starts fresh */
+            left = 0;
+            if (timer) { clearInterval(timer); timer = null; }
+            paintResend();
+        }
+        email = address;
+        shown.textContent = address;
+        code.value = "";
+        showAuthCard(verifyCard);
+        if (justSent) {
+            cooldown(60);
+            showMessage("Account created. Now enter the 6-digit code we emailed you.");
+        } else {
+            showMessage("Please verify your email first. We are sending you a code.");
+            sendCode();
+        }
+        setTimeout(function () { code.focus(); }, 200);
+    }
+
+    code.addEventListener("input", function () {
+        code.value = code.value.replace(/\D/g, "").slice(0, 6);
+        if (code.value.length === 6 && !submit.disabled) form.requestSubmit();
+    });
+
+    form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const token = code.value.replace(/\D/g, "");
+        if (token.length !== 6) { showMessage("Enter the 6-digit code from your email.", "error"); return; }
+
+        submit.disabled = true;
+        submit.textContent = "Checking...";
+
+        try {
+            const r = await supabaseClient.auth.verifyOtp({ email: email, token: token, type: "signup" });
+            if (r.error) {
+                showMessage("That code is not right or has expired. Check the newest email, or send a new code.", "error");
+            } else {
+                showMessage("Email verified ✅ Opening your account...");
+            }
+        } catch (e) {
+            showMessage("Could not check the code. Please try again.", "error");
+        } finally {
+            submit.disabled = false;
+            submit.textContent = "Verify and Continue";
+        }
+    });
+
+    resend.addEventListener("click", sendCode);
+
+    change.addEventListener("click", function () {
+        showAuthCard(registerCard);
+    });
+
+    window.OqVerify = { open: open };
+
+    /* save the phone number once the account is open */
+    supabaseClient.auth.onAuthStateChange(function (event, session) {
+        const user = session && session.user;
+        if (!user || event !== "SIGNED_IN") return;
+        const phone = user.user_metadata && user.user_metadata.phone;
+        if (!phone) return;
+
+        let done = false;
+        try { done = localStorage.getItem("oqPhoneSaved:" + user.id) === phone; } catch (e) { /* fine */ }
+        if (done) return;
+
+        setTimeout(async function () {
+            try {
+                const r = await supabaseClient.rpc("oq_save_my_phone", { p_phone: phone });
+                if (!r.error && (r.data === "ok" || r.data === "taken" || r.data === "exists")) {
+                    try { localStorage.setItem("oqPhoneSaved:" + user.id, phone); } catch (e) { /* fine */ }
+                }
+            } catch (e) { /* SQL not installed yet: nothing to save */ }
+        }, 1500);
+    });
+})();
+

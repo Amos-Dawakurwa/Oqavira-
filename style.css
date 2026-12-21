@@ -9670,6 +9670,35 @@ html[data-theme="navy"] #privateMessageList .oq-message-bubble button[data-oq-ty
 .oq-push-state { color: var(--oq-muted, #667781); font-size: 14px; margin: 0 0 10px; }
 .oq-push-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
+
+
+/* ---------- profile photos in messaging ---------- */
+.conversation-avatar,
+.user-search-avatar { position: relative; overflow: hidden; }
+
+.conversation-avatar .oq-av-img,
+.user-search-avatar .oq-av-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+}
+
+
+
+/* ---------- email code screen ---------- */
+.oq-otp-input {
+    text-align: center;
+    font-size: 28px;
+    letter-spacing: 10px;
+    font-weight: 700;
+    padding: 14px 8px;
+}
+.oq-otp-input::placeholder { letter-spacing: 10px; opacity: .35; }
+#verifyResendBtn:disabled { opacity: .55; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
