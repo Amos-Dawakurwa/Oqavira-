@@ -1091,7 +1091,8 @@ if (registerForm) {
 
                 return;
             }
-            if (!phone) {
+            // the phone box only exists once the new signup page is installed
+            if (getElement("registerPhone") && !phone) {
                 showMessage(
                     "Enter a valid Nigerian mobile number, for example 0803 123 4567.",
                     "error"
@@ -1216,6 +1217,7 @@ if (existingUsername && existingUsername.length > 0) {
 
                 // ONE ACCOUNT PER PHONE NUMBER (skipped quietly if the SQL is not installed yet)
                 try {
+                    if (!phone) throw new Error("skip");
                     const free = await supabaseClient.rpc("oq_phone_available", { p_phone: phone });
                     if (!free.error && free.data === false) {
                         throw new Error("That phone number is already used by another account.");
@@ -2148,6 +2150,16 @@ if (closeProfileBtn) {
     });
 
 }
+
+// "Back to Dashboard" button at the top of My Profile
+(function () {
+    const back = getElement("backToDashboardFromProfile");
+    if (!back) return;
+    back.addEventListener("click", function () {
+        if (profilePanel) profilePanel.classList.add("hidden");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+})();
 
 
 /* =====================================================
@@ -12186,6 +12198,9 @@ if (contactSupportBtn) {
 
     contactSupportBtn.addEventListener("click", function () {
 
+        // in-app support inbox (needs oqavira-support.sql); email is the fallback
+        if (window.OqSupport && window.OqSupport.open) { window.OqSupport.open(); return; }
+
         const supportEmail = "oqavira.support@gmail.com";
 
         const subject = encodeURIComponent(
@@ -12397,6 +12412,7 @@ function openBusinessSection() {
     showBusinessView("directory");
 
     loadBusinesses();
+    if (window.OqProducts) window.OqProducts.loadFeed();
     refreshBusinessUnreadBadge();
 }
 
@@ -12609,6 +12625,10 @@ async function openBusinessDetails(business) {
     addFact("Website", site ? business.website : null, site);
 
     content.appendChild(facts);
+
+    const productBox = bizEl("div", "oq-prod-box");
+    content.appendChild(productBox);
+    if (window.OqProducts) window.OqProducts.renderFor(business, productBox);
 
     // Owners cannot enquire to themselves
     let isOwner = false;
@@ -12943,6 +12963,13 @@ async function loadMyBusinesses() {
             );
 
             const actions = bizEl("div", "biz-mine-actions");
+
+            if (b.status === "approved" && window.OqProducts) {
+                const prodBtn = bizEl("button", "btn btn-gold", "📦 Products");
+                prodBtn.type = "button";
+                prodBtn.addEventListener("click", () => window.OqProducts.manage(b));
+                actions.appendChild(prodBtn);
+            }
 
             const edit = bizEl("button", "btn btn-outline", "Edit");
             edit.type = "button";
@@ -19354,7 +19381,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         review: "reviewed your service"
     };
 
-    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋" };
+    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧" };
 
     function openCommunity() {
 
@@ -19468,6 +19495,12 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 }
 
                 if (row.type === "broadcast" || row.type === "decision") { render(body); return; }
+
+                if (row.type === "support" && window.OqSupport) {
+                    T.close();
+                    setTimeout(function () { window.OqSupport.open(); }, 80);
+                    return;
+                }
 
                 if (row.type === "review" && typeof window.oqOpenProfile === "function") {
                     const me = await supabaseClient.auth.getUser();
@@ -20930,6 +20963,13 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
     const views = {};
     let activeTab = "overview";
+
+    window.OqAdminTools = {
+        open: function (tab) {
+            if (tab && TABS.some(function (t) { return t[0] === tab; })) activeTab = tab;
+            T.open("admintools");
+        }
+    };
 
     T.register("admintools", {
         title: "Admin tools",
@@ -24379,7 +24419,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
    ========================================================= */
 (function () {
 
-    const VAPID_PUBLIC_KEY = "";   // <- paste the public key between the quotes
+    const VAPID_PUBLIC_KEY = "BPRZVFVUINNiRjDxCP2kYH4z5EhbAILsyaxLRK1RuAfA14VybBYoSCP5_M1ZzMsGL80KvPKK9BHhDFClEsd82R8";
 
     const KEY = window.OQ_VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY;
     const T = window.OqTools;
@@ -24841,7 +24881,10 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         showAuthCard(registerCard);
     });
 
-    window.OqVerify = { open: open };
+    // Switch this to true ONLY after email codes are set up (domain email + Supabase code template).
+    // While it is false, sign-up keeps the normal "check your email" link message.
+    const EMAIL_CODES_ON = false;
+    if (EMAIL_CODES_ON) window.OqVerify = { open: open };
 
     /* save the phone number once the account is open */
     supabaseClient.auth.onAuthStateChange(function (event, session) {
@@ -24865,3 +24908,1412 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     });
 })();
 
+
+/* =====================================================
+   DELETE ACCOUNTS (super admin only)
+   A "Delete account" button on a person's details, and a
+   "Select several" mode in the users list. Always shows
+   what will be removed first, asks for a reason, and asks
+   you to type a word to confirm. Admins, moderators and
+   yourself can never be deleted from here.
+===================================================== */
+(function () {
+
+    const picked = new Set();     // user ids ticked in "select several"
+    let selecting = false;
+
+    const isSuper = function () {
+        try { return typeof isSuperAdminUser !== "undefined" && isSuperAdminUser === true; } catch (e) { return false; }
+    };
+
+    try {
+        if (typeof ADM_ACTION_LABELS === "object" && ADM_ACTION_LABELS) ADM_ACTION_LABELS.delete_user = "deleted an account";
+        if (typeof ADM_ACTION_LABELS === "object" && ADM_ACTION_LABELS) ADM_ACTION_LABELS.remove_product = "removed a product";
+    } catch (e) { /* label only */ }
+
+    function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text != null) node.textContent = text;
+        return node;
+    }
+
+    function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+    /* ---------- the confirmation window ---------- */
+    async function openDialog(ids) {
+
+        ids = Array.from(new Set(ids));
+        if (!ids.length) return;
+
+        const overlay = el("div", "adm-overlay");
+        const box = el("div", "adm-dialog oq-del-dialog");
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-modal", "true");
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+
+        const close = function () { overlay.remove(); };
+        overlay.addEventListener("click", function (e) { if (e.target === overlay && !box.dataset.busy) close(); });
+
+        box.appendChild(el("h3", "", "Checking these accounts..."));
+
+        let rows = [];
+        try {
+            const r = await supabaseClient.rpc("admin_delete_users_preview", { p_user_ids: ids });
+            if (r.error) throw r.error;
+            rows = r.data || [];
+        } catch (e) {
+            box.replaceChildren(
+                el("h3", "", "Could not open this"),
+                el("p", "adm-error", (e && e.message) || "Something went wrong. Is oqavira-delete-users.sql installed?")
+            );
+            const ok = el("button", "btn btn-outline", "Close");
+            ok.type = "button";
+            ok.addEventListener("click", close);
+            box.appendChild(ok);
+            return;
+        }
+
+        const deletable = rows.filter(function (r) { return !r.blocked_reason; });
+
+        box.replaceChildren();
+        box.appendChild(el("h3", "", deletable.length
+            ? "Delete " + plural(deletable.length, "account", "accounts") + " permanently?"
+            : "Nothing can be deleted here"));
+        box.appendChild(el("p", "adm-note",
+            "This removes the login, the profile and the person's data. It cannot be undone."));
+
+        const list = el("div", "oq-del-list");
+        rows.forEach(function (r) {
+            const card = el("div", "oq-del-person" + (r.blocked_reason ? " oq-del-blocked" : ""));
+            card.appendChild(el("strong", "", r.name || "Unnamed user"));
+            card.appendChild(el("span", "adm-note", [r.username ? "@" + r.username : "", r.email || ""].filter(Boolean).join(" · ")));
+            card.appendChild(el("span", "adm-note",
+                plural(Number(r.posts) || 0, "post", "posts") + " · " +
+                plural(Number(r.services) || 0, "service", "services") + " · " +
+                plural(Number(r.jobs) || 0, "job", "jobs") + " · " +
+                plural(Number(r.messages) || 0, "message", "messages")));
+            if (r.blocked_reason) card.appendChild(el("span", "adm-pill adm-pill-warn", "Not deleted: " + r.blocked_reason));
+            list.appendChild(card);
+        });
+        box.appendChild(list);
+
+        const actions = el("div", "adm-actions");
+        const cancel = el("button", "btn btn-outline", deletable.length ? "Cancel" : "Close");
+        cancel.type = "button";
+        cancel.addEventListener("click", close);
+
+        if (!deletable.length) {
+            actions.appendChild(cancel);
+            box.appendChild(actions);
+            return;
+        }
+
+        const reason = el("textarea", "adm-input");
+        reason.rows = 2;
+        reason.maxLength = 300;
+        reason.placeholder = "Reason (saved in the audit log)";
+
+        const word = deletable.length === 1
+            ? (deletable[0].username || (deletable[0].email || "").split("@")[0] || "DELETE")
+            : "DELETE";
+
+        const confirmLabel = el("label", "adm-note", "Type " + word + " to confirm");
+        const confirmInput = el("input", "adm-input");
+        confirmInput.type = "text";
+        confirmInput.autocomplete = "off";
+        confirmInput.autocapitalize = "off";
+        confirmInput.placeholder = word;
+
+        const err = el("p", "adm-error");
+        const go = el("button", "btn btn-danger", "Delete permanently");
+        go.type = "button";
+        go.disabled = true;
+
+        const check = function () {
+            go.disabled = !(reason.value.trim().length >= 3 &&
+                confirmInput.value.trim().toLowerCase() === word.toLowerCase());
+        };
+        reason.addEventListener("input", check);
+        confirmInput.addEventListener("input", check);
+
+        actions.append(cancel, go);
+        box.append(reason, confirmLabel, confirmInput, err, actions);
+
+        go.addEventListener("click", async function () {
+
+            if (go.disabled) return;
+            box.dataset.busy = "1";
+            go.disabled = true;
+            cancel.disabled = true;
+            go.textContent = "Deleting...";
+            err.textContent = "";
+
+            try {
+                const r = await supabaseClient.rpc("admin_delete_users", {
+                    p_user_ids: deletable.map(function (x) { return x.user_id; }),
+                    p_reason: reason.value.trim()
+                });
+                if (r.error) throw r.error;
+
+                const results = r.data || [];
+                const names = {};
+                rows.forEach(function (x) { names[x.user_id] = x.name || x.email || "Account"; });
+
+                box.replaceChildren(el("h3", "", "Finished"));
+                results.forEach(function (x) {
+                    const line = el("p", x.ok ? "oq-del-ok" : "adm-error",
+                        (x.ok ? "Deleted: " : "Not deleted: ") + (names[x.user_id] || "Account") + (x.ok ? "" : " - " + x.message));
+                    box.appendChild(line);
+                });
+
+                const done = el("button", "btn btn-gold", "Done");
+                done.type = "button";
+                done.addEventListener("click", close);
+                box.appendChild(done);
+
+                results.forEach(function (x) { if (x.ok) picked.delete(x.user_id); });
+                refreshAfter();
+
+            } catch (e) {
+                delete box.dataset.busy;
+                err.textContent = (e && e.message) || "Could not delete. Please try again.";
+                cancel.disabled = false;
+                go.textContent = "Delete permanently";
+                check();
+            }
+        });
+
+        reason.focus();
+    }
+
+    function refreshAfter() {
+        const details = document.getElementById("adminUserDetails");
+        if (details) { details.replaceChildren(); details.classList.add("hidden"); }
+        try { if (typeof searchAdminUsers === "function") searchAdminUsers(); } catch (e) { /* list refresh only */ }
+        try { if (typeof loadAdminAudit === "function") loadAdminAudit(); } catch (e) { /* audit refresh only */ }
+        paintBar();
+    }
+
+    /* ---------- single account: button on the details card ---------- */
+    function addSingleButton() {
+
+        const details = document.getElementById("adminUserDetails");
+        if (!details || details.classList.contains("hidden") || !isSuper()) return;
+        if (details.querySelector(".oq-del-single") || !details.children.length) return;
+
+        let id = "";
+        details.querySelectorAll("p").forEach(function (p) {
+            const m = /Account ID:\s*([0-9a-f-]{36})/i.exec(p.textContent || "");
+            if (m) id = m[1];
+        });
+        if (!id) return;
+
+        const btn = el("button", "btn btn-outline oq-del-single", "Delete account...");
+        btn.type = "button";
+        btn.addEventListener("click", function () { openDialog([id]); });
+        details.appendChild(btn);
+    }
+
+    /* ---------- several accounts: tick boxes in the list ---------- */
+    function bar() {
+        let b = document.getElementById("oqDelBar");
+        if (b) return b;
+
+        const list = document.getElementById("adminUsersList");
+        if (!list || !list.parentNode) return null;
+
+        b = el("div", "oq-del-bar");
+        b.id = "oqDelBar";
+
+        const toggle = el("button", "btn btn-outline oq-del-toggle", "Select several to delete");
+        toggle.type = "button";
+        toggle.addEventListener("click", function () {
+            selecting = !selecting;
+            if (!selecting) picked.clear();
+            decorate();
+            paintBar();
+        });
+
+        const count = el("span", "adm-note oq-del-count", "");
+        const go = el("button", "btn btn-danger oq-del-go", "Delete selected");
+        go.type = "button";
+        go.addEventListener("click", function () { openDialog(Array.from(picked)); });
+
+        b.append(toggle, count, go);
+        list.parentNode.insertBefore(b, list);
+        return b;
+    }
+
+    function paintBar() {
+        const b = bar();
+        if (!b) return;
+        b.querySelector(".oq-del-toggle").textContent = selecting ? "Stop selecting" : "Select several to delete";
+        const count = b.querySelector(".oq-del-count");
+        const go = b.querySelector(".oq-del-go");
+        count.textContent = selecting ? plural(picked.size, "person", "people") + " selected" : "";
+        go.classList.toggle("hidden", !selecting);
+        go.disabled = picked.size === 0;
+        go.textContent = picked.size ? "Delete " + picked.size + " selected" : "Delete selected";
+    }
+
+    function decorate() {
+        const list = document.getElementById("adminUsersList");
+        if (!list) return;
+        list.querySelectorAll("button.admin-user-result").forEach(function (row) {
+            const id = row.dataset.userId;
+            let box = row.querySelector("input.oq-del-check");
+            if (selecting && id) {
+                if (!box) {
+                    box = document.createElement("input");
+                    box.type = "checkbox";
+                    box.className = "oq-del-check";
+                    box.tabIndex = -1;
+                    row.prepend(box);
+                }
+                box.checked = picked.has(id);
+                row.classList.toggle("oq-del-picked", box.checked);
+            } else if (box) {
+                box.remove();
+                row.classList.remove("oq-del-picked");
+            }
+        });
+    }
+
+    function watch() {
+
+        const list = document.getElementById("adminUsersList");
+        const details = document.getElementById("adminUserDetails");
+        if (!list || !details) return false;
+
+        /* in select mode a tap ticks the person instead of opening them */
+        list.addEventListener("click", function (e) {
+            if (!selecting) return;
+            const row = e.target.closest && e.target.closest("button.admin-user-result");
+            if (!row) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const id = row.dataset.userId;
+            if (!id) return;
+            if (picked.has(id)) picked.delete(id); else picked.add(id);
+            decorate();
+            paintBar();
+        }, true);
+
+        new MutationObserver(function () { if (selecting) decorate(); }).observe(list, { childList: true });
+        new MutationObserver(addSingleButton).observe(details, { childList: true, attributes: true, attributeFilter: ["class"] });
+        return true;
+    }
+
+    /* the bar only shows for a super admin, once that is known */
+    function tick() {
+        const dash = document.getElementById("adminDashboard");
+        if (!dash || dash.classList.contains("hidden")) return;
+        const show = isSuper();
+        const b = bar();
+        if (b) b.classList.toggle("hidden", !show);
+        if (show) { paintBar(); addSingleButton(); }
+    }
+
+    function start() {
+        if (!watch()) return;
+        setInterval(tick, 1500);
+    }
+
+    window.OqDeleteUsers = { open: openDialog };
+
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+    else start();
+})();
+
+
+
+/* =====================================================
+   BUSINESS PRODUCTS
+   Business owners post what they sell (photos, price,
+   description). People find them on the business page and
+   in "Latest products" at the top of the directory.
+   Needs oqavira-products.sql.
+===================================================== */
+(function () {
+
+    const BUCKET = "business-products";
+    const MAX_PHOTOS = 4;
+
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined && text !== null) n.textContent = text;
+        return n;
+    }
+    function btn(label, cls, fn) {
+        const b = mk("button", cls, label);
+        b.type = "button";
+        if (fn) b.addEventListener("click", fn);
+        return b;
+    }
+    function toast(t) {
+        if (window.OqTools && OqTools.toast) OqTools.toast(t); else alert(t);
+    }
+    function safeUrl(u) {
+        try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") ? x.href : ""; } catch (e) { return ""; }
+    }
+    function money(p) {
+        if (p === null || p === undefined || p === "") return "Price on request";
+        const n = Number(p);
+        if (!isFinite(n)) return "Price on request";
+        return "₦" + n.toLocaleString("en-NG", { maximumFractionDigits: 2 });
+    }
+    function phoneDigits(raw) {
+        let d = String(raw || "").replace(/[^\d]/g, "");
+        if (!d) return "";
+        if (d.startsWith("00")) d = d.slice(2);
+        if (d.startsWith("0")) d = "234" + d.slice(1);
+        return d;
+    }
+    function missing(error) {
+        return !!error && /42P01|PGRST205|does not exist|schema cache/i.test(String(error.code || "") + " " + String(error.message || ""));
+    }
+    async function me() {
+        const r = await supabaseClient.auth.getUser();
+        if (!r.data || !r.data.user) throw new Error("Please sign in first.");
+        return r.data.user;
+    }
+
+    /* ---------- overlay ---------- */
+    let overlay = null;
+    function openOverlay(title, onClose) {
+        closeOverlay();
+        overlay = mk("div", "oq-prod-overlay");
+        const box = mk("div", "oq-prod-sheet");
+        const head = mk("div", "oq-prod-sheet-head");
+        head.append(mk("h3", "", title), btn("✕", "oq-prod-x", closeOverlay));
+        head.lastChild.setAttribute("aria-label", "Close");
+        const body = mk("div", "oq-prod-sheet-body");
+        box.append(head, body);
+        overlay.appendChild(box);
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) closeOverlay(); });
+        overlay._onClose = onClose;
+        document.body.appendChild(overlay);
+        document.body.classList.add("oq-prod-lock");
+        return body;
+    }
+    function closeOverlay() {
+        if (!overlay) return;
+        const cb = overlay._onClose;
+        overlay.remove();
+        overlay = null;
+        document.body.classList.remove("oq-prod-lock");
+        if (cb) { try { cb(); } catch (e) { /* fine */ } }
+    }
+
+    /* ---------- photos ---------- */
+    function shrink(file) {
+        return new Promise(function (resolve, reject) {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = function () {
+                const max = 1100;
+                const k = Math.min(1, max / Math.max(img.width, img.height));
+                const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+                const c = document.createElement("canvas");
+                c.width = w; c.height = h;
+                c.getContext("2d").drawImage(img, 0, 0, w, h);
+                URL.revokeObjectURL(url);
+                c.toBlob(function (b) { b ? resolve(b) : reject(new Error("Could not read that photo.")); }, "image/jpeg", 0.82);
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("That file is not a photo.")); };
+            img.src = url;
+        });
+    }
+    function pathOf(url) {
+        const m = String(url).split("/" + BUCKET + "/");
+        return m.length > 1 ? decodeURIComponent(m[1].split("?")[0]) : "";
+    }
+
+    /* ---------- product card ---------- */
+    function cardFor(p, onOpen) {
+        const c = mk("button", "oq-prod-card");
+        c.type = "button";
+        const pic = mk("div", "oq-prod-pic");
+        const first = safeUrl((p.images || [])[0]);
+        if (first) { const i = mk("img"); i.src = first; i.alt = ""; i.loading = "lazy"; pic.appendChild(i); }
+        else pic.textContent = "🛍️";
+        if (p.in_stock === false) pic.appendChild(mk("span", "oq-prod-sold", "Sold out"));
+        c.append(pic, mk("div", "oq-prod-name", p.title), mk("div", "oq-prod-price", money(p.price)));
+        if (p.businesses && p.businesses.name) c.appendChild(mk("div", "oq-prod-by", p.businesses.name));
+        c.addEventListener("click", function () { onOpen(p); });
+        return c;
+    }
+
+    /* ---------- one product, full view ---------- */
+    function showProduct(p, biz) {
+        const body = openOverlay(p.title);
+        const photos = (p.images || []).map(safeUrl).filter(Boolean);
+
+        const main = mk("div", "oq-prod-main");
+        const big = mk("img"); big.alt = "";
+        if (photos[0]) { big.src = photos[0]; main.appendChild(big); } else { main.textContent = "🛍️"; main.classList.add("oq-prod-nopic"); }
+        body.appendChild(main);
+        if (photos.length > 1) {
+            const strip = mk("div", "oq-prod-thumbs");
+            photos.forEach(function (u) {
+                const t = mk("img"); t.src = u; t.alt = "";
+                t.addEventListener("click", function () { big.src = u; });
+                strip.appendChild(t);
+            });
+            body.appendChild(strip);
+        }
+
+        const price = mk("div", "oq-prod-price oq-prod-price-big", money(p.price));
+        body.appendChild(price);
+        if (p.in_stock === false) body.appendChild(mk("div", "oq-prod-soldline", "This item is sold out right now."));
+        if (p.description) body.appendChild(mk("p", "oq-prod-desc", p.description));
+
+        const b = biz || p.businesses || {};
+        const place = [b.city, b.state].filter(Boolean).join(", ");
+        const seller = mk("div", "oq-prod-seller");
+        seller.append(mk("strong", "", b.name || "Seller"), mk("span", "", place ? "📍 " + place : ""));
+        body.appendChild(seller);
+
+        const acts = mk("div", "oq-prod-acts");
+        const phone = phoneDigits(b.phone);
+        if (phone) {
+            acts.appendChild(btn("💬 WhatsApp", "btn btn-gold", function () {
+                const msg = "Hello " + (b.name || "") + ", I saw \"" + p.title + "\" (" + money(p.price) + ") on OQAVIRA. Is it available?";
+                window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
+            }));
+            acts.appendChild(btn("📞 Call", "btn btn-outline", function () { window.location.href = "tel:+" + phone; }));
+        }
+        const full = (typeof availableBusinesses !== "undefined" && availableBusinesses.find(function (x) { return x.id === (b.id || p.business_id); })) || null;
+        if (full && typeof openBusinessDetails === "function") {
+            acts.appendChild(btn("🏢 View business", "btn btn-outline", function () { closeOverlay(); openBusinessDetails(full); }));
+        }
+        acts.appendChild(btn("↗ Share", "btn btn-outline", async function () {
+            const text = p.title + " - " + money(p.price) + " on OQAVIRA";
+            const url = location.origin && location.origin !== "null" ? location.origin : location.href;
+            try {
+                if (navigator.share) await navigator.share({ title: p.title, text: text, url: url });
+                else { await navigator.clipboard.writeText(text + " " + url); toast("Copied. Paste it anywhere to share."); }
+            } catch (e) { /* cancelled */ }
+        }));
+        body.appendChild(acts);
+
+        const ownerId = b.owner_id || p.owner_id;
+        if (typeof makeReportButton === "function" && (b.id || p.business_id)) {
+            const rep = mk("div", "oq-prod-report");
+            rep.appendChild(makeReportButton("business", b.id || p.business_id, ownerId));
+            rep.appendChild(mk("small", "", "Something wrong with this seller? Report it."));
+            body.appendChild(rep);
+        }
+    }
+
+    /* ---------- grid on a business page ---------- */
+    async function renderFor(business, box) {
+        box.replaceChildren();
+        let r;
+        try {
+            r = await supabaseClient.from("business_products")
+                .select("id, business_id, owner_id, title, description, price, images, in_stock, created_at")
+                .eq("business_id", business.id)
+                .order("created_at", { ascending: false })
+                .limit(60);
+        } catch (e) { return; }
+        if (r.error || !r.data || !r.data.length) return;       // nothing to show (or not switched on yet)
+        box.appendChild(mk("h3", "oq-prod-heading", "🛍️ Products (" + r.data.length + ")"));
+        const grid = mk("div", "oq-prod-grid");
+        r.data.forEach(function (p) { grid.appendChild(cardFor(p, function (x) { showProduct(x, business); })); });
+        box.appendChild(grid);
+    }
+
+    /* ---------- "Latest products" strip at the top of the directory ---------- */
+    let feed = [];
+    let feedBox = null;
+
+    function paintFeed() {
+        if (!feedBox) return;
+        feedBox.replaceChildren();
+        const q = ((document.getElementById("businessSearchInput") || {}).value || "").trim().toLowerCase();
+        const items = feed.filter(function (p) {
+            if (!q) return true;
+            return String(p.title || "").toLowerCase().includes(q) ||
+                   String(p.description || "").toLowerCase().includes(q) ||
+                   String((p.businesses && p.businesses.name) || "").toLowerCase().includes(q);
+        });
+        if (!feed.length) { feedBox.classList.add("hidden"); return; }
+        feedBox.classList.remove("hidden");
+        feedBox.appendChild(mk("h3", "oq-prod-heading", q ? "🛍️ Products matching your search" : "🛍️ Latest products"));
+        if (!items.length) { feedBox.appendChild(mk("p", "oq-prod-none", "No products match your search.")); return; }
+        const row = mk("div", "oq-prod-row");
+        items.slice(0, 30).forEach(function (p) {
+            row.appendChild(cardFor(p, function (x) { showProduct(x, x.businesses); }));
+        });
+        feedBox.appendChild(row);
+    }
+
+    async function loadFeed() {
+        const section = document.getElementById("businessMarketplace");
+        const anchor = section && section.querySelector(".biz-list-container");
+        if (!anchor) return;
+        if (!feedBox || !feedBox.isConnected) {
+            feedBox = mk("div", "oq-prod-feed hidden");
+            anchor.parentNode.insertBefore(feedBox, anchor);
+            const s = document.getElementById("businessSearchInput");
+            if (s) s.addEventListener("input", paintFeed);
+        }
+        try {
+            const r = await supabaseClient.from("business_products")
+                .select("id, business_id, owner_id, title, description, price, images, in_stock, created_at, " +
+                        "businesses(id, owner_id, name, phone, city, state)")
+                .order("created_at", { ascending: false })
+                .limit(40);
+            feed = (!r.error && r.data) ? r.data.filter(function (p) { return p.businesses; }) : [];
+        } catch (e) { feed = []; }
+        paintFeed();
+    }
+
+    /* ---------- the owner's product manager ---------- */
+    async function manage(business) {
+        const body = openOverlay("📦 Products · " + business.name, loadFeed);
+        const msg = mk("p", "oq-prod-msg");
+        const list = mk("div", "oq-prod-mine");
+        body.append(
+            mk("p", "oq-prod-help", "Post what you sell. Customers see it on your business page and in Latest products."),
+            btn("+ Add a product", "btn btn-gold btn-full", function () { form(business, null, refresh); }),
+            msg, list
+        );
+
+        async function refresh() {
+            // the sheet may have been reused for the form; rebuild it
+            if (!overlay || !body.isConnected) { return manage(business); }
+            list.replaceChildren(mk("p", "", "Loading..."));
+            const r = await supabaseClient.from("business_products")
+                .select("*").eq("business_id", business.id).order("created_at", { ascending: false });
+            list.replaceChildren();
+            if (r.error) {
+                list.appendChild(mk("p", "oq-prod-bad", missing(r.error)
+                    ? "Products are not switched on yet. Please try again later."
+                    : "Could not load your products."));
+                return;
+            }
+            if (!r.data.length) { list.appendChild(mk("p", "oq-prod-none", "You have not posted any products yet.")); return; }
+            r.data.forEach(function (p) {
+                const row = mk("div", "oq-prod-mine-row");
+                const pic = mk("div", "oq-prod-mine-pic");
+                const u = safeUrl((p.images || [])[0]);
+                if (u) { const i = mk("img"); i.src = u; i.alt = ""; pic.appendChild(i); } else pic.textContent = "🛍️";
+                const info = mk("div", "oq-prod-mine-info");
+                info.append(mk("strong", "", p.title), mk("span", "", money(p.price) + (p.in_stock ? "" : " · Sold out")));
+                const acts = mk("div", "oq-prod-mine-acts");
+                acts.append(
+                    btn("Edit", "btn btn-outline", function () { form(business, p, refresh); }),
+                    btn(p.in_stock ? "Mark sold out" : "Back in stock", "btn btn-outline", async function () {
+                        const u2 = await supabaseClient.from("business_products").update({ in_stock: !p.in_stock }).eq("id", p.id);
+                        if (u2.error) toast("Could not update. Try again."); else refresh();
+                    }),
+                    btn("Delete", "btn btn-outline", async function () {
+                        if (!confirm("Delete \"" + p.title + "\"? This cannot be undone.")) return;
+                        const d = await supabaseClient.from("business_products").delete().eq("id", p.id);
+                        if (d.error) { toast("Could not delete. Try again."); return; }
+                        const paths = (p.images || []).map(pathOf).filter(Boolean);
+                        if (paths.length) { try { await supabaseClient.storage.from(BUCKET).remove(paths); } catch (e) { /* fine */ } }
+                        refresh();
+                    })
+                );
+                row.append(pic, info, acts);
+                list.appendChild(row);
+            });
+        }
+        refresh();
+    }
+
+    /* ---------- add / edit form ---------- */
+    function form(business, product, done) {
+        const body = openOverlay(product ? "Edit product" : "Add a product", function () { /* back to list handled by done */ });
+        const slots = (product && product.images ? product.images : []).map(function (u) { return { url: u }; });
+
+        const f = mk("form", "oq-prod-form");
+        function field(label, el) { const w = mk("label", "oq-prod-field"); w.append(mk("span", "", label), el); return w; }
+
+        const title = mk("input"); title.type = "text"; title.maxLength = 80; title.required = true; title.placeholder = "e.g. Ankara fabric, 6 yards";
+        title.value = product ? product.title : "";
+        const price = mk("input"); price.type = "number"; price.min = "0"; price.step = "any"; price.inputMode = "decimal"; price.placeholder = "Leave empty for \"Price on request\"";
+        price.value = product && product.price !== null && product.price !== undefined ? product.price : "";
+        const desc = mk("textarea"); desc.maxLength = 800; desc.rows = 4; desc.placeholder = "Size, colour, condition, delivery, anything a buyer should know";
+        desc.value = product && product.description ? product.description : "";
+
+        const photoBox = mk("div", "oq-prod-photos");
+        const pick = mk("input"); pick.type = "file"; pick.accept = "image/*"; pick.multiple = true; pick.className = "hidden";
+        function paintPhotos() {
+            photoBox.replaceChildren();
+            slots.forEach(function (s, i) {
+                const t = mk("div", "oq-prod-ph");
+                const im = mk("img"); im.alt = ""; im.src = s.url || s.preview;
+                const x = btn("✕", "oq-prod-ph-x", function () { if (s.preview) URL.revokeObjectURL(s.preview); slots.splice(i, 1); paintPhotos(); });
+                x.setAttribute("aria-label", "Remove photo");
+                t.append(im, x);
+                photoBox.appendChild(t);
+            });
+            if (slots.length < MAX_PHOTOS) photoBox.appendChild(btn("📷 Add photo", "oq-prod-ph-add", function () { pick.click(); }));
+        }
+        pick.addEventListener("change", function () {
+            Array.from(pick.files || []).forEach(function (file) {
+                if (slots.length >= MAX_PHOTOS) return;
+                if (!/^image\//.test(file.type)) return;
+                slots.push({ file: file, preview: URL.createObjectURL(file) });
+            });
+            pick.value = "";
+            paintPhotos();
+        });
+        paintPhotos();
+
+        const msg = mk("p", "oq-prod-msg");
+        const save = mk("button", "btn btn-gold btn-full", product ? "Save changes" : "Post product");
+        save.type = "submit";
+        const cancel = btn("Cancel", "btn btn-outline btn-full", function () { closeOverlay(); manage(business); });
+
+        f.append(
+            field("Product name", title),
+            field("Price in ₦ (optional)", price),
+            field("Description", desc),
+            field("Photos (up to " + MAX_PHOTOS + ")", photoBox),
+            pick, msg, save, cancel
+        );
+        body.appendChild(f);
+
+        f.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            msg.className = "oq-prod-msg";
+            const name = title.value.trim();
+            if (name.length < 2) { msg.textContent = "Please enter the product name."; msg.classList.add("oq-prod-bad"); return; }
+            if (!slots.length) { msg.textContent = "Please add at least one photo."; msg.classList.add("oq-prod-bad"); return; }
+            save.disabled = true; cancel.disabled = true;
+            msg.textContent = "Saving...";
+            try {
+                const user = await me();
+                const urls = [];
+                for (let i = 0; i < slots.length; i++) {
+                    const s = slots[i];
+                    if (s.url) { urls.push(s.url); continue; }
+                    msg.textContent = "Uploading photo " + (i + 1) + " of " + slots.length + "...";
+                    const blob = await shrink(s.file);
+                    const path = user.id + "/" + Date.now() + "-" + i + "-" + Math.random().toString(36).slice(2, 7) + ".jpg";
+                    const up = await supabaseClient.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+                    if (up.error) throw up.error;
+                    urls.push(supabaseClient.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
+                }
+                const row = {
+                    title: name,
+                    description: desc.value.trim() || null,
+                    price: price.value === "" ? null : Number(price.value),
+                    images: urls
+                };
+                msg.textContent = "Saving...";
+                let r;
+                if (product) {
+                    r = await supabaseClient.from("business_products").update(row).eq("id", product.id).eq("owner_id", user.id);
+                } else {
+                    r = await supabaseClient.from("business_products").insert(Object.assign({ business_id: business.id, owner_id: user.id, in_stock: true }, row));
+                }
+                if (r.error) throw r.error;
+                if (product) {
+                    const gone = (product.images || []).filter(function (u) { return urls.indexOf(u) < 0; }).map(pathOf).filter(Boolean);
+                    if (gone.length) { try { await supabaseClient.storage.from(BUCKET).remove(gone); } catch (er) { /* fine */ } }
+                }
+                slots.forEach(function (s) { if (s.preview) URL.revokeObjectURL(s.preview); });
+                toast(product ? "Saved ✅" : "Your product is live ✅");
+                closeOverlay();
+                manage(business);
+            } catch (err) {
+                console.error("Product save error:", err);
+                const text = String((err && err.message) || "");
+                msg.textContent = missing(err) ? "Products are not switched on yet. Please try again later."
+                    : /row-level security|violates/i.test(text) ? "Only approved businesses can post products."
+                    : /Bucket not found/i.test(text) ? "Photo storage is not set up yet. Please try again later."
+                    : text || "Could not save. Please try again.";
+                msg.classList.add("oq-prod-bad");
+                save.disabled = false; cancel.disabled = false;
+            }
+        });
+    }
+
+    /* ---------- admin: review and remove products ---------- */
+    let adminItems = [];
+    function adminPaint(list, q) {
+        list.replaceChildren();
+        const words = String(q || "").trim().toLowerCase();
+        const items = adminItems.filter(function (p) {
+            return !words || String(p.title || "").toLowerCase().includes(words) ||
+                String((p.businesses && p.businesses.name) || "").toLowerCase().includes(words);
+        });
+        if (!items.length) { list.appendChild(mk("p", "oq-prod-none", adminItems.length ? "No products match your search." : "No products have been posted yet.")); return; }
+        items.forEach(function (p) {
+            const row = mk("div", "oq-prod-mine-row");
+            const pic = mk("div", "oq-prod-mine-pic");
+            const u = safeUrl((p.images || [])[0]);
+            if (u) { const i = mk("img"); i.src = u; i.alt = ""; pic.appendChild(i); } else pic.textContent = "🛍️";
+            const info = mk("div", "oq-prod-mine-info");
+            const biz = p.businesses || {};
+            info.append(
+                mk("strong", "", p.title),
+                mk("span", "", money(p.price) + (p.in_stock ? "" : " · Sold out")),
+                mk("span", "", (biz.name || "Unknown business") + " · " + new Date(p.created_at).toLocaleDateString("en-NG"))
+            );
+            const acts = mk("div", "oq-prod-mine-acts");
+            acts.appendChild(btn("View", "btn btn-outline", function () { showProduct(p, biz.id ? biz : null); }));
+            acts.appendChild(btn("Remove...", "btn btn-outline", async function () {
+                if (typeof askAdminReason !== "function") return;
+                const reason = await askAdminReason({
+                    title: "Remove this product?",
+                    message: "It disappears for everyone. The owner can post it again if it follows the rules.",
+                    confirmText: "Remove",
+                    danger: true,
+                    quick: ["Not allowed on OQAVIRA", "Scam or fake", "Misleading photos or price", "Duplicate or spam"]
+                });
+                if (reason === null) return;
+                const d = await supabaseClient.from("business_products").delete().eq("id", p.id).select("id");
+                if (d.error || !d.data || !d.data.length) { toast("Could not remove it. Try again."); return; }
+                try { await supabaseClient.rpc("oq_log_admin", { p_action: "remove_product", p_type: "product", p_target: String(p.id), p_detail: (p.title + " | " + (biz.name || "") + " | " + reason).slice(0, 300) }); } catch (e) { /* log is best effort */ }
+                const paths = (p.images || []).map(pathOf).filter(Boolean);
+                if (paths.length) { try { await supabaseClient.storage.from(BUCKET).remove(paths); } catch (e) { /* fine */ } }
+                adminItems = adminItems.filter(function (x) { return x.id !== p.id; });
+                toast("Product removed.");
+                const c = document.getElementById("adminProductCount");
+                if (c) c.textContent = adminItems.length + " Products";
+                adminPaint(list, (document.getElementById("adminProductSearch") || {}).value);
+                if (typeof loadAdminAudit === "function") { try { loadAdminAudit(); } catch (e) { /* fine */ } }
+            }));
+            row.append(pic, info, acts);
+            list.appendChild(row);
+        });
+    }
+
+    async function adminLoad() {
+        const list = document.getElementById("adminProductsList");
+        if (!list) return;
+        const search = document.getElementById("adminProductSearch");
+        if (search && !search.dataset.bound) { search.dataset.bound = "1"; search.addEventListener("input", function () { adminPaint(list, search.value); }); }
+        list.replaceChildren(mk("p", "", "Loading..."));
+        const r = await supabaseClient.from("business_products")
+            .select("id, business_id, owner_id, title, description, price, images, in_stock, created_at, businesses(id, owner_id, name, phone, city, state)")
+            .order("created_at", { ascending: false }).limit(150);
+        if (r.error) {
+            list.replaceChildren(mk("p", "oq-prod-bad", missing(r.error) ? "Products are not switched on yet. Run oqavira-products.sql first." : "Could not load products."));
+            return;
+        }
+        adminItems = r.data || [];
+        const c = document.getElementById("adminProductCount");
+        if (c) c.textContent = adminItems.length + " Products";
+        adminPaint(list, search && search.value);
+    }
+
+    document.addEventListener("click", function (e) {
+        const a = e.target.closest && e.target.closest('a[href="#adminProducts"]');
+        if (a) setTimeout(adminLoad, 50);
+    });
+    window.addEventListener("hashchange", function () { if (location.hash === "#adminProducts") adminLoad(); });
+
+    window.OqProducts = { manage: manage, renderFor: renderFor, loadFeed: loadFeed, adminLoad: adminLoad };
+
+})();
+
+
+/* =====================================================
+   SUPER ADMIN: PLATFORM HEALTH, SETTINGS, MAINTENANCE
+   - Overview numbers and sign-up chart (admins)
+   - Platform Settings page: maintenance mode, pause
+     registrations (super admin)
+   - Menu shortcuts to the Admin tools screens
+   Needs oqavira-super-admin.sql.
+===================================================== */
+(function () {
+
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined && text !== null) n.textContent = text;
+        return n;
+    }
+    function toast(t) { if (window.OqTools && OqTools.toast) OqTools.toast(t); }
+    function num(v) { return (v === null || v === undefined) ? "—" : Number(v).toLocaleString("en-NG"); }
+    function missing(e) { return !!e && /PGRST202|42883|Could not find|does not exist/i.test(String(e.code || "") + " " + String(e.message || "")); }
+
+    /* ---------- menu shortcuts into Admin tools ---------- */
+    document.addEventListener("click", function (e) {
+        const b = e.target.closest && e.target.closest("[data-admin-tool]");
+        if (!b) return;
+        e.preventDefault();
+        if (window.OqAdminTools) window.OqAdminTools.open(b.getAttribute("data-admin-tool"));
+        const side = document.querySelector("#adminDashboard .admin-sidebar");
+        const menu = document.getElementById("adminMobileMenuBtn");
+        if (side && menu && side.classList.contains("is-open")) menu.click();
+    });
+
+    /* ---------- overview numbers ---------- */
+    let statsAt = 0;
+    let statsBusy = false;
+
+    function kpi(label, value, sub, tone) {
+        const c = mk("div", "adm-kpi" + (tone ? " " + tone : ""));
+        c.append(mk("span", "adm-kpi-label", label), mk("strong", "adm-kpi-value", value), mk("small", "adm-kpi-sub", sub || ""));
+        return c;
+    }
+    function section(title) {
+        const c = mk("div", "adm-card");
+        c.appendChild(mk("h3", "", title));
+        return c;
+    }
+    function rowList(rows) {
+        const ul = mk("ul", "adm-rows");
+        rows.forEach(function (r) {
+            const li = mk("li");
+            li.append(mk("span", "", r[0]), mk("strong", "", r[1]));
+            ul.appendChild(li);
+        });
+        return ul;
+    }
+
+    function chart(days) {
+        const box = mk("div", "adm-chart");
+        const max = Math.max(1, ...days.map(function (d) { return Number(d.count) || 0; }));
+        const bars = mk("div", "adm-bars");
+        days.forEach(function (d) {
+            const n = Number(d.count) || 0;
+            const bar = mk("div", "adm-bar");
+            bar.style.height = Math.max(n ? 6 : 2, Math.round((n / max) * 100)) + "%";
+            if (!n) bar.classList.add("zero");
+            bar.title = new Date(d.day + "T00:00:00").toLocaleDateString("en-NG", { day: "numeric", month: "short" }) + ": " + n + " new";
+            bars.appendChild(bar);
+        });
+        const axis = mk("div", "adm-axis");
+        const first = days[0], last = days[days.length - 1];
+        const fmt = function (d) { return d ? new Date(d.day + "T00:00:00").toLocaleDateString("en-NG", { day: "numeric", month: "short" }) : ""; };
+        axis.append(mk("span", "", fmt(first)), mk("span", "", "Busiest day: " + max), mk("span", "", fmt(last)));
+        box.append(bars, axis);
+        return box;
+    }
+
+    function paintStats(body, s) {
+        body.replaceChildren();
+        const u = s.users || {}, l = s.listings || {}, a = s.activity || {}, sf = s.safety || {};
+        const pct = (u.total && u.active_week !== null) ? Math.round((u.active_week / u.total) * 100) : null;
+
+        const grid = mk("div", "adm-kpis");
+        grid.append(
+            kpi("People on OQAVIRA", num(u.total), num(u.today) + " joined today"),
+            kpi("New this week", num(u.week), num(u.month) + " in 30 days", "gold"),
+            kpi("Active this week", num(u.active_week), pct === null ? "" : pct + "% of everyone"),
+            kpi("Active today", num(u.active_day), num(u.active_month) + " in 30 days"),
+            kpi("Messages this week", num(a.messages_week), num(a.messages_total) + " in total"),
+            kpi("Posts this week", num(a.posts_week), num(a.posts_total) + " in total")
+        );
+        body.appendChild(grid);
+
+        const more = mk("details", "adm-more");
+        more.open = !(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
+        more.appendChild(mk("summary", "", "Sign-ups chart, roles, marketplace and safety"));
+        body.appendChild(more);
+
+        const wide = section("New sign-ups, last 30 days");
+        const days = Array.isArray(s.signups) ? s.signups : [];
+        const total30 = days.reduce(function (t, d) { return t + (Number(d.count) || 0); }, 0);
+        wide.appendChild(mk("p", "adm-card-note", total30 + " new " + (total30 === 1 ? "person" : "people") + " joined in this period."));
+        wide.appendChild(chart(days));
+        more.appendChild(wide);
+
+        const cols = mk("div", "adm-cols");
+
+        const roles = section("Who is on OQAVIRA");
+        const rs = Array.isArray(s.roles) ? s.roles : [];
+        if (!rs.length) roles.appendChild(mk("p", "adm-card-note", "No role data yet."));
+        else {
+            const top = Math.max(1, ...rs.map(function (r) { return Number(r.count) || 0; }));
+            rs.forEach(function (r) {
+                const line = mk("div", "adm-hbar");
+                const label = String(r.role || "").replace(/_/g, " ");
+                line.append(mk("span", "adm-hbar-label", label.charAt(0).toUpperCase() + label.slice(1)), (function () {
+                    const track = mk("div", "adm-hbar-track"); const fill = mk("div", "adm-hbar-fill");
+                    fill.style.width = Math.max(3, Math.round((Number(r.count) / top) * 100)) + "%"; track.appendChild(fill); return track;
+                })(), mk("strong", "", num(r.count)));
+                roles.appendChild(line);
+            });
+        }
+        cols.appendChild(roles);
+
+        const market = section("Marketplace");
+        market.appendChild(rowList([
+            ["Services live", num(l.services_live) + (l.services_pending ? "  (" + l.services_pending + " waiting)" : "")],
+            ["Jobs live", num(l.jobs_live) + (l.jobs_pending ? "  (" + l.jobs_pending + " waiting)" : "")],
+            ["Businesses live", num(l.businesses_live) + (l.businesses_pending ? "  (" + l.businesses_pending + " waiting)" : "")],
+            ["Products posted", num(l.products)],
+            ["Job applications", num(a.applications)],
+            ["Service requests", num(a.requests)]
+        ]));
+        cols.appendChild(market);
+
+        const safe = section("Safety");
+        safe.appendChild(rowList([
+            ["Open reports", num(sf.reports_open)],
+            ["Flagged by banned words", num(sf.flagged_open)],
+            ["Suspended accounts", num(u.suspended)]
+        ]));
+        cols.appendChild(safe);
+
+        more.appendChild(cols);
+    }
+
+    async function loadStats(force) {
+        const body = document.getElementById("adminAnalyticsBody");
+        const stamp = document.getElementById("adminAnalyticsUpdated");
+        if (!body || statsBusy) return;
+        if (!force && Date.now() - statsAt < 120000) return;
+        statsBusy = true;
+        try {
+            const r = await supabaseClient.rpc("admin_platform_stats");
+            if (r.error) {
+                body.replaceChildren(mk("p", "adm-card-note", missing(r.error)
+                    ? "Run oqavira-super-admin.sql in Supabase once to switch these numbers on."
+                    : "Could not load the numbers: " + String(r.error.message || "").replace(/^OQAVIRA:\s*/, "")));
+                if (stamp) stamp.textContent = "";
+                return;
+            }
+            paintStats(body, r.data || {});
+            statsAt = Date.now();
+            if (stamp) stamp.textContent = "Updated " + new Date().toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" });
+        } catch (e) {
+            body.replaceChildren(mk("p", "adm-card-note", "Could not load the numbers right now."));
+        } finally { statsBusy = false; }
+    }
+
+    const refresh = document.getElementById("adminAnalyticsRefresh");
+    if (refresh) refresh.addEventListener("click", function () { loadStats(true); });
+
+    /* ---------- platform settings page (super admin) ---------- */
+    let settingsPainted = false;
+    let current = { maintenance: { enabled: false, message: "" }, registrations: { open: true, message: "" } };
+
+    function toggleRow(title, help, checked, onLabel) {
+        const row = mk("div", "adm-set-row");
+        const text = mk("div", "adm-set-text");
+        text.append(mk("strong", "", title), mk("p", "", help));
+        const sw = mk("label", "adm-switch");
+        const input = mk("input"); input.type = "checkbox"; input.checked = checked;
+        const knob = mk("span", "adm-knob");
+        sw.append(input, knob);
+        const state = mk("span", "adm-set-state", onLabel(checked));
+        input.addEventListener("change", function () { state.textContent = onLabel(input.checked); });
+        const right = mk("div", "adm-set-right"); right.append(sw, state);
+        row.append(text, right);
+        return { row: row, input: input };
+    }
+
+    async function paintSettings(force) {
+        const body = document.getElementById("adminSettingsBody");
+        if (!body || (settingsPainted && !force)) return;
+        const r = await supabaseClient.rpc("get_platform_status");
+        if (r.error) {
+            body.replaceChildren(mk("p", "adm-card-note", missing(r.error) ? "Run oqavira-super-admin.sql in Supabase once to switch this page on." : "Could not load the settings."));
+            return;
+        }
+        settingsPainted = true;
+        current = r.data || current;
+        body.replaceChildren();
+
+        // maintenance
+        const m = toggleRow("Maintenance mode", "Shows a \"back soon\" page to everyone except OQAVIRA staff. Use it while you update the site.",
+            !!(current.maintenance && current.maintenance.enabled), function (on) { return on ? "ON" : "Off"; });
+        const mMsg = mk("textarea", "adm-set-msg"); mMsg.rows = 2; mMsg.maxLength = 300;
+        mMsg.placeholder = "Message people will see (optional)"; mMsg.value = (current.maintenance && current.maintenance.message) || "";
+        const mSave = mk("button", "btn btn-gold", "Save maintenance setting"); mSave.type = "button";
+        mSave.addEventListener("click", async function () {
+            if (m.input.checked && !confirm("Turn maintenance mode ON? Everyone except staff will see a \"back soon\" page.")) return;
+            mSave.disabled = true;
+            const x = await supabaseClient.rpc("admin_set_platform_setting", { p_key: "maintenance", p_value: { enabled: m.input.checked, message: mMsg.value.trim() } });
+            mSave.disabled = false;
+            if (x.error) { toast(String(x.error.message || "Could not save.").replace(/^OQAVIRA:\s*/, "")); return; }
+            toast("Saved ✅");
+            if (typeof loadAdminAudit === "function") { try { loadAdminAudit(); } catch (er) { /* fine */ } }
+            checkStatus();
+        });
+        const mBox = mk("div", "adm-set-card"); mBox.append(m.row, mMsg, mSave);
+
+        // registrations
+        const g = toggleRow("New sign-ups", "Switch off to stop new people creating accounts. People who already have an account are not affected.",
+            !(current.registrations && current.registrations.open === false), function (on) { return on ? "Open" : "PAUSED"; });
+        const gMsg = mk("textarea", "adm-set-msg"); gMsg.rows = 2; gMsg.maxLength = 300;
+        gMsg.placeholder = "Message shown on the sign-up form while paused (optional)"; gMsg.value = (current.registrations && current.registrations.message) || "";
+        const gSave = mk("button", "btn btn-gold", "Save sign-up setting"); gSave.type = "button";
+        gSave.addEventListener("click", async function () {
+            gSave.disabled = true;
+            const x = await supabaseClient.rpc("admin_set_platform_setting", { p_key: "registrations", p_value: { open: g.input.checked, message: gMsg.value.trim() } });
+            gSave.disabled = false;
+            if (x.error) { toast(String(x.error.message || "Could not save.").replace(/^OQAVIRA:\s*/, "")); return; }
+            toast("Saved ✅");
+            if (typeof loadAdminAudit === "function") { try { loadAdminAudit(); } catch (er) { /* fine */ } }
+            checkStatus();
+        });
+        const gBox = mk("div", "adm-set-card"); gBox.append(g.row, gMsg, gSave);
+
+        body.append(mBox, gBox, mk("p", "adm-card-note",
+            "These switches are enforced in the OQAVIRA app. They are a convenience, not a security lock: someone using the Supabase sign-up address directly is not stopped."));
+    }
+
+    /* ---------- maintenance page and paused sign-ups (everyone) ---------- */
+    let overlay = null;
+    let staffPass = false;      // staff tapped "Staff sign in"
+    let staffBar = null;
+
+    function dropOverlay() { if (overlay) { overlay.remove(); overlay = null; document.body.classList.remove("oq-maint-lock"); } }
+    function dropBar() { if (staffBar) { staffBar.remove(); staffBar = null; } }
+
+    async function checkStatus() {
+        let st = null;
+        try { const r = await supabaseClient.rpc("get_platform_status"); if (!r.error) st = r.data; } catch (e) { /* not installed */ }
+        if (!st) return;
+        current = st;
+        applyRegistrations();
+
+        const on = !!(st.maintenance && st.maintenance.enabled);
+        if (!on) { dropOverlay(); dropBar(); staffPass = false; return; }
+
+        let signedIn = false, staff = false;
+        try {
+            const s = await supabaseClient.auth.getSession();
+            signedIn = !!(s.data && s.data.session);
+            if (signedIn && window.oqStaffRole) staff = !!(await window.oqStaffRole());
+        } catch (e) { /* treat as signed out */ }
+
+        if (signedIn && staff) {
+            dropOverlay();
+            if (!staffBar) {
+                staffBar = mk("div", "oq-maint-bar", "🛠 Maintenance mode is ON. Everyone except staff sees a \"back soon\" page.");
+                document.body.insertBefore(staffBar, document.body.firstChild);
+            }
+            return;
+        }
+        dropBar();
+        if (!signedIn && staffPass) { dropOverlay(); return; }
+
+        if (!overlay) {
+            overlay = mk("div", "oq-maint");
+            const card = mk("div", "oq-maint-card");
+            card.append(mk("div", "oq-maint-icon", "🛠"), mk("h2", "", "We'll be right back"),
+                mk("p", "", (st.maintenance && st.maintenance.message) || "OQAVIRA is being updated. Please check again in a little while."));
+            if (signedIn) {
+                const out = mk("button", "btn btn-outline", "Sign out"); out.type = "button";
+                out.addEventListener("click", async function () { try { await supabaseClient.auth.signOut(); } catch (e) { /* fine */ } location.reload(); });
+                card.appendChild(out);
+            } else {
+                const staffBtn = mk("button", "oq-maint-staff", "Staff sign in"); staffBtn.type = "button";
+                staffBtn.addEventListener("click", function () { staffPass = true; dropOverlay(); });
+                card.appendChild(staffBtn);
+            }
+            overlay.appendChild(card);
+            document.body.appendChild(overlay);
+            document.body.classList.add("oq-maint-lock");
+        }
+    }
+
+    function applyRegistrations() {
+        const open = !(current.registrations && current.registrations.open === false);
+        const card = document.getElementById("registerCard");
+        if (!card) return;
+        let note = card.querySelector(".oq-reg-paused");
+        if (open) { if (note) note.remove(); return; }
+        if (!note) {
+            note = mk("div", "oq-reg-paused");
+            const head = card.querySelector(".auth-heading");
+            if (head) head.after(note); else card.prepend(note);
+        }
+        note.textContent = (current.registrations && current.registrations.message) || "New sign-ups are paused for now. Please check again soon.";
+    }
+
+    // stop a paused sign-up before the normal handler runs
+    const regForm = document.getElementById("registerForm");
+    if (regForm) regForm.addEventListener("submit", function (e) {
+        if (current.registrations && current.registrations.open === false) {
+            e.preventDefault(); e.stopImmediatePropagation();
+            applyRegistrations();
+            toast("New sign-ups are paused for now.");
+        }
+    }, true);
+
+    /* ---------- timers ---------- */
+    function visible(id) {
+        const n = document.getElementById(id);
+        return !!n && !n.classList.contains("hidden") && !n.hidden && n.offsetParent !== null;
+    }
+    setInterval(function () {
+        if (visible("adminAnalytics")) loadStats(false);
+        if (visible("adminSettingsPanel")) paintSettings(false);
+        else settingsPainted = false;
+    }, 1500);
+
+    supabaseClient.auth.onAuthStateChange(function () { setTimeout(checkStatus, 400); });
+    setTimeout(checkStatus, 1200);
+    setInterval(checkStatus, 120000);
+
+    window.OqSuperAdmin = { refreshStats: function () { return loadStats(true); }, checkStatus: checkStatus };
+
+})();
+
+
+/* =====================================================
+   SUPPORT INBOX
+   Users: Help Centre > Contact Support (send, read replies)
+   Staff: Admin Centre > Support (reply, close, reopen)
+   Needs oqavira-support.sql.
+===================================================== */
+(function () {
+
+    const SUPPORT_EMAIL = "oqavira.support@gmail.com";
+    const TOPICS = [
+        ["account", "Account or login"], ["messages", "Messages and chats"], ["services", "Services"],
+        ["jobs", "Jobs"], ["business", "Business or products"], ["payments", "Payments"],
+        ["safety", "Report a person or scam"], ["bug", "Something is not working"], ["other", "Something else"]
+    ];
+    const STATUS = { open: "Waiting for us", answered: "We replied", closed: "Solved" };
+
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined && text !== null) n.textContent = text;
+        return n;
+    }
+    function btn(label, cls, fn) { const b = mk("button", cls, label); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; }
+    function toast(t) { if (window.OqTools && OqTools.toast) OqTools.toast(t); else alert(t); }
+    function clean(e) { return String((e && e.message) || "Something went wrong. Please try again.").replace(/^OQAVIRA:\s*/, ""); }
+    function missing(e) { return !!e && /PGRST202|42883|Could not find the function|does not exist/i.test(String(e.code || "") + " " + String(e.message || "")); }
+    function ago(iso) {
+        const s = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+        if (s < 60) return "just now";
+        if (s < 3600) return Math.round(s / 60) + " min ago";
+        if (s < 86400) return Math.round(s / 3600) + " h ago";
+        return new Date(iso).toLocaleDateString("en-NG", { day: "numeric", month: "short" });
+    }
+    function topicName(k) { const t = TOPICS.find(function (x) { return x[0] === k; }); return t ? t[1] : "Something else"; }
+
+    let overlay = null;
+    function sheet(title) {
+        close();
+        overlay = mk("div", "oq-prod-overlay");
+        const box = mk("div", "oq-prod-sheet");
+        const head = mk("div", "oq-prod-sheet-head");
+        const x = btn("✕", "oq-prod-x", close); x.setAttribute("aria-label", "Close");
+        head.append(mk("h3", "", title), x);
+        const body = mk("div", "oq-prod-sheet-body");
+        box.append(head, body); overlay.appendChild(box);
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+        document.body.appendChild(overlay);
+        document.body.classList.add("oq-prod-lock");
+        return { body: body, title: head.firstChild };
+    }
+    function close() {
+        if (!overlay) return;
+        overlay.remove(); overlay = null;
+        document.body.classList.remove("oq-prod-lock");
+    }
+
+    function bubbles(list, mineIsStaff) {
+        const box = mk("div", "oq-sup-thread");
+        list.forEach(function (m) {
+            const mine = !!m.is_staff === mineIsStaff;
+            const b = mk("div", "oq-sup-bubble " + (mine ? "mine" : "theirs"));
+            b.append(mk("div", "oq-sup-who", m.is_staff ? "OQAVIRA Support" : (mineIsStaff ? "The user" : "You")), mk("p", "", m.body), mk("small", "", ago(m.created_at)));
+            box.appendChild(b);
+        });
+        return box;
+    }
+
+    function replyBox(onSend, placeholder) {
+        const wrap = mk("div", "oq-sup-reply");
+        const ta = mk("textarea"); ta.rows = 3; ta.maxLength = 2000; ta.placeholder = placeholder;
+        const send = btn("Send", "btn btn-gold", async function () {
+            const text = ta.value.trim();
+            if (!text) return;
+            send.disabled = true;
+            try { await onSend(text); ta.value = ""; } catch (e) { toast(clean(e)); }
+            send.disabled = false;
+        });
+        wrap.append(ta, send);
+        return wrap;
+    }
+
+    /* ---------- user side ---------- */
+    async function user() {
+        const r = await supabaseClient.auth.getUser();
+        return r.data && r.data.user ? r.data.user : null;
+    }
+
+    function fallback(body) {
+        body.append(
+            mk("p", "oq-prod-help", "Our in-app support is not switched on yet. You can email us instead."),
+            btn("✉️ Email support", "btn btn-gold btn-full", function () {
+                window.location.href = "mailto:" + SUPPORT_EMAIL + "?subject=" + encodeURIComponent("OQAVIRA Customer Support Request");
+            })
+        );
+    }
+
+    async function open() {
+        const s = sheet("🎧 Contact support");
+        if (!(await user())) {
+            s.body.append(mk("p", "oq-prod-help", "Please log in first so we can reply to you."),
+                btn("✉️ Or email us", "btn btn-outline btn-full", function () { window.location.href = "mailto:" + SUPPORT_EMAIL; }));
+            return;
+        }
+        showHome(s);
+    }
+
+    async function showHome(s) {
+        s.title.textContent = "🎧 Contact support";
+        s.body.replaceChildren();
+
+        const form = mk("form", "oq-prod-form");
+        const topic = mk("select");
+        TOPICS.forEach(function (t) { const o = mk("option", "", t[1]); o.value = t[0]; topic.appendChild(o); });
+        const subject = mk("input"); subject.type = "text"; subject.maxLength = 100; subject.required = true; subject.placeholder = "A short title, e.g. I cannot upload a photo";
+        const text = mk("textarea"); text.rows = 5; text.maxLength = 2000; text.required = true; text.placeholder = "Tell us what happened. The more detail, the faster we can help.";
+        const msg = mk("p", "oq-prod-msg");
+        const send = mk("button", "btn btn-gold btn-full", "Send to support"); send.type = "submit";
+        function field(label, el) { const w = mk("label", "oq-prod-field"); w.append(mk("span", "", label), el); return w; }
+        form.append(field("What is it about?", topic), field("Title", subject), field("Your message", text), msg, send);
+        form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            send.disabled = true; msg.className = "oq-prod-msg"; msg.textContent = "Sending...";
+            const r = await supabaseClient.rpc("support_create", { p_topic: topic.value, p_subject: subject.value.trim(), p_body: text.value.trim() });
+            send.disabled = false;
+            if (r.error) {
+                if (missing(r.error)) { s.body.replaceChildren(); fallback(s.body); return; }
+                msg.textContent = clean(r.error); msg.classList.add("oq-prod-bad"); return;
+            }
+            toast("Sent ✅ We will reply here.");
+            showThread(s, r.data);
+        });
+        s.body.appendChild(form);
+
+        const mineHead = mk("h4", "oq-sup-head", "Your requests");
+        const list = mk("div", "oq-sup-list", "");
+        s.body.append(mineHead, list);
+        const r = await supabaseClient.rpc("support_my_tickets");
+        if (r.error) { if (missing(r.error)) { s.body.replaceChildren(); fallback(s.body); } return; }
+        if (!r.data.length) { list.appendChild(mk("p", "oq-prod-none", "You have not sent any requests yet.")); return; }
+        r.data.forEach(function (t) {
+            const row = mk("button", "oq-sup-row"); row.type = "button";
+            const top = mk("div", "oq-sup-row-top");
+            top.append(mk("strong", "", t.subject), mk("span", "oq-sup-chip " + t.status, STATUS[t.status] || t.status));
+            row.append(top, mk("small", "", topicName(t.topic) + " · " + ago(t.last_message_at)), mk("p", "", t.snippet || ""));
+            if (t.user_unread) row.classList.add("unread");
+            row.addEventListener("click", function () { showThread(s, t.id); });
+            list.appendChild(row);
+        });
+    }
+
+    async function showThread(s, id) {
+        s.body.replaceChildren(mk("p", "", "Loading..."));
+        const r = await supabaseClient.rpc("support_thread", { p_ticket: id });
+        if (r.error) { s.body.replaceChildren(mk("p", "oq-prod-bad", clean(r.error))); return; }
+        const rows = r.data || [];
+        s.title.textContent = rows[0] ? rows[0].subject : "Support";
+        s.body.replaceChildren();
+        s.body.appendChild(btn("← All requests", "btn btn-outline", function () { showHome(s); }));
+        if (rows[0]) s.body.appendChild(mk("span", "oq-sup-chip " + rows[0].status, STATUS[rows[0].status] || rows[0].status));
+        s.body.appendChild(bubbles(rows, false));
+        s.body.appendChild(replyBox(async function (t) {
+            const x = await supabaseClient.rpc("support_user_reply", { p_ticket: id, p_body: t });
+            if (x.error) throw x.error;
+            showThread(s, id);
+        }, rows[0] && rows[0].status === "closed" ? "This is marked solved. Write here to reopen it." : "Write a reply..."));
+    }
+
+    /* ---------- staff side ---------- */
+    let filter = "open";
+    let busy = false;
+
+    async function adminLoad() {
+        const list = document.getElementById("adminSupportList");
+        if (!list || busy) return;
+        busy = true;
+        try {
+            const r = await supabaseClient.rpc("admin_support_list", { p_status: filter });
+            list.replaceChildren();
+            if (r.error) { list.appendChild(mk("p", "oq-prod-bad", missing(r.error) ? "Run oqavira-support.sql in Supabase once to switch support on." : clean(r.error))); return; }
+            const c = document.getElementById("adminSupportCount"); if (c) c.textContent = r.data.length + (filter === "all" ? " Requests" : " " + (STATUS[filter] ? filter : ""));
+            if (!r.data.length) { list.appendChild(mk("p", "oq-prod-none", "Nothing here. 🎉")); return; }
+            r.data.forEach(function (t) {
+                const row = mk("button", "oq-sup-row" + (t.staff_unread ? " unread" : "")); row.type = "button";
+                const top = mk("div", "oq-sup-row-top");
+                top.append(mk("strong", "", t.subject), mk("span", "oq-sup-chip " + t.status, STATUS[t.status] || t.status));
+                row.append(top,
+                    mk("small", "", (t.user_name || "Member") + (t.username ? " (@" + t.username + ")" : "") + " · " + topicName(t.topic) + " · " + ago(t.last_message_at)),
+                    mk("p", "", t.snippet || ""));
+                row.addEventListener("click", function () { adminThread(t.id); });
+                list.appendChild(row);
+            });
+        } finally { busy = false; }
+    }
+
+    async function adminThread(id) {
+        const s = sheet("Support request");
+        s.body.appendChild(mk("p", "", "Loading..."));
+        const r = await supabaseClient.rpc("admin_support_thread", { p_ticket: id });
+        if (r.error) { s.body.replaceChildren(mk("p", "oq-prod-bad", clean(r.error))); return; }
+        const rows = r.data || [];
+        const h = rows[0] || {};
+        s.title.textContent = h.subject || "Support request";
+        s.body.replaceChildren();
+        const meta = mk("div", "oq-sup-meta");
+        meta.append(mk("strong", "", (h.user_name || "Member") + (h.username ? " (@" + h.username + ")" : "")),
+            mk("span", "", topicName(h.topic)), mk("span", "oq-sup-chip " + h.status, STATUS[h.status] || h.status));
+        s.body.appendChild(meta);
+        s.body.appendChild(bubbles(rows, true));
+        s.body.appendChild(replyBox(async function (t) {
+            const x = await supabaseClient.rpc("admin_support_reply", { p_ticket: id, p_body: t });
+            if (x.error) throw x.error;
+            toast("Reply sent ✅");
+            await adminLoad(); refreshCount();
+            adminThread(id);
+        }, "Write your reply. The user gets a notification."));
+        const closed = h.status === "closed";
+        s.body.appendChild(btn(closed ? "Reopen request" : "✓ Mark as solved", "btn btn-outline btn-full", async function () {
+            const x = await supabaseClient.rpc("admin_support_set_status", { p_ticket: id, p_status: closed ? "open" : "closed" });
+            if (x.error) { toast(clean(x.error)); return; }
+            close(); adminLoad(); refreshCount();
+        }));
+    }
+
+    async function refreshCount() {
+        const el = document.getElementById("adminSupportNavCount");
+        if (!el) return;
+        try {
+            const r = await supabaseClient.rpc("admin_support_counts");
+            const n = r.error || !r.data ? 0 : Number(r.data.waiting) || 0;
+            el.textContent = String(n); el.classList.toggle("hidden", n === 0);
+        } catch (e) { /* not installed or not staff */ }
+    }
+
+    document.addEventListener("click", function (e) {
+        const chip = e.target.closest && e.target.closest("[data-support-filter]");
+        if (chip) {
+            filter = chip.getAttribute("data-support-filter");
+            document.querySelectorAll("[data-support-filter]").forEach(function (c) { c.classList.toggle("active", c === chip); });
+            adminLoad();
+            return;
+        }
+        const a = e.target.closest && e.target.closest('a[href="#adminSupport"]');
+        if (a) setTimeout(adminLoad, 50);
+    });
+    window.addEventListener("hashchange", function () { if (location.hash === "#adminSupport") adminLoad(); });
+
+    // keep the menu badge fresh while an admin is looking at the Admin Centre
+    setInterval(function () {
+        const d = document.getElementById("adminDashboard");
+        if (d && !d.classList.contains("hidden") && d.offsetParent !== null) refreshCount();
+    }, 30000);
+    document.addEventListener("click", function (e) {
+        if (e.target.closest && e.target.closest("#openAdminDashboard")) setTimeout(refreshCount, 800);
+    });
+
+    window.OqSupport = { open: open, ready: true, adminLoad: adminLoad };
+
+})();

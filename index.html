@@ -3,7 +3,7 @@
  <script>
 document.addEventListener("DOMContentLoaded", () => {
   const isHolidayActive = true; // Set to false to turn off
-  const icons = ["🎄", "🎅", "⛄", "🦌","🍗","🛷","🔥"];
+  const icons = ["🎄", "🎅", "⛄", "🦌","🍗","🛷","❄️"];
   const iconCount = 11;
 
   if (!isHolidayActive) return;
@@ -54,23 +54,6 @@ document.addEventListener("DOMContentLoaded", () => {
 </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 <!DOCTYPE html>
@@ -1161,49 +1144,38 @@ document.addEventListener("DOMContentLoaded", () => {
 </button>
         <nav class="admin-nav" id="adminNav">
 
-            <a href="#adminOverview" class="admin-nav-link">
-                📊 Overview
-            </a>
+            <span class="admin-nav-group">Overview</span>
+            <a href="#adminOverview" class="admin-nav-link">📊 Overview</a>
 
-            <a href="#adminUsers" class="admin-nav-link">
-                👥 User Management
-            </a>
+            <span class="admin-nav-group">People</span>
+            <a href="#adminUsers" class="admin-nav-link">👥 User Management</a>
+            <a href="#adminSuspendedAccounts" class="admin-nav-link">🚫 Suspended Accounts</a>
+            <a href="#adminRoles" class="admin-nav-link">🆔 Role Applications</a>
+            <a href="#adminVerification" class="admin-nav-link">🛡️ Provider Verification</a>
+            <a href="#adminTeam" class="admin-nav-link adm-super-only hidden">★ Admin Team</a>
 
-            <a href="#adminRoles" class="admin-nav-link">
-                🆔 Role Applications
-            </a>
+            <span class="admin-nav-group">Approvals</span>
+            <a href="#adminServices" class="admin-nav-link">🔧 Service Approvals</a>
+            <a href="#adminJobs" class="admin-nav-link">💼 Job Approvals</a>
+            <a href="#adminBusinesses" class="admin-nav-link">🏢 Business Approvals</a>
+            <a href="#adminProducts" class="admin-nav-link">🛍️ Products</a>
 
-            <a href="#adminVerification" class="admin-nav-link">
-                🛡️ Provider Verification
-            </a>
+            <span class="admin-nav-group">Safety</span>
+            <a href="#adminReports" class="admin-nav-link">🚩 Reports <span id="adminReportsNavCount" class="adm-nav-count hidden">0</span></a>
+            <button type="button" class="admin-nav-tool" data-admin-tool="words">🔤 Banned words</button>
+            <button type="button" class="admin-nav-tool" data-admin-tool="offenders">🚨 Repeat offenders</button>
+            <button type="button" class="admin-nav-tool" data-admin-tool="reviews">⭐ Reviews</button>
+            <a href="#adminAudit" class="admin-nav-link">📜 Audit Log</a>
 
-            <a href="#adminServices" class="admin-nav-link">
-                🔧 Service Approvals
-            </a>
+            <span class="admin-nav-group">Communication</span>
+            <a href="#adminSupport" class="admin-nav-link">🎧 Support <span id="adminSupportNavCount" class="adm-nav-count hidden">0</span></a>
+            <button type="button" class="admin-nav-tool" data-admin-tool="announce">📣 Announcements</button>
+            <button type="button" class="admin-nav-tool" data-admin-tool="broadcast">🔔 Broadcast</button>
 
-            <a href="#adminJobs" class="admin-nav-link">
-                💼 Job Approvals
-            </a>
-
-           <a href="#adminBusinesses" class="admin-nav-link">
-    🏢 Business Approvals
-</a>
-
-<a href="#adminSuspendedAccounts" class="admin-nav-link">
-    🚫 Suspended Accounts
-</a>
-
-<a href="#adminReports" class="admin-nav-link">
-    🚩 Reports <span id="adminReportsNavCount" class="adm-nav-count hidden">0</span>
-</a>
-
-<a href="#adminAudit" class="admin-nav-link">
-    📜 Audit Log
-</a>
-
-<a href="#adminTeam" class="admin-nav-link adm-super-only hidden">
-    ★ Admin Team
-</a>
+            <span class="admin-nav-group adm-super-only hidden">Platform</span>
+            <a href="#adminSettings" class="admin-nav-link adm-super-only hidden">⚙️ Platform Settings</a>
+            <button type="button" class="admin-nav-tool adm-super-only hidden" data-admin-tool="activity">🕑 Admin activity</button>
+            <button type="button" class="admin-nav-tool adm-super-only hidden" data-admin-tool="export">⬇️ Export data</button>
         </nav>
 
     </aside>
@@ -1226,6 +1198,9 @@ document.addEventListener("DOMContentLoaded", function () {
         "adminServices",
         "adminUsers",
         "adminSuspendedAccounts",
+        "adminProducts",
+        "adminSettings",
+        "adminSupport",
         "adminReports",
         "adminAudit",
         "adminTeam",
@@ -1435,6 +1410,20 @@ if (adminSidebar && mobileMenuBtn) {
     </button>
 
 </div>
+
+<!-- PLATFORM ANALYTICS (filled in by app.js) -->
+<section class="adm-analytics" id="adminAnalytics" aria-live="polite">
+    <div class="adm-analytics-head">
+        <div>
+            <h2>Platform health</h2>
+            <p id="adminAnalyticsUpdated">Loading the latest numbers...</p>
+        </div>
+        <button type="button" class="btn btn-outline" id="adminAnalyticsRefresh">↻ Refresh</button>
+    </div>
+    <div id="adminAnalyticsBody"><p>Loading...</p></div>
+</section>
+<!-- END PLATFORM ANALYTICS -->
+
 <!-- PENDING JOB APPROVALS -->
 <div class="admin-section-heading" id="adminJobs">
     <div>
@@ -1597,6 +1586,65 @@ if (adminSidebar && mobileMenuBtn) {
 </div>
 <!-- END SUSPENDED ACCOUNTS PANEL -->
 
+<!-- PRODUCTS REVIEW -->
+<div class="admin-section-heading" id="adminProducts">
+    <div>
+        <h2>Products</h2>
+        <p>Products posted by business owners. Remove anything that breaks the rules.</p>
+    </div>
+    <span class="admin-section-label">MARKETPLACE</span>
+</div>
+
+<div class="admin-panel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Posted products</h3>
+            <p>Newest first. Search by product or business name.</p>
+        </div>
+        <span class="pending-badge" id="adminProductCount">0 Products</span>
+    </div>
+
+    <div class="admin-user-search">
+        <input type="search" id="adminProductSearch" placeholder="Product or business name...">
+    </div>
+
+    <div id="adminProductsList" aria-live="polite">
+        <p>Open this page to load products.</p>
+    </div>
+</div>
+<!-- END PRODUCTS REVIEW -->
+
+<!-- SUPPORT INBOX -->
+<div class="admin-section-heading" id="adminSupport">
+    <div>
+        <h2>Support</h2>
+        <p>Messages from people who need help. Reply here and they get a notification.</p>
+    </div>
+    <span class="admin-section-label">HELP DESK</span>
+</div>
+
+<div class="admin-panel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Support requests</h3>
+            <p>New and unanswered requests are shown first.</p>
+        </div>
+        <span class="pending-badge" id="adminSupportCount">0</span>
+    </div>
+
+    <div class="adm-chips">
+        <button type="button" class="adm-chip active" data-support-filter="open">Waiting for us</button>
+        <button type="button" class="adm-chip" data-support-filter="answered">We replied</button>
+        <button type="button" class="adm-chip" data-support-filter="closed">Solved</button>
+        <button type="button" class="adm-chip" data-support-filter="all">All</button>
+    </div>
+
+    <div id="adminSupportList" aria-live="polite">
+        <p>Open this page to load requests.</p>
+    </div>
+</div>
+<!-- END SUPPORT INBOX -->
+
 <!-- REPORTS QUEUE -->
 <div class="admin-section-heading" id="adminReports">
     <div>
@@ -1748,6 +1796,26 @@ if (adminSidebar && mobileMenuBtn) {
  
  
  
+
+<!-- PLATFORM SETTINGS (super admin only) -->
+<div class="admin-section-heading adm-super-only hidden" id="adminSettings">
+    <div>
+        <h2>Platform Settings</h2>
+        <p>Switches that affect the whole of OQAVIRA. Every change is recorded in the Audit Log.</p>
+    </div>
+    <span class="admin-section-label">SUPER ADMIN</span>
+</div>
+
+<div class="admin-panel adm-super-only adm-super-panel hidden" id="adminSettingsPanel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Site controls</h3>
+            <p>Admins and moderators can always sign in, even in maintenance mode.</p>
+        </div>
+    </div>
+    <div id="adminSettingsBody"><p>Loading...</p></div>
+</div>
+<!-- END PLATFORM SETTINGS -->
 
         <footer class="admin-footer">
             <p>© 2026 OQAVIRA. Admin Control Center.</p>
