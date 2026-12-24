@@ -25955,7 +25955,8 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         });
         const gBox = mk("div", "adm-set-card"); gBox.append(g.row, gMsg, gSave);
 
-        body.append(mBox, gBox, mk("p", "adm-card-note",
+        const tfCard = (window.OqTwoFactor && window.OqTwoFactor.settingsCard) ? window.OqTwoFactor.settingsCard(current.admin_2fa, function () { settingsPainted = false; paintSettings(true); }) : null;
+        body.append(...[mBox, gBox, tfCard].filter(Boolean), mk("p", "adm-card-note",
             "These switches are enforced in the OQAVIRA app. They are a convenience, not a security lock: someone using the Supabase sign-up address directly is not stopped."));
     }
 
@@ -26316,4 +26317,401 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
     window.OqSupport = { open: open, ready: true, adminLoad: adminLoad };
 
+})();
+
+
+/* =====================================================
+   TWO-STEP SIGN-IN (2FA)  - OqTwoFactor
+   What it is: after your password, the app asks for a
+   6-digit code from an authenticator app (Google
+   Authenticator, Microsoft Authenticator, Authy...).
+   - My Profile -> "Two-step sign-in": turn it on / off
+   - Login: if it is on for the account, the code is asked
+   - Platform Settings: a super admin can REQUIRE it for
+     all admins (off by default)
+   Uses Supabase's built-in MFA. Needs oqavira-2fa.sql
+   for the "require for admins" switch only.
+===================================================== */
+(function () {
+    "use strict";
+
+    const sb = supabaseClient;
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    }
+    function toast(m) {
+        if (window.OqTools && window.OqTools.toast) window.OqTools.toast(m); else alert(m);
+    }
+    function clean(e) {
+        return String((e && e.message) || e || "Something went wrong.").replace(/^OQAVIRA:\s*/, "");
+    }
+    function friendly(e) {
+        const m = clean(e);
+        if (/disabled|not enabled|not allowed/i.test(m) && /mfa|totp|enroll/i.test(m)) {
+            return "Two-step sign-in is not switched on in the OQAVIRA Supabase project yet. In Supabase open Authentication, find Multi-Factor (or Sign In / Providers), and switch TOTP on.";
+        }
+        return m;
+    }
+
+    let platform = { required: false };
+    let pending = null;      // one code screen at a time
+    let overlay = null;
+
+    async function levels() {
+        const r = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+        return (r && r.data) || {};
+    }
+    async function verifiedFactors() {
+        const r = await sb.auth.mfa.listFactors();
+        return (r && r.data && r.data.totp) || [];
+    }
+    async function isStaff() {
+        try { return !!(window.oqStaffRole && await window.oqStaffRole()); } catch (e) { return false; }
+    }
+    async function loadPlatform() {
+        try {
+            const r = await sb.rpc("get_platform_status");
+            if (!r.error && r.data && r.data.admin_2fa) platform = r.data.admin_2fa;
+        } catch (e) { /* not installed yet: stays off */ }
+        return platform;
+    }
+
+    function dropOverlay() {
+        if (overlay) { overlay.remove(); overlay = null; document.body.classList.remove("oq-2fa-lock"); }
+    }
+    function newOverlay(title, intro) {
+        dropOverlay();
+        overlay = mk("div", "oq-2fa-ov");
+        const card = mk("div", "oq-2fa-card");
+        card.append(mk("div", "oq-2fa-icon", "🔐"), mk("h2", "", title));
+        if (intro) card.append(mk("p", "oq-2fa-intro", intro));
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+        document.body.classList.add("oq-2fa-lock");
+        return card;
+    }
+    function codeInput() {
+        const i = mk("input", "oq-2fa-code");
+        i.type = "text"; i.inputMode = "numeric"; i.autocomplete = "one-time-code";
+        i.maxLength = 6; i.placeholder = "000000"; i.setAttribute("aria-label", "6-digit code");
+        i.addEventListener("input", function () { i.value = i.value.replace(/\D/g, "").slice(0, 6); });
+        return i;
+    }
+    async function checkCode(factorId, code) {
+        const c = await sb.auth.mfa.challenge({ factorId: factorId });
+        if (c.error) throw c.error;
+        const v = await sb.auth.mfa.verify({ factorId: factorId, challengeId: c.data.id, code: code });
+        if (v.error) throw v.error;
+    }
+    async function signOutAndReload() {
+        try { await sb.auth.signOut(); } catch (e) { /* fine */ }
+        location.reload();
+    }
+
+    /* ---------- the login code screen ---------- */
+    function askCode(factorId) {
+        return new Promise(function (resolve) {
+            const card = newOverlay("Enter your code",
+                "Open your authenticator app and type the 6-digit code for OQAVIRA. The code changes every 30 seconds.");
+            const input = codeInput();
+            const msg = mk("p", "oq-2fa-msg");
+            const go = mk("button", "btn btn-gold btn-full", "Continue"); go.type = "button";
+            const out = mk("button", "oq-2fa-link", "Use a different account"); out.type = "button";
+            const lost = mk("p", "oq-2fa-small", "Lost your phone? Ask the OQAVIRA super admin to reset your two-step sign-in.");
+            card.append(input, msg, go, out, lost);
+            setTimeout(function () { try { input.focus(); } catch (e) { /* fine */ } }, 50);
+
+            async function submit() {
+                if (input.value.length !== 6) { msg.textContent = "Type the 6 digits from your app."; return; }
+                go.disabled = true; go.textContent = "Checking...";
+                try {
+                    await checkCode(factorId, input.value);
+                    dropOverlay();
+                    resolve(true);
+                } catch (e) {
+                    msg.textContent = "That code did not work. Check the newest code in your app and try again.";
+                    input.value = ""; input.focus();
+                } finally { go.disabled = false; go.textContent = "Continue"; }
+            }
+            go.addEventListener("click", submit);
+            input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+            out.addEventListener("click", signOutAndReload);
+        });
+    }
+
+    /* ---------- turning it on (used in My Profile and for forced set-up) ---------- */
+    async function dropUnverified() {
+        try {
+            const r = await sb.auth.mfa.listFactors();
+            const all = (r && r.data && r.data.all) || [];
+            for (const f of all) {
+                if (f.factor_type === "totp" && f.status !== "verified") {
+                    try { await sb.auth.mfa.unenroll({ factorId: f.id }); } catch (e) { /* fine */ }
+                }
+            }
+        } catch (e) { /* fine */ }
+    }
+
+    function spaced(secret) { return String(secret || "").replace(/\s+/g, "").replace(/(.{4})/g, "$1 ").trim(); }
+
+    // paints the set-up steps into `host`; calls onDone(true) when it is on, onDone(false) if cancelled
+    async function enrolUI(host, onDone) {
+        host.replaceChildren(mk("p", "oq-2fa-small", "Getting your set-up code..."));
+        await dropUnverified();
+        const e = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "OQAVIRA " + Date.now() });
+        if (e.error) {
+            host.replaceChildren(mk("p", "oq-2fa-msg", friendly(e.error)));
+            const back = mk("button", "btn btn-outline", "Close"); back.type = "button";
+            back.addEventListener("click", function () { onDone(false); });
+            host.appendChild(back);
+            return;
+        }
+        const f = e.data;
+        const totp = f.totp || {};
+        host.replaceChildren();
+
+        const s1 = mk("div", "oq-2fa-step");
+        s1.append(mk("strong", "", "1. Get an authenticator app"),
+            mk("p", "", "Install Google Authenticator, Microsoft Authenticator or Authy from your phone's app store (skip this if you already have one)."));
+
+        const s2 = mk("div", "oq-2fa-step");
+        s2.append(mk("strong", "", "2. Add OQAVIRA to it"));
+        if (totp.uri) {
+            const open = mk("a", "btn btn-gold btn-full", "Open in my authenticator app");
+            open.href = totp.uri;
+            s2.append(mk("p", "", "Using this same phone? Tap the button. If nothing opens, use the key below."), open);
+        }
+        if (totp.qr_code) {
+            const qr = mk("div", "oq-2fa-qr");
+            const img = mk("img"); img.src = totp.qr_code; img.alt = "QR code for your authenticator app";
+            qr.appendChild(img);
+            s2.append(mk("p", "", "On a computer or another phone? Scan this code with your authenticator app."), qr);
+        }
+        const key = mk("div", "oq-2fa-key");
+        key.append(mk("span", "", "Your secret key"), mk("code", "", spaced(totp.secret)));
+        const copy = mk("button", "oq-2fa-link", "Copy key"); copy.type = "button";
+        copy.addEventListener("click", async function () {
+            try { await navigator.clipboard.writeText(String(totp.secret || "")); toast("Key copied"); }
+            catch (er) { toast("Could not copy. Write the key down instead."); }
+        });
+        key.appendChild(copy);
+        s2.append(mk("p", "", "Or choose \"Enter a setup key\" in your app and type this key (account: OQAVIRA, type: time-based)."), key,
+            mk("p", "oq-2fa-warn", "Write this key on paper and keep it safe. If you lose your phone, it is the only way to set up your app again. OQAVIRA cannot recover it for you."));
+
+        const s3 = mk("div", "oq-2fa-step");
+        const input = codeInput();
+        const msg = mk("p", "oq-2fa-msg");
+        const ok = mk("button", "btn btn-gold btn-full", "Confirm and turn on"); ok.type = "button";
+        const cancel = mk("button", "oq-2fa-link", "Cancel"); cancel.type = "button";
+        s3.append(mk("strong", "", "3. Type the 6-digit code from the app"), input, msg, ok, cancel);
+
+        host.append(s1, s2, s3);
+
+        async function submit() {
+            if (input.value.length !== 6) { msg.textContent = "Type the 6 digits shown in your app."; return; }
+            ok.disabled = true; ok.textContent = "Checking...";
+            try {
+                await checkCode(f.id, input.value);
+                toast("Two-step sign-in is ON ✅");
+                onDone(true);
+            } catch (er) {
+                msg.textContent = "That code did not work. Check the newest code in your app and try again.";
+                input.value = "";
+            } finally { ok.disabled = false; ok.textContent = "Confirm and turn on"; }
+        }
+        ok.addEventListener("click", submit);
+        input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") submit(); });
+        cancel.addEventListener("click", async function () {
+            try { await sb.auth.mfa.unenroll({ factorId: f.id }); } catch (er) { /* fine */ }
+            onDone(false);
+        });
+    }
+
+    // admins must turn it on before they can go on (only when a super admin made it required)
+    function forceEnrol() {
+        return new Promise(function (resolve) {
+            const card = newOverlay("Turn on two-step sign-in",
+                "A super admin has made two-step sign-in required for admin accounts. It takes about a minute.");
+            card.classList.add("oq-2fa-wide");
+            const host = mk("div", "oq-2fa-host");
+            const out = mk("button", "oq-2fa-link", "Sign out"); out.type = "button";
+            out.addEventListener("click", signOutAndReload);
+            card.append(host, out);
+            function finished(done) {
+                if (done) { dropOverlay(); resolve(true); }
+                else enrolUI(host, finished);
+            }
+            enrolUI(host, finished);
+        });
+    }
+
+    /* ---------- the gate: runs every time the dashboard opens ---------- */
+    async function gate() {
+        if (pending) return pending;
+        pending = (async function () {
+            try {
+                let a;
+                try { a = await levels(); } catch (e) { return true; }   // 2FA not available: do not lock anyone out
+                if (a.currentLevel === "aal1" && a.nextLevel === "aal2") {
+                    const f = await verifiedFactors();
+                    if (f.length) return await askCode(f[0].id);
+                    return true;
+                }
+                if (a.nextLevel !== "aal2") {
+                    await loadPlatform();
+                    if (platform.required && await isStaff()) return await forceEnrol();
+                }
+                return true;
+            } catch (e) {
+                console.error("2FA gate:", e);
+                return true;
+            } finally { pending = null; }
+        })();
+        return pending;
+    }
+
+    const prevShow = showDashboard;
+    showDashboard = async function (user) {
+        if (user && !(await gate())) return;
+        return prevShow.apply(this, arguments);
+    };
+
+    /* ---------- card in My Profile ---------- */
+    async function paintCard(box) {
+        const body = box.querySelector(".oq-2fa-body");
+        body.replaceChildren(mk("p", "oq-2fa-small", "Checking..."));
+        let f = [];
+        try { f = await verifiedFactors(); } catch (e) { /* treated as off */ }
+        const sig = f.length ? "1" : "0";
+        box.dataset.sig = sig;
+        body.replaceChildren();
+
+        if (!f.length) {
+            body.append(mk("p", "", "Add a second lock to your account. After your password, you type a 6-digit code from an authenticator app on your phone. Even if someone learns your password, they cannot get in."),
+                mk("p", "oq-2fa-state off", "Status: OFF"));
+            const on = mk("button", "btn btn-gold", "Turn on two-step sign-in"); on.type = "button";
+            on.addEventListener("click", function () {
+                const host = mk("div", "oq-2fa-host");
+                body.replaceChildren(host);
+                enrolUI(host, function () { paintCard(box); });
+            });
+            body.appendChild(on);
+            return;
+        }
+        body.append(mk("p", "oq-2fa-state on", "Status: ON ✅"),
+            mk("p", "", "You will be asked for a code from your authenticator app each time you sign in."));
+        await loadPlatform();
+        let staff = false; try { staff = await isStaff(); } catch (e) { /* fine */ }
+        if (platform.required && staff) {
+            body.append(mk("p", "oq-2fa-small", "Two-step sign-in is required for admins, so it cannot be turned off right now."));
+            return;
+        }
+        const off = mk("button", "btn btn-outline", "Turn off"); off.type = "button";
+        off.addEventListener("click", function () {
+            off.remove();
+            const input = codeInput();
+            const msg = mk("p", "oq-2fa-msg");
+            const go = mk("button", "btn btn-gold", "Confirm and turn off"); go.type = "button";
+            body.append(mk("p", "oq-2fa-small", "Type a current code from your app to turn it off."), input, msg, go);
+            input.focus();
+            go.addEventListener("click", async function () {
+                if (input.value.length !== 6) { msg.textContent = "Type the 6 digits from your app."; return; }
+                go.disabled = true;
+                try {
+                    await checkCode(f[0].id, input.value);
+                    const u = await sb.auth.mfa.unenroll({ factorId: f[0].id });
+                    if (u.error) throw u.error;
+                    toast("Two-step sign-in is OFF");
+                    paintCard(box);
+                } catch (er) {
+                    msg.textContent = "That did not work. Check the newest code and try again.";
+                    go.disabled = false;
+                }
+            });
+        });
+        body.appendChild(off);
+    }
+
+    function addCard() {
+        const panel = document.getElementById("profilePanel");
+        if (!panel || panel.classList.contains("hidden")) return;
+        const existing = panel.querySelector(".oq-2fa-box");
+        if (existing) return;
+        const box = mk("div", "oq-privacy-box oq-2fa-box");
+        box.append(mk("h3", "", "🔐 Two-step sign-in"), mk("div", "oq-2fa-body"));
+        const anchor = panel.querySelector(".oq-push-box") || panel.querySelector(".profile-blocked") || panel.querySelector(".role-management");
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else panel.appendChild(box);
+        paintCard(box);
+    }
+    setInterval(addCard, 1500);
+
+    /* ---------- switch in Platform Settings (super admin) ---------- */
+    function settingsCard(value, repaint) {
+        const required = !!(value && value.required);
+        const card = mk("div", "adm-set-card");
+        const row = mk("div", "adm-set-row");
+        const text = mk("div", "adm-set-text");
+        text.append(mk("strong", "", "Require two-step sign-in for admins"),
+            mk("p", "", "When ON, admins and moderators must sign in with an authenticator code. Sensitive actions (settings, deleting accounts, platform numbers, support replies) refuse anyone who has not."));
+        const sw = mk("label", "adm-switch");
+        const input = mk("input"); input.type = "checkbox"; input.checked = required;
+        sw.append(input, mk("span", "adm-knob"));
+        const state = mk("span", "adm-set-state", required ? "REQUIRED" : "Off");
+        input.addEventListener("change", function () { state.textContent = input.checked ? "REQUIRED" : "Off"; });
+        const right = mk("div", "adm-set-right"); right.append(sw, state);
+        row.append(text, right);
+
+        const mine = mk("p", "adm-card-note", "Checking your own account...");
+        (async function () {
+            try {
+                const f = await verifiedFactors();
+                const a = await levels();
+                mine.textContent = f.length && a.currentLevel === "aal2"
+                    ? "Your account: two-step sign-in is ON and you signed in with your code ✅"
+                    : "Your account: two-step sign-in is NOT active yet. Turn it on in My Profile, sign out, sign in with your code, then come back here.";
+            } catch (e) { mine.textContent = ""; }
+        })();
+
+        const warn = mk("div", "oq-2fa-lockwarn");
+        warn.append(mk("strong", "", "Before you turn this ON"));
+        const ul = mk("ul");
+        ["Your own account has two-step sign-in and you tested signing in with it.",
+         "You have a second super admin you can sign in with if something goes wrong.",
+         "You wrote down your secret key, and your email and Supabase logins are protected.",
+         "Every admin and moderator will be asked to set it up the next time they sign in."].forEach(function (t) { ul.appendChild(mk("li", "", t)); });
+        warn.append(ul, mk("p", "adm-card-note", "Emergency off switch: in Supabase open SQL Editor and run:  update public.platform_settings set value = '{\"required\": false}'::jsonb where key = 'admin_2fa';"));
+
+        const save = mk("button", "btn btn-gold", "Save this setting"); save.type = "button";
+        save.addEventListener("click", async function () {
+            if (input.checked && !confirm("Require two-step sign-in for all admins now? Make sure you have read the checklist.")) return;
+            save.disabled = true;
+            const x = await sb.rpc("admin_set_platform_setting", { p_key: "admin_2fa", p_value: { required: input.checked } });
+            save.disabled = false;
+            if (x.error) {
+                const m = clean(x.error);
+                toast(/Unknown setting|function .* does not exist|schema cache/i.test(m) ? "Run oqavira-2fa.sql in Supabase once to switch this on." : m);
+                input.checked = required; state.textContent = required ? "REQUIRED" : "Off";
+                return;
+            }
+            platform = { required: input.checked };
+            toast("Saved ✅");
+            if (typeof loadAdminAudit === "function") { try { loadAdminAudit(); } catch (er) { /* fine */ } }
+            if (typeof repaint === "function") repaint();
+        });
+        card.append(row, mine, warn, save);
+        return card;
+    }
+
+    // someone is signed in when a super admin switches it on: ask them as well
+    setInterval(async function () {
+        const dash = document.getElementById("dashboard");
+        if (!dash || dash.classList.contains("hidden")) return;
+        await loadPlatform();
+        if (platform.required) gate();
+    }, 90000);
+
+    window.OqTwoFactor = { settingsCard: settingsCard, gate: gate, refresh: loadPlatform };
 })();
