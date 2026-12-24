@@ -24473,10 +24473,24 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         try { await supabaseClient.from("push_subscriptions").delete().eq("endpoint", endpoint); } catch (e) { /* fine */ }
     }
 
-    async function sendTest() {
+    async function invokeTest() {
         const r = await supabaseClient.functions.invoke("send-push", { body: { type: "test" } });
-        if (r.error) throw new Error("The test could not be sent. Check that the send-push function is deployed.");
-        if (r.data && r.data.sent === 0) throw new Error("No phone is registered yet. Turn notifications on first.");
+        if (r.error) throw new Error("The test notification could not be sent. Check that the send-push function is deployed.");
+        return !(r.data && r.data.sent === 0);
+    }
+
+    async function sendTest() {
+        // 1) make sure this phone's connection is really saved on the server
+        const sub = await current();
+        if (sub) { try { await save(sub); } catch (e) { /* tried */ } }
+        if (await invokeTest()) return;
+        // 2) the saved connection was old or missing: connect this phone again and retry once
+        try {
+            await turnOff();
+            await turnOn();
+        } catch (e) { throw new Error("Could not reconnect notifications on this phone: " + ((e && e.message) || "try turning them off and on.")); }
+        if (await invokeTest()) return;
+        throw new Error("This phone is connected, but the server found nothing to send to. Turn notifications off and on again, then retry. If it still fails, the send-push function needs checking in Supabase.");
     }
 
     /* ----- card in My Profile ----- */
@@ -24506,7 +24520,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         }
 
         if (on) {
-            btn("Send me a test", "btn btn-outline", async function () { await sendTest(); toast("Test sent. It should arrive in a moment."); });
+            btn("Send a test notification", "btn btn-outline", async function () { await sendTest(); toast("Test notification sent. It should arrive in a moment."); });
             btn("Turn off", "btn btn-outline", async function () { await turnOff(); toast("Notifications are off on this phone."); });
         } else if (Notification.permission !== "denied") {
             btn("🔔 Turn on notifications", "btn btn-gold", async function () { await turnOn(); toast("Notifications are on ✅"); });
@@ -27005,11 +27019,77 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     }
     setInterval(addProfileCard, 1500);
 
+    /* ---------- About me (bio) form ---------- */
+    let bioPanel = null;
+    function closeBio() { if (bioPanel) { bioPanel.remove(); bioPanel = null; document.body.classList.remove("oq-inv-lock"); } }
+
+    async function openBio() {
+        const user = await me();
+        if (!user) { toast("Sign in first."); return; }
+        closeBio();
+        let current = "";
+        try {
+            const r = await sb.from("profiles").select("bio").eq("user_id", user.id).maybeSingle();
+            if (!r.error && r.data && r.data.bio) current = String(r.data.bio);
+        } catch (e) { /* start empty */ }
+
+        bioPanel = mk("div", "oq-inv-ov");
+        const card = mk("div", "oq-inv-card");
+        const head = mk("div", "oq-inv-head");
+        const close = mk("button", "oq-inv-close", "✕"); close.type = "button"; close.setAttribute("aria-label", "Close");
+        close.addEventListener("click", closeBio);
+        head.append(mk("h2", "", "✍️ About you"), close);
+        card.append(head, mk("p", "oq-inv-intro", "Tell people who you are and what you do. This shows on your public profile, so customers can trust you. Do not put your phone number or address here."));
+
+        const ta = mk("textarea", "oq-inv-msg"); ta.rows = 6; ta.maxLength = 300; ta.value = current;
+        ta.placeholder = "Example: I am a tailor in Surulere with 8 years of experience. I make men's and women's wear and I deliver on time.";
+        const count = mk("div", "oq-inv-small", "");
+        const msg = mk("p", "oq-2fa-msg");
+        function upd() { count.textContent = ta.value.length + " / 300 (write at least 10 characters)"; }
+        ta.addEventListener("input", upd); upd();
+        const save = mk("button", "btn btn-gold btn-full", "Save"); save.type = "button";
+        card.append(ta, count, msg, save);
+        bioPanel.appendChild(card);
+        bioPanel.addEventListener("click", function (e) { if (e.target === bioPanel) closeBio(); });
+        document.body.appendChild(bioPanel);
+        document.body.classList.add("oq-inv-lock");
+        setTimeout(function () { try { ta.focus(); } catch (e) { /* fine */ } }, 50);
+
+        save.addEventListener("click", async function () {
+            const text = ta.value.trim();
+            if (text.length < 10) { msg.textContent = "Write at least 10 characters about yourself."; return; }
+            save.disabled = true; save.textContent = "Saving...";
+            try {
+                const r = await sb.from("profiles").update({ bio: text }).eq("user_id", user.id).select("user_id");
+                if (r.error) throw r.error;
+                if (!r.data || !r.data.length) throw new Error("not saved");
+                toast("Saved ✅");
+                closeBio();
+                checkAt = 0; paintChecklist();
+            } catch (e) {
+                msg.textContent = "Could not save. Please try again.";
+                save.disabled = false; save.textContent = "Save";
+            }
+        });
+    }
+
+    function addAboutCard() {
+        const pnl = document.getElementById("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || pnl.querySelector(".oq-about-box")) return;
+        const box = mk("div", "oq-privacy-box oq-about-box");
+        const btn = mk("button", "btn btn-outline", "Write or edit my bio"); btn.type = "button";
+        btn.addEventListener("click", openBio);
+        box.append(mk("h3", "", "✍️ About you"), mk("p", "", "A short description of who you are and what you do. It appears on your public profile."), btn);
+        const anchor = pnl.querySelector(".oq-inv-box") || pnl.querySelector(".oq-2fa-box") || pnl.querySelector(".oq-push-box") || pnl.querySelector(".profile-blocked");
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else pnl.appendChild(box);
+    }
+    setInterval(addAboutCard, 1500);
+
     /* ---------- 4. get-started checklist on the dashboard ---------- */
     let checkAt = 0, checking = false;
     async function stateFor(user) {
         let prof = null;
-        let r = await sb.from("profiles").select("avatar_url, profile_photo_url, phone, bio").eq("user_id", user.id).maybeSingle();
+        let r = await sb.from("profiles").select("avatar_url, profile_photo_url, bio").eq("user_id", user.id).maybeSingle();
         if (r.error) r = await sb.from("profiles").select("avatar_url, profile_photo_url").eq("user_id", user.id).maybeSingle();
         prof = r.data || {};
         const hasCols = r.error ? false : true;
@@ -27038,8 +27118,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
             { done: !!(p.avatar_url || p.profile_photo_url), text: "Add a profile photo", help: "Profiles with a photo get far more trust.", go: goProfile, label: "Add photo" }
         ];
         if (st.hasCols) {
-            steps.push({ done: !!(p.phone && String(p.phone).trim()), text: "Add your phone number", help: "So customers can reach you.", go: goProfile, label: "Add phone" });
-            steps.push({ done: !!(p.bio && String(p.bio).trim().length >= 10), text: "Write a short bio", help: "Say what you do in one or two lines.", go: goProfile, label: "Write bio" });
+            steps.push({ done: !!(p.bio && String(p.bio).trim().length >= 10), text: "Write a short bio", help: "Say who you are and what you do.", go: openBio, label: "Write bio" });
         }
         if (st.services !== null) {
             steps.push({ done: st.services > 0, text: "Post your first service", help: "Add a photo, a price and your area.", go: goService, label: "Post service" });
@@ -27096,5 +27175,5 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         if (!document.getElementById("oqStart") || Date.now() - checkAt > 20000) { checkAt = Date.now(); paintChecklist(); }
     }, 2500);
 
-    window.OqGrowth = { openInvite: open, refreshChecklist: paintChecklist };
+    window.OqGrowth = { openInvite: open, openBio: openBio, refreshChecklist: paintChecklist };
 })();
