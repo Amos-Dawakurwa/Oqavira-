@@ -9939,6 +9939,62 @@ body.oq-2fa-lock { overflow: hidden; }
 .oq-2fa-lockwarn li { margin-bottom: 4px; }
 @media (max-width: 480px) { .oq-2fa-code { font-size: 24px; letter-spacing: .3em; } }
 
+
+
+/* =====================================================
+   WEEKLY TRACTION (admin Overview)
+===================================================== */
+.adm-traction { margin-top: 16px; }
+.adm-trk-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+.adm-trk-tile { background: #f6f8fb; border: 1px solid #e5eaf1; border-radius: 12px; padding: 12px 8px; text-align: center; }
+.adm-trk-tile strong { display: block; font-size: 1.35rem; color: #0b1f3a; }
+.adm-trk-tile span { font-size: .75rem; color: #718096; }
+.adm-trk-row { border-top: 1px solid #edf0f5; padding: 10px 0 6px; }
+.adm-trk-head { display: flex; justify-content: space-between; align-items: baseline; font-size: .9rem; color: #2d3748; margin-bottom: 6px; }
+.adm-trk-head strong { color: #0b1f3a; white-space: pre; }
+.adm-trk-bars { display: flex; align-items: flex-end; gap: 5px; height: 44px; }
+.adm-trk-bar { flex: 1; background: #c9d4e5; border-radius: 4px 4px 0 0; min-height: 4px; }
+.adm-trk-bar.now { background: #d4a017; }
+@media (max-width: 600px) { .adm-trk-tiles { grid-template-columns: repeat(2, 1fr); } }
+
+
+
+/* =====================================================
+   INVITE FRIENDS + GET-STARTED CHECKLIST
+===================================================== */
+body.oq-inv-lock { overflow: hidden; }
+.oq-inv-banner { position: sticky; top: 0; z-index: 9000; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: #d4a017; color: #0b1f3a; font-size: 14px; font-weight: 600; }
+.oq-inv-banner span { flex: 1 1 200px; }
+.oq-inv-banner-go { background: #0b1f3a; color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+.oq-inv-banner-x { background: none; border: 0; font-size: 16px; color: #0b1f3a; cursor: pointer; padding: 4px 8px; }
+.oq-inv-ov { position: fixed; inset: 0; z-index: 99000; background: rgba(11, 31, 58, .72); display: flex; align-items: flex-end; justify-content: center; }
+.oq-inv-card { width: 100%; max-width: 460px; max-height: 92vh; overflow-y: auto; background: #ffffff; color: #1b2430; border-radius: 20px 20px 0 0; padding: 18px 18px 24px; box-sizing: border-box; }
+@media (min-width: 600px) { .oq-inv-ov { align-items: center; } .oq-inv-card { border-radius: 20px; } }
+.oq-inv-head { display: flex; align-items: center; justify-content: space-between; }
+.oq-inv-head h2 { margin: 0; color: #0b1f3a; font-size: 1.25rem; }
+.oq-inv-close { background: #eef1f6; border: 0; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; cursor: pointer; }
+.oq-inv-intro { color: #4a5565; font-size: 14.5px; line-height: 1.5; margin: 8px 0 14px; }
+.oq-inv-card strong { display: block; margin: 10px 0 6px; color: #0b1f3a; font-size: 14px; }
+.oq-inv-link { background: #f3f5f9; border: 1px dashed #b8c2d3; border-radius: 10px; padding: 10px 12px; font-size: 13px; word-break: break-all; color: #0b1f3a; }
+.oq-inv-msg { width: 100%; box-sizing: border-box; border: 1px solid #d6dce7; border-radius: 10px; padding: 10px; font: inherit; font-size: 14px; resize: vertical; }
+.oq-inv-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.oq-inv-actions a.btn { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
+.oq-inv-stat { margin: 14px 0 4px; font-weight: 600; color: #0b1f3a; text-align: center; }
+.oq-inv-small { margin: 6px 0 0; font-size: 12.5px; color: #718096; text-align: center; }
+.oq-start { width: 90%; max-width: 850px; margin: 14px auto; padding: 14px 16px; box-sizing: border-box; background: #fffaf0; border: 1px solid #f0d28a; border-radius: 16px; }
+.oq-start-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #0b1f3a; }
+.oq-start-hide { background: none; border: 0; color: #718096; text-decoration: underline; font-size: 13px; cursor: pointer; }
+.oq-start-bar { height: 8px; background: #f0e6c8; border-radius: 99px; overflow: hidden; margin: 10px 0 8px; }
+.oq-start-bar span { display: block; height: 100%; background: #d4a017; border-radius: 99px; }
+.oq-start-list { list-style: none; margin: 0; padding: 0; }
+.oq-start-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #f3e7c4; }
+.oq-start-list li.done { opacity: .6; }
+.oq-start-tick { width: 22px; text-align: center; color: #1b7f3b; font-weight: 700; }
+.oq-start-text { flex: 1; min-width: 0; }
+.oq-start-text strong { display: block; font-size: 14px; color: #0b1f3a; }
+.oq-start-text small { color: #718096; font-size: 12.5px; }
+.oq-start-go { padding: 6px 12px !important; font-size: 13px !important; white-space: nowrap; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
@@ -10540,4 +10596,28 @@ html[data-theme="navy"] .oq-2fa-qr img{background:#10294a;border-color:rgba(255,
 html[data-theme="navy"] .oq-2fa-state.on{color:#5fd29a}
 html[data-theme="navy"] .oq-2fa-state.off{color:#ff8f8f}
 html[data-theme="navy"] .oq-2fa-lockwarn{background:rgba(212,160,23,.14);color:#edbd45}
+html[data-theme="navy"] .adm-trk-tile{background:#0c2342;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .adm-trk-tile strong{color:#e8eef7}
+html[data-theme="navy"] .adm-trk-tile span{color:#a9b9cf}
+html[data-theme="navy"] .adm-trk-row{border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .adm-trk-head{color:#e8eef7}
+html[data-theme="navy"] .adm-trk-head strong{color:#e8eef7}
+html[data-theme="navy"] .oq-inv-banner-x{color:#e8eef7}
+html[data-theme="navy"] .oq-inv-card{background:#10294a;color:#e8eef7}
+html[data-theme="navy"] .oq-inv-head h2{color:#e8eef7}
+html[data-theme="navy"] .oq-inv-close{background:#16365f}
+html[data-theme="navy"] .oq-inv-intro{color:#a9b9cf}
+html[data-theme="navy"] .oq-inv-card strong{color:#e8eef7}
+html[data-theme="navy"] .oq-inv-link{background:#16365f;color:#e8eef7}
+html[data-theme="navy"] .oq-inv-msg{border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-inv-stat{color:#e8eef7}
+html[data-theme="navy"] .oq-inv-small{color:#a9b9cf}
+html[data-theme="navy"] .oq-start{background:#0c2342}
+html[data-theme="navy"] .oq-start-head{color:#e8eef7}
+html[data-theme="navy"] .oq-start-hide{color:#a9b9cf}
+html[data-theme="navy"] .oq-start-bar{background:rgba(212,160,23,.14)}
+html[data-theme="navy"] .oq-start-list li{border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-start-tick{color:#5fd29a}
+html[data-theme="navy"] .oq-start-text strong{color:#e8eef7}
+html[data-theme="navy"] .oq-start-text small{color:#a9b9cf}
 /* <<< OQ THEME NAVY <<< */

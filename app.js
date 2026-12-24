@@ -26040,6 +26040,133 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         }
     }, true);
 
+    /* ---------- weekly traction snapshot (Overview) ---------- */
+    let tractionAt = 0, tractionBusy = false, tractionData = null;
+    const TR_ROWS = [
+        ["signups", "New sign-ups"], ["requests", "Service requests"], ["applications", "Job applications"],
+        ["messages", "Messages"], ["posts", "Community posts"],
+        ["services", "New services listed"], ["jobs", "New jobs listed"], ["businesses", "New businesses"]
+    ];
+
+    function ensureTractionSection() {
+        let sec = document.getElementById("adminTraction");
+        if (sec) return sec;
+        const after = document.getElementById("adminAnalytics");
+        if (!after) return null;
+        sec = mk("section", "adm-analytics adm-traction");
+        sec.id = "adminTraction";
+        const head = mk("div", "adm-analytics-head");
+        const left = mk("div");
+        left.append(mk("h2", "", "📈 Weekly traction"), mk("p", "", "Growth over the last 8 weeks. This is what investors and partners ask to see."));
+        const copy = mk("button", "btn btn-outline", "Copy summary"); copy.type = "button"; copy.id = "adminTractionCopy";
+        head.append(left, copy);
+        sec.append(head, mk("div", "adm-traction-body", "Loading..."));
+        after.after(sec);
+        copy.addEventListener("click", copySummary);
+        return sec;
+    }
+
+    function weekLabel(iso) { const d = new Date(iso + "T00:00:00"); return d.toLocaleDateString("en-NG", { day: "numeric", month: "short" }); }
+
+    function summaryText(d) {
+        const n = d.now || {}, w = d.weeks || [], S = d.series || {};
+        const last = function (k) { const a = S[k]; return Array.isArray(a) ? a[a.length - 1] : null; };
+        const prev = function (k) { const a = S[k]; return Array.isArray(a) && a.length > 1 ? a[a.length - 2] : null; };
+        const ret = d.retention || {};
+        const pct = ret.cohort ? Math.round(100 * (ret.returned || 0) / ret.cohort) : null;
+        const lines = ["OQAVIRA traction (week of " + (w.length ? weekLabel(w[w.length - 1]) : "-") + ")"];
+        lines.push("Total users: " + (n.users_total == null ? "-" : n.users_total));
+        lines.push("Active in last 7 days: " + (n.active_week == null ? "-" : n.active_week) + " | last 30 days: " + (n.active_month == null ? "-" : n.active_month));
+        lines.push("Came back after sign-up (people who joined 8-35 days ago): " + (pct == null ? "not enough data yet" : pct + "% of " + ret.cohort));
+        lines.push("Live: " + (n.services_live == null ? "-" : n.services_live) + " services, " + (n.jobs_live == null ? "-" : n.jobs_live) + " jobs, " + (n.businesses_live == null ? "-" : n.businesses_live) + " businesses");
+        TR_ROWS.slice(0, 5).forEach(function (r) {
+            lines.push(r[1] + " this week: " + (last(r[0]) == null ? "-" : last(r[0])) + " (last week " + (prev(r[0]) == null ? "-" : prev(r[0])) + ")");
+        });
+        if (d.referrals) lines.push("Invites: " + d.referrals.total + " people joined from friends' links (" + d.referrals.week + " this week)");
+        return lines.join("\n");
+    }
+
+    async function copySummary() {
+        if (!tractionData) return;
+        const t = summaryText(tractionData);
+        try { await navigator.clipboard.writeText(t); toast("Summary copied. Paste it in WhatsApp or your notes."); }
+        catch (e) { window.prompt("Copy this summary:", t); }
+    }
+
+    function paintTraction(body, d) {
+        body.replaceChildren();
+        const n = d.now || {}, S = d.series || {}, weeks = d.weeks || [];
+        const ret = d.retention || {};
+        const pct = ret.cohort ? Math.round(100 * (ret.returned || 0) / ret.cohort) : null;
+
+        const tiles = mk("div", "adm-trk-tiles");
+        [["Total users", n.users_total], ["Active, 7 days", n.active_week], ["Active, 30 days", n.active_month],
+         ["Came back", pct == null ? null : pct + "%"]].forEach(function (t) {
+            const c = mk("div", "adm-trk-tile");
+            c.append(mk("strong", "", t[1] == null ? "-" : (typeof t[1] === "number" ? t[1].toLocaleString("en-NG") : t[1])), mk("span", "", t[0]));
+            tiles.appendChild(c);
+        });
+        body.appendChild(tiles);
+        body.appendChild(mk("p", "adm-card-note", "\"Came back\" is the share of people who joined 8-35 days ago and signed in again at least a day after joining. It is the number investors care about most."));
+
+        TR_ROWS.forEach(function (r) {
+            const arr = S[r[0]];
+            if (!Array.isArray(arr)) return;
+            const max = Math.max.apply(null, arr.concat([1]));
+            const row = mk("div", "adm-trk-row");
+            const head = mk("div", "adm-trk-head");
+            const cur = arr[arr.length - 1] || 0, old = arr.length > 1 ? arr[arr.length - 2] : 0;
+            const diff = cur - old;
+            head.append(mk("span", "", r[1]), mk("strong", "", String(cur) + (arr.length > 1 ? (diff > 0 ? "  ▲" + diff : diff < 0 ? "  ▼" + Math.abs(diff) : "  –") : "")));
+            const bars = mk("div", "adm-trk-bars");
+            arr.forEach(function (v, i) {
+                const b = mk("div", "adm-trk-bar" + (i === arr.length - 1 ? " now" : ""));
+                b.style.height = Math.max(4, Math.round(100 * v / max)) + "%";
+                b.title = (weeks[i] ? weekLabel(weeks[i]) + ": " : "") + v;
+                bars.appendChild(b);
+            });
+            row.append(head, bars);
+            body.appendChild(row);
+        });
+        body.appendChild(mk("p", "adm-card-note", "Each bar is one week, oldest on the left. The gold bar is this week so far."));
+    }
+
+    async function loadTraction(force) {
+        const sec = ensureTractionSection();
+        if (!sec || tractionBusy) return;
+        if (!force && Date.now() - tractionAt < 300000) return;
+        const body = sec.querySelector(".adm-traction-body");
+        tractionBusy = true;
+        try {
+            const r = await supabaseClient.rpc("admin_traction_snapshot");
+            if (r.error) {
+                body.replaceChildren(mk("p", "adm-card-note", missing(r.error)
+                    ? "Run oqavira-traction.sql in Supabase once to switch this on."
+                    : "Could not load the weekly numbers: " + String(r.error.message || "").replace(/^OQAVIRA:\s*/, "")));
+                return;
+            }
+            tractionData = r.data || {};
+            paintTraction(body, tractionData);
+            try {
+                const ref = await supabaseClient.rpc("admin_referral_summary");
+                if (!ref.error && ref.data) {
+                    tractionData.referrals = ref.data;
+                    const box = mk("div", "adm-trk-row");
+                    const head = mk("div", "adm-trk-head");
+                    head.append(mk("span", "", "👋 Invites (joined from a friend's link)"), mk("strong", "", ref.data.total + " total, " + ref.data.week + " this week"));
+                    box.appendChild(head);
+                    (ref.data.top || []).slice(0, 5).forEach(function (t, i) {
+                        box.appendChild(mk("p", "adm-card-note", (i + 1) + ". " + t.name + " - " + t.joined));
+                    });
+                    body.appendChild(box);
+                }
+            } catch (er) { /* invites file not installed yet */ }
+            tractionAt = Date.now();
+        } catch (e) {
+            body.replaceChildren(mk("p", "adm-card-note", "Could not load the weekly numbers right now."));
+        } finally { tractionBusy = false; }
+    }
+
     /* ---------- timers ---------- */
     function visible(id) {
         const n = document.getElementById(id);
@@ -26047,6 +26174,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     }
     setInterval(function () {
         if (visible("adminAnalytics")) loadStats(false);
+        if (visible("adminAnalytics")) loadTraction(false);
         if (visible("adminSettingsPanel")) paintSettings(false);
         else settingsPainted = false;
     }, 1500);
@@ -26055,7 +26183,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     setTimeout(checkStatus, 1200);
     setInterval(checkStatus, 120000);
 
-    window.OqSuperAdmin = { refreshStats: function () { return loadStats(true); }, checkStatus: checkStatus };
+    window.OqSuperAdmin = { refreshStats: function () { loadTraction(true); return loadStats(true); }, checkStatus: checkStatus };
 
 })();
 
@@ -26714,4 +26842,259 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     }, 90000);
 
     window.OqTwoFactor = { settingsCard: settingsCard, gate: gate, refresh: loadPlatform };
+})();
+
+
+/* =====================================================
+   INVITE FRIENDS + GET-STARTED CHECKLIST  (OqGrowth)
+   - Invite link: every user has a personal link and a ready
+     WhatsApp message (My Profile -> Invite friends).
+     Needs oqavira-invites.sql to COUNT who joined; sharing works without it.
+   - Get-started checklist on the dashboard: photo, phone,
+     bio, first service (providers), invite a friend.
+===================================================== */
+(function () {
+    "use strict";
+
+    const sb = supabaseClient;
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    }
+    function toast(m) { if (window.OqTools && window.OqTools.toast) window.OqTools.toast(m); else alert(m); }
+    function missing(e) { return !!e && /PGRST202|42883|Could not find the function|does not exist/i.test(String(e.code || "") + " " + String(e.message || "")); }
+    function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* fine */ } }
+    function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* fine */ } }
+
+    async function me() {
+        try { const r = await sb.auth.getSession(); return (r.data && r.data.session && r.data.session.user) || null; }
+        catch (e) { return null; }
+    }
+    function codeFor(user) { return String(user.id).replace(/-/g, "").slice(0, 8); }
+    function siteBase() {
+        return /^https?:$/.test(location.protocol) ? location.origin + "/" : "https://oqavira.netlify.app/";
+    }
+    function linkFor(user) { return siteBase() + "?ref=" + codeFor(user); }
+    function messageFor(link) {
+        return "Hi! I'm using OQAVIRA to find trusted artisans, jobs and businesses near me, and to offer my own services. It's free to join: " + link;
+    }
+
+    /* ---------- 1. catch ?ref= from an invite link ---------- */
+    (function captureRef() {
+        let code = null;
+        try { code = new URLSearchParams(location.search).get("ref"); } catch (e) { /* fine */ }
+        if (!code || !/^[0-9a-fA-F]{8}$/.test(code)) return;
+        lsSet("oqRef", code.toLowerCase());
+        try {
+            const u = new URL(location.href); u.searchParams.delete("ref");
+            history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
+        } catch (e) { /* fine */ }
+    })();
+
+    function inviteBanner() {
+        if (!lsGet("oqRef") || document.getElementById("oqInviteBanner")) return;
+        const bar = mk("div", "oq-inv-banner"); bar.id = "oqInviteBanner";
+        bar.append(mk("span", "", "🎉 A friend invited you to OQAVIRA. Create your free account to get started."));
+        const go = mk("button", "oq-inv-banner-go", "Create account"); go.type = "button";
+        go.addEventListener("click", function () {
+            try { showAuthCard(roleCard); roleCard.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* fine */ }
+        });
+        const x = mk("button", "oq-inv-banner-x", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close");
+        x.addEventListener("click", function () { bar.remove(); });
+        bar.append(go, x);
+        document.body.insertBefore(bar, document.body.firstChild);
+    }
+    setTimeout(async function () { if (!(await me())) inviteBanner(); }, 1200);
+
+    /* ---------- 2. record the invite after sign-in ---------- */
+    let claiming = false;
+    async function claim() {
+        const code = lsGet("oqRef");
+        if (!code || claiming) return;
+        claiming = true;
+        try {
+            const r = await sb.rpc("referral_claim", { p_code: code });
+            if (r.error && !missing(r.error)) { claiming = false; return; }       // try again next time
+        } catch (e) { claiming = false; return; }
+        claiming = false;
+        lsDel("oqRef");
+        const b = document.getElementById("oqInviteBanner"); if (b) b.remove();
+    }
+    const prevShow = showDashboard;
+    showDashboard = async function (user) {
+        const out = await prevShow.apply(this, arguments);
+        if (user) setTimeout(claim, 1500);
+        return out;
+    };
+
+    /* ---------- 3. the invite screen ---------- */
+    let panel = null;
+    function closePanel() { if (panel) { panel.remove(); panel = null; document.body.classList.remove("oq-inv-lock"); } }
+
+    async function open() {
+        const user = await me();
+        if (!user) { toast("Sign in to get your invite link."); return; }
+        closePanel();
+        const link = linkFor(user), text = messageFor(link);
+        panel = mk("div", "oq-inv-ov");
+        const card = mk("div", "oq-inv-card");
+        const head = mk("div", "oq-inv-head");
+        const close = mk("button", "oq-inv-close", "✕"); close.type = "button"; close.setAttribute("aria-label", "Close");
+        close.addEventListener("click", closePanel);
+        head.append(mk("h2", "", "👋 Invite friends"), close);
+        card.append(head,
+            mk("p", "oq-inv-intro", "Bring your friends, customers and fellow artisans. The more people on OQAVIRA, the more work and customers for everyone."));
+
+        const linkBox = mk("div", "oq-inv-link", link);
+        card.append(mk("strong", "", "Your personal link"), linkBox);
+
+        const msg = mk("textarea", "oq-inv-msg"); msg.rows = 4; msg.value = text; msg.maxLength = 400;
+        card.append(mk("strong", "", "Your message (you can edit it)"), msg);
+
+        const wa = mk("a", "btn btn-gold btn-full", "Share on WhatsApp");
+        wa.target = "_blank"; wa.rel = "noopener";
+        function syncWa() { wa.href = "https://wa.me/?text=" + encodeURIComponent(msg.value); }
+        msg.addEventListener("input", syncWa); syncWa();
+        wa.addEventListener("click", function () { lsSet("oqInvited", "1"); });
+
+        const copy = mk("button", "btn btn-outline btn-full", "Copy message"); copy.type = "button";
+        copy.addEventListener("click", async function () {
+            try { await navigator.clipboard.writeText(msg.value); toast("Copied. Paste it anywhere."); lsSet("oqInvited", "1"); }
+            catch (e) { msg.select(); toast("Press and hold to copy."); }
+        });
+        const rows = mk("div", "oq-inv-actions"); rows.append(wa, copy);
+        if (navigator.share) {
+            const more = mk("button", "btn btn-outline btn-full", "More apps..."); more.type = "button";
+            more.addEventListener("click", async function () {
+                try { await navigator.share({ title: "OQAVIRA", text: msg.value }); lsSet("oqInvited", "1"); } catch (e) { /* cancelled */ }
+            });
+            rows.appendChild(more);
+        }
+        card.append(rows);
+
+        const stat = mk("p", "oq-inv-stat", "");
+        card.append(stat);
+        card.append(mk("p", "oq-inv-small", "Only invite people you know. Never pay or promise anyone money to join."));
+        panel.appendChild(card);
+        panel.addEventListener("click", function (e) { if (e.target === panel) closePanel(); });
+        document.body.appendChild(panel);
+        document.body.classList.add("oq-inv-lock");
+
+        try {
+            const r = await sb.rpc("my_referral_stats");
+            if (!r.error && r.data) {
+                const n = Number(r.data.joined || 0);
+                stat.textContent = n ? "🎉 " + n + (n === 1 ? " person has" : " people have") + " joined with your link." : "Nobody has joined with your link yet. Share it to get started!";
+            }
+        } catch (e) { /* stats are optional */ }
+    }
+
+    /* ---------- card in My Profile ---------- */
+    function addProfileCard() {
+        const pnl = document.getElementById("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || pnl.querySelector(".oq-inv-box")) return;
+        const box = mk("div", "oq-privacy-box oq-inv-box");
+        const btn = mk("button", "btn btn-gold", "Get my invite link"); btn.type = "button";
+        btn.addEventListener("click", open);
+        box.append(mk("h3", "", "👋 Invite friends"), mk("p", "", "Share OQAVIRA on WhatsApp with your own personal link."), btn);
+        const anchor = pnl.querySelector(".oq-2fa-box") || pnl.querySelector(".oq-push-box") || pnl.querySelector(".profile-blocked") || pnl.querySelector(".role-management");
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else pnl.appendChild(box);
+    }
+    setInterval(addProfileCard, 1500);
+
+    /* ---------- 4. get-started checklist on the dashboard ---------- */
+    let checkAt = 0, checking = false;
+    async function stateFor(user) {
+        let prof = null;
+        let r = await sb.from("profiles").select("avatar_url, profile_photo_url, phone, bio").eq("user_id", user.id).maybeSingle();
+        if (r.error) r = await sb.from("profiles").select("avatar_url, profile_photo_url").eq("user_id", user.id).maybeSingle();
+        prof = r.data || {};
+        const hasCols = r.error ? false : true;
+        let roles = [];
+        try { roles = await loadUserRoles(user); } catch (e) { roles = []; }
+        let services = null;
+        if (roles.indexOf("service_provider") !== -1) {
+            try {
+                const s = await sb.from("services").select("id", { count: "exact", head: true }).eq("provider_id", user.id);
+                services = s.error ? null : (s.count || 0);
+            } catch (e) { services = null; }
+        }
+        return { prof: prof, hasCols: hasCols, services: services };
+    }
+
+    function goProfile() {
+        const b = document.getElementById("openProfileBtn"); if (b) b.click();
+    }
+    function goService() {
+        const b = document.getElementById("openProviderDashboardBtn"); if (b) b.click();
+    }
+
+    function buildSteps(st) {
+        const p = st.prof || {};
+        const steps = [
+            { done: !!(p.avatar_url || p.profile_photo_url), text: "Add a profile photo", help: "Profiles with a photo get far more trust.", go: goProfile, label: "Add photo" }
+        ];
+        if (st.hasCols) {
+            steps.push({ done: !!(p.phone && String(p.phone).trim()), text: "Add your phone number", help: "So customers can reach you.", go: goProfile, label: "Add phone" });
+            steps.push({ done: !!(p.bio && String(p.bio).trim().length >= 10), text: "Write a short bio", help: "Say what you do in one or two lines.", go: goProfile, label: "Write bio" });
+        }
+        if (st.services !== null) {
+            steps.push({ done: st.services > 0, text: "Post your first service", help: "Add a photo, a price and your area.", go: goService, label: "Post service" });
+        }
+        steps.push({ done: lsGet("oqInvited") === "1", text: "Invite a friend", help: "Share your link on WhatsApp.", go: open, label: "Invite" });
+        return steps;
+    }
+
+    async function paintChecklist() {
+        if (checking) return;
+        const dash = document.getElementById("dashboard");
+        const welcome = dash && dash.querySelector(".dashboard-welcome");
+        const existing = document.getElementById("oqStart");
+        if (!dash || dash.classList.contains("hidden") || !welcome) { if (existing) existing.remove(); return; }
+        if (document.querySelector(".oq-welcome")) return;
+        checking = true;
+        try {
+            const user = await me();
+            if (!user) { if (existing) existing.remove(); return; }
+            if (lsGet("oqStartHide_" + user.id) === "1") { if (existing) existing.remove(); return; }
+            const st = await stateFor(user);
+            const steps = buildSteps(st);
+            const done = steps.filter(function (s) { return s.done; }).length;
+            if (done === steps.length) { if (existing) existing.remove(); lsSet("oqStartHide_" + user.id, "1"); return; }
+
+            const sec = mk("section", "oq-start"); sec.id = "oqStart";
+            const head = mk("div", "oq-start-head");
+            head.append(mk("strong", "", "✅ Get started: " + done + " of " + steps.length + " done"));
+            const hide = mk("button", "oq-start-hide", "Hide"); hide.type = "button";
+            hide.addEventListener("click", function () { lsSet("oqStartHide_" + user.id, "1"); sec.remove(); });
+            head.appendChild(hide);
+            const bar = mk("div", "oq-start-bar"); const fill = mk("span"); fill.style.width = Math.round(100 * done / steps.length) + "%"; bar.appendChild(fill);
+            const list = mk("ul", "oq-start-list");
+            steps.forEach(function (s) {
+                const li = mk("li", s.done ? "done" : "");
+                li.append(mk("span", "oq-start-tick", s.done ? "✔" : "○"));
+                const t = mk("div", "oq-start-text"); t.append(mk("strong", "", s.text), mk("small", "", s.help));
+                li.appendChild(t);
+                if (!s.done) {
+                    const b = mk("button", "btn btn-outline oq-start-go", s.label); b.type = "button";
+                    b.addEventListener("click", s.go);
+                    li.appendChild(b);
+                }
+                list.appendChild(li);
+            });
+            sec.append(head, bar, list);
+            if (existing) existing.replaceWith(sec); else welcome.after(sec);
+        } catch (e) { console.error("Checklist:", e); }
+        finally { checking = false; }
+    }
+    setInterval(function () {
+        const dash = document.getElementById("dashboard");
+        if (!dash || dash.classList.contains("hidden")) return;
+        if (!document.getElementById("oqStart") || Date.now() - checkAt > 20000) { checkAt = Date.now(); paintChecklist(); }
+    }, 2500);
+
+    window.OqGrowth = { openInvite: open, refreshChecklist: paintChecklist };
 })();
