@@ -19904,6 +19904,14 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
             out.joined = row.created_at || "";
         }
 
+        // the bio comes from its own small function (works even if get_public_profiles does not return it)
+        if (!out.bio) {
+            try {
+                const b = await supabaseClient.rpc("get_public_bio", { p_user_id: userId });
+                if (!b.error && typeof b.data === "string") out.bio = b.data;
+            } catch (e) { /* oqavira-bio.sql not installed yet */ }
+        }
+
         out.services = jobs[1].data || [];
         out.jobs = jobs[2].data || [];
         out.businesses = jobs[3].data || [];
@@ -24453,14 +24461,41 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         if (r.error) throw r.error;
     }
 
+    // ask the server which public key it uses, so the phone is always connected with the matching one
+    let serverKeyCache = null;
+    async function serverKey() {
+        if (serverKeyCache) return serverKeyCache;
+        try {
+            const r = await supabaseClient.functions.invoke("send-push", { body: { type: "key" } });
+            const k = r && r.data && r.data.key;
+            if (!r.error && typeof k === "string" && k.length > 60) serverKeyCache = k;
+        } catch (e) { /* use the key built into the app */ }
+        return serverKeyCache;
+    }
+    function sameKey(buf, bytes) {
+        try {
+            const a = new Uint8Array(buf);
+            if (a.length !== bytes.length) return false;
+            for (let i = 0; i < a.length; i++) if (a[i] !== bytes[i]) return false;
+            return true;
+        } catch (e) { return true; }
+    }
+
     async function turnOn() {
         if (!KEY) throw new Error("Notifications are not set up yet.");
         if (ios && !standalone) throw new Error("On iPhone, first add OQAVIRA to your Home Screen, then open it from there.");
         const perm = await Notification.requestPermission();
         if (perm !== "granted") throw new Error("Notifications are blocked. Allow them in your phone or browser settings for this site.");
         const reg = await registration();
+        const bytes = keyBytes((await serverKey()) || KEY);
         let sub = await reg.pushManager.getSubscription();
-        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) });
+        if (sub && sub.options && sub.options.applicationServerKey && !sameKey(sub.options.applicationServerKey, bytes)) {
+            // this phone was connected with a different key: connect again with the right one
+            try { await supabaseClient.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); } catch (e) { /* fine */ }
+            try { await sub.unsubscribe(); } catch (e) { /* fine */ }
+            sub = null;
+        }
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
         await save(sub);
         return sub;
     }
@@ -24473,9 +24508,16 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         try { await supabaseClient.from("push_subscriptions").delete().eq("endpoint", endpoint); } catch (e) { /* fine */ }
     }
 
+    let lastWhy = "";
     async function invokeTest() {
         const r = await supabaseClient.functions.invoke("send-push", { body: { type: "test" } });
         if (r.error) throw new Error("The test notification could not be sent. Check that the send-push function is deployed.");
+        lastWhy = "";
+        const errs = r.data && r.data.errors;
+        if (Array.isArray(errs) && errs.length) {
+            const e = errs[0];
+            lastWhy = " Reason from the push service: " + (e.status ? e.status + " " : "") + String(e.message || "").slice(0, 120) + ".";
+        }
         return !(r.data && r.data.sent === 0);
     }
 
@@ -24490,7 +24532,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
             await turnOn();
         } catch (e) { throw new Error("Could not reconnect notifications on this phone: " + ((e && e.message) || "try turning them off and on.")); }
         if (await invokeTest()) return;
-        throw new Error("This phone is connected, but the server found nothing to send to. Turn notifications off and on again, then retry. If it still fails, the send-push function needs checking in Supabase.");
+        throw new Error("This phone is connected, but the server could not deliver to it." + (lastWhy || " Turn notifications off and on again, then retry.") + " If it still fails, the send-push function needs updating in Supabase.");
     }
 
     /* ----- card in My Profile ----- */
