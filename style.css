@@ -9995,6 +9995,127 @@ body.oq-inv-lock { overflow: hidden; }
 .oq-start-text small { color: #718096; font-size: 12.5px; }
 .oq-start-go { padding: 6px 12px !important; font-size: 13px !important; white-space: nowrap; }
 
+
+
+/* My bio shown inside My Profile */
+.oq-mybio { margin: 10px auto 0; padding: 12px 14px; max-width: 520px; width: calc(100% - 32px); box-sizing: border-box; background: rgba(212, 160, 23, .10); border: 1px solid rgba(212, 160, 23, .35); border-radius: 14px; text-align: left; }
+.oq-mybio strong { display: block; margin-bottom: 4px; color: #d4a017; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; }
+.oq-mybio p { margin: 0; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.oq-mybio .oq-start-hide { display: block; margin: 0 auto; }
+.oq-about-preview { font-style: italic; opacity: .9; white-space: pre-wrap; word-break: break-word; }
+
+
+
+/* =====================================================
+   BOTTOM NAVIGATION BAR (phones) + NOTIFICATION SETTINGS
+===================================================== */
+.oq-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10002; display: flex; background: #ffffff; border-top: 1px solid #e3e8f0; box-shadow: 0 -4px 18px rgba(11, 31, 58, .10); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+.oq-nav.hidden { display: none; }
+.oq-nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 4px 0; color: #718096; font-size: 11px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.oq-nav-btn.active { color: #0b1f3a; }
+.oq-nav-btn.active .oq-nav-ico { background: #f6e7b4; }
+.oq-nav-btn:active .oq-nav-ico { transform: scale(.92); }
+.oq-nav-ico { position: relative; display: flex; align-items: center; justify-content: center; width: 46px; height: 30px; border-radius: 16px; transition: background .15s, transform .1s; }
+.oq-nav-badge { position: absolute; top: -4px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #e0262d; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid #fff; }
+.oq-nav-badge.hidden { display: none; }
+body.oq-has-nav { padding-bottom: 84px; }
+.oq-nav-sheet { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 10003; background: #ffffff; border-radius: 16px; box-shadow: 0 10px 34px rgba(11, 31, 58, .28); padding: 6px; max-width: 420px; margin: 0 auto; }
+.oq-nav-sheet-item { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 13px 12px; font-size: 15px; font-weight: 600; color: #0b1f3a; border-radius: 12px; text-align: left; cursor: pointer; }
+.oq-nav-sheet-item:active { background: #f3f5f9; }
+.oq-nav-sheet-ico { width: 30px; text-align: center; font-size: 20px; }
+@media (min-width: 901px) { .oq-nav, .oq-nav-sheet { display: none !important; } }
+
+.oq-nset-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(128, 140, 160, .25); cursor: pointer; }
+.oq-nset-text { display: flex; flex-direction: column; min-width: 0; }
+.oq-nset-text small { opacity: .7; font-size: 12.5px; }
+
+/* general polish */
+html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+button, .btn, a.btn { -webkit-tap-highlight-color: transparent; transition: transform .08s ease, box-shadow .15s ease, background-color .15s ease; }
+button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.98); }
+:focus-visible { outline: 3px solid rgba(212, 160, 23, .55); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation-duration: .01ms !important; } }
+.oq-skel { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, rgba(128,140,160,.18) 25%, rgba(128,140,160,.32) 37%, rgba(128,140,160,.18) 63%); background-size: 400% 100%; animation: oqSkel 1.3s ease infinite; }
+.oq-skel-row { display: flex; gap: 12px; align-items: center; padding: 12px 0; }
+.oq-skel-dot { width: 42px; height: 42px; border-radius: 50%; flex: none; background: rgba(128,140,160,.22); }
+.oq-skel-lines { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+@keyframes oqSkel { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+
+
+
+/* ===== footer links ===== */
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 16px 0 6px; }
+.footer-links a, .footer-links button { background: none; border: 0; padding: 6px 2px; color: #e6c15a; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; font-family: inherit; }
+.footer-links a:hover, .footer-links button:hover { text-decoration: underline; }
+.oq-prof-share, .oq-prof-call { display: block; text-align: center; text-decoration: none; margin-top: 8px; box-sizing: border-box; }
+.oq-phone-box .oq-nset-row { margin-top: 4px; }
+
+/* ===== Community: Facebook-style feed ===== */
+#communityFeed { background: #e9ebef; padding-bottom: 90px; }
+.ocm-topbar { position: sticky; top: 0; z-index: 30; background: #ffffff; border-bottom: 1px solid #dfe3ea; color: #0b1f3a; padding: 10px 12px; box-shadow: none; }
+.ocm-topbar h2 { color: #0b1f3a; font-size: 22px; font-weight: 800; }
+.ocm-back { border: 0; background: #eef0f4; color: #0b1f3a; border-radius: 50%; width: 38px; height: 38px; font-size: 20px; }
+.ocm-brand { color: #a77a08; }
+.ocm-launcher { margin: 0 0 8px; border: 0; border-radius: 0; box-shadow: none; }
+.ocm-launcher-row { padding: 10px 12px; }
+.ocm-prompt { background: #fff; border: 1px solid #d5dae3; padding: 11px 16px; color: #5c6b82; }
+.ocm-launcher-quick { border-top: 1px solid #e6e9ef; }
+.ocm-quick { font-weight: 600; padding: 10px 6px; }
+.ocm-chips { background: #fff; margin: 0 0 8px; padding: 10px 12px; }
+.ocm-chip { border: 0; background: #e8ebf0; font-weight: 600; }
+.ocm-chip.active { background: #0b1f3a; color: #fff; }
+.ocm-card { margin: 0 0 8px; border: 0; border-radius: 0; box-shadow: none; background: #fff; }
+.ocm-head { padding: 12px 8px 8px 12px; }
+.ocm-name-line strong { font-size: 15.5px; }
+.ocm-meta { color: #65718a; font-size: 13px; }
+.ocm-menu { width: 40px; height: 40px; border-radius: 50%; font-size: 22px; color: #5c6b82; }
+.ocm-text { padding: 2px 12px 12px; font-size: 16px; line-height: 1.45; color: #111c2e; }
+.ocm-colour-post { min-height: 260px; }
+.ocm-photos { gap: 2px; margin: 0; }
+.ocm-photos.n1 .ocm-photo img { max-height: 560px; }
+.ocm-counts { padding: 10px 12px 8px; color: #5c6b82; font-size: 14px; }
+.ocm-count-btn { font-weight: 500; font-size: 14px; color: #5c6b82; }
+.ocm-actions { margin: 0 12px; border-top: 1px solid #e6e9ef; padding: 2px 0; }
+.ocm-action { font-weight: 600; font-size: 14px; color: #5c6b82; padding: 10px 4px; border-radius: 8px; }
+.ocm-action:active { background: #eef0f4; }
+.ocm-comments { background: #fff; padding: 8px 12px 14px; border-top: 1px solid #e6e9ef; }
+.ocm-bubble { background: #f0f2f5; border-radius: 18px; }
+.ocm-comment-input { border-radius: 20px; background: #f0f2f5; border: 0; }
+.ocm-skel { margin: 0 0 8px; border-radius: 0; border: 0; }
+
+
+
+/* ===== trust badge ===== */
+.oq-badge { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; line-height: 1; flex: 0 0 auto; }
+.oq-badge-ico { width: 18px; height: 18px; display: block; }
+.oq-badge-shield { fill: #d4a017; stroke: #8a6508; stroke-width: 1.2; stroke-linejoin: round; }
+.oq-badge-tick { fill: none; stroke: #ffffff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.oq-badge-business .oq-badge-shield { fill: #0b1f3a; stroke: #d4a017; }
+.oq-badge-business .oq-badge-tick { stroke: #f1c75b; }
+.oq-badge.has-label { padding: 3px 9px 3px 6px; border-radius: 999px; background: #fff6dc; border: 1px solid #ecd28a; }
+.oq-badge.has-label .oq-badge-ico { width: 16px; height: 16px; }
+.oq-badge-text { font-size: 12.5px; font-weight: 700; color: #6b4e05; letter-spacing: .1px; }
+.oq-badge-business.has-label { background: #e9eef7; border-color: #b7c4da; }
+.oq-badge-business.has-label .oq-badge-text { color: #0b1f3a; }
+.oq-badge-slot:empty { display: none; }
+.service-item .oq-badge { margin: 2px 0 6px; }
+.oq-name-line .oq-badge, .ocm-name-line .oq-badge, .oq-prof-name .oq-badge { margin-left: 2px; }
+.oq-prof-name .oq-badge-ico { width: 22px; height: 22px; }
+
+.oq-trust { margin: 12px 0 4px; padding: 14px; border-radius: 14px; background: #fffaf0; border: 1px solid #efdca6; text-align: left; }
+.oq-trust-business { background: #f2f5fa; border-color: #c9d4e6; }
+.oq-trust-top { display: flex; align-items: center; gap: 12px; }
+.oq-trust-ico { width: 38px; height: 38px; flex: 0 0 auto; }
+.oq-trust-title strong { display: block; font-size: 16px; color: #0b1f3a; }
+.oq-trust-title small { display: block; margin-top: 2px; font-size: 13px; color: #65718a; }
+.oq-trust-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 7px; }
+.oq-trust-list li { position: relative; padding-left: 26px; font-size: 14px; color: #1b2a41; line-height: 1.35; }
+.oq-trust-list li::before { content: "✓"; position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%; background: #dff3e6; color: #17803f; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+.oq-trust-note { margin: 12px 0 0; font-size: 12.5px; color: #65718a; line-height: 1.45; }
+
+.oq-vstat-approved { background: #fffaf0; border-color: #efdca6; }
+.oq-vstat-rejected h3 { color: #a02828; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
@@ -10620,4 +10741,34 @@ html[data-theme="navy"] .oq-start-list li{border-color:rgba(255,255,255,.14)}
 html[data-theme="navy"] .oq-start-tick{color:#5fd29a}
 html[data-theme="navy"] .oq-start-text strong{color:#e8eef7}
 html[data-theme="navy"] .oq-start-text small{color:#a9b9cf}
+html[data-theme="navy"] .oq-nav{background:#10294a;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-nav-btn{color:#a9b9cf}
+html[data-theme="navy"] .oq-nav-btn.active{color:#e8eef7}
+html[data-theme="navy"] .oq-nav-btn.active .oq-nav-ico{background:rgba(212,160,23,.14)}
+html[data-theme="navy"] .oq-nav-badge{border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-nav-sheet{background:#10294a}
+html[data-theme="navy"] .oq-nav-sheet-item{color:#e8eef7}
+html[data-theme="navy"] #communityFeed{background:#071a31}
+html[data-theme="navy"] .ocm-topbar{background:#10294a;color:#e8eef7;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .ocm-topbar h2{color:#e8eef7}
+html[data-theme="navy"] .ocm-back{background:#16365f;color:#e8eef7}
+html[data-theme="navy"] .ocm-brand{color:#edbd45}
+html[data-theme="navy"] .ocm-prompt{background:#10294a;color:#a9b9cf}
+html[data-theme="navy"] .ocm-chips{background:#10294a}
+html[data-theme="navy"] .ocm-chip{background:#16365f}
+html[data-theme="navy"] .ocm-card{background:#10294a}
+html[data-theme="navy"] .ocm-comments{background:#10294a;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .ocm-comment-input{background:#0c2342}
+html[data-theme="navy"] .oq-badge.has-label{background:rgba(212,160,23,.14)}
+html[data-theme="navy"] .oq-badge-text{color:#edbd45}
+html[data-theme="navy"] .oq-badge-business.has-label{background:#16365f}
+html[data-theme="navy"] .oq-badge-business.has-label .oq-badge-text{color:#e8eef7}
+html[data-theme="navy"] .oq-trust{background:#0c2342;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-trust-business{background:#16365f}
+html[data-theme="navy"] .oq-trust-title strong{color:#e8eef7}
+html[data-theme="navy"] .oq-trust-title small{color:#a9b9cf}
+html[data-theme="navy"] .oq-trust-list li{color:#e8eef7}
+html[data-theme="navy"] .oq-trust-note{color:#a9b9cf}
+html[data-theme="navy"] .oq-vstat-approved{background:#0c2342;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-vstat-rejected h3{color:#ff8f8f}
 /* <<< OQ THEME NAVY <<< */

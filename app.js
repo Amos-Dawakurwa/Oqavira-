@@ -6517,6 +6517,8 @@ card.append(
     location
 );
 
+if (window.OqBadge) title.after(window.OqBadge.slot(service.provider_id, { label: true }));
+
 if (distanceInfo) {
     card.appendChild(distanceInfo);
 }
@@ -15431,6 +15433,11 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         });
         if (!unique.length) return;
 
+        if (window.OqBadge && await window.OqBadge.load(unique)) {
+            unique.forEach(function (id) { if (window.OqBadge.get(id)) state.verified.add(id); });
+            return;
+        }
+
         try {
             const services = await supabaseClient
                 .from("services").select("provider_id")
@@ -15770,8 +15777,8 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         nameLine.appendChild(authorName);
 
         if (state.verified.has(post.user_id)) {
-            const badge = el("span", "ocm-verified", "✓");
-            badge.title = "Verified provider or business";
+            const badge = (window.OqBadge && window.OqBadge.get(post.user_id)) ? window.OqBadge.make(post.user_id) : el("span", "ocm-verified", "✓");
+            badge.title = badge.title || "Verified provider or business";
             badge.setAttribute("aria-label", "Verified");
             nameLine.appendChild(badge);
         }
@@ -19381,7 +19388,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         review: "reviewed your service"
     };
 
-    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧" };
+    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧", admin_alert: "🛡️", booking_new: "📅", booking_update: "✅", job_new_application: "📄", job_status: "💼", verification: "🛡️" };
 
     function openCommunity() {
 
@@ -19395,7 +19402,17 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
     async function render(body) {
 
-        body.replaceChildren(el("p", "oq-note", "Loading…"));
+        const skel = el("div", "");
+        for (let i = 0; i < 4; i++) {
+            const row = el("div", "oq-skel-row");
+            const lines = el("div", "oq-skel-lines");
+            const a = el("span", "oq-skel"); a.style.width = "70%";
+            const b = el("span", "oq-skel"); b.style.width = "45%";
+            lines.append(a, b);
+            row.append(el("span", "oq-skel-dot"), lines);
+            skel.appendChild(row);
+        }
+        body.replaceChildren(skel);
 
         let rows = [];
 
@@ -19428,7 +19445,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
             const empty = el("div", "oq-notify-empty");
             empty.append(el("div", "oq-notify-empty-icon", "🔔"),
                 el("h3", "", "No notifications yet"),
-                el("p", "", "When someone likes or comments on your post, you will see it here."));
+                el("p", "", "You are all caught up. Bookings, applications, replies and announcements will show up here."));
             body.appendChild(empty);
             return;
         }
@@ -19496,6 +19513,15 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
                 if (row.type === "broadcast" || row.type === "decision") { render(body); return; }
 
+                // alerts that take you straight to the right screen
+                const GO = { admin_alert: "openAdminDashboard", booking_new: "openProviderDashboardBtn", job_new_application: "openEmployerApplicantsBtn", job_status: "openMyApplicationsBtn", verification: "openProfileBtn" };
+                if (GO[row.type]) {
+                    T.close();
+                    setTimeout(function () { const b = document.getElementById(GO[row.type]); if (b) b.click(); }, 120);
+                    return;
+                }
+                if (row.type === "booking_update") { T.close(); return; }
+
                 if (row.type === "support" && window.OqSupport) {
                     T.close();
                     setTimeout(function () { window.OqSupport.open(); }, 80);
@@ -19521,7 +19547,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
     T.register("notifications", {
         title: "Notifications",
-        tagline: "Likes, comments and replies",
+        tagline: "Your updates and alerts",
         open: function (body) { render(body); }
     });
 
@@ -19911,6 +19937,17 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 if (!b.error && typeof b.data === "string") out.bio = b.data;
             } catch (e) { /* oqavira-bio.sql not installed yet */ }
         }
+        if (!out.bio) {
+            // your own profile: read it straight from your own row (works even before oqavira-bio.sql)
+            try {
+                const ses = await supabaseClient.auth.getSession();
+                const mine = ses && ses.data && ses.data.session && ses.data.session.user;
+                if (mine && mine.id === userId) {
+                    const own = await supabaseClient.from("profiles").select("bio").eq("user_id", userId).maybeSingle();
+                    if (!own.error && own.data && own.data.bio) out.bio = String(own.data.bio);
+                }
+            } catch (e) { /* fine */ }
+        }
 
         out.services = jobs[1].data || [];
         out.jobs = jobs[2].data || [];
@@ -19940,7 +19977,8 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 const myId = me && me.data && me.data.user && me.data.user.id;
 
                 const name = data.name || target.name || "OQAVIRA member";
-                const verified = data.services.length > 0 || data.businesses.length > 0;
+                let verified = data.services.length > 0 || data.businesses.length > 0;
+                if (window.OqBadge && target.id && await window.OqBadge.load([target.id])) verified = !!window.OqBadge.get(target.id);
 
                 body.replaceChildren();
 
@@ -19958,15 +19996,17 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 }
 
                 const nameLine = el("h2", "oq-prof-name", name);
+                const trust = window.OqBadge && target.id ? window.OqBadge.get(target.id) : null;
                 if (verified) {
-                    const badge = el("span", "ocm-verified", "✓");
-                    badge.title = "Verified provider or business";
+                    const badge = trust ? window.OqBadge.make(target.id) : el("span", "ocm-verified", "✓");
+                    badge.title = badge.title || "Verified provider or business";
                     nameLine.appendChild(badge);
                 }
 
                 head.append(avatar, nameLine);
 
-                if (verified) head.appendChild(el("div", "oq-prof-sub", "Verified on OQAVIRA"));
+                if (trust) head.appendChild(window.OqBadge.panel(target.id));
+                else if (verified) head.appendChild(el("div", "oq-prof-sub", "Verified on OQAVIRA"));
 
                 if (data.rating) {
                     head.appendChild(el("div", "oq-prof-rating",
@@ -19979,6 +20019,8 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                     head.appendChild(el("div", "oq-prof-sub",
                         "Member since " + new Date(data.joined).toLocaleDateString("en-NG", { month: "long", year: "numeric" })));
                 }
+
+                if (window.OqTrust) window.OqTrust.decorateProfile(head, target.id, name, myId);
 
                 if (target.id && target.id !== myId) {
                     const message = el("button", "oq-btn oq-btn-gold oq-btn-wide", "💬 Message " + (name.split(" ")[0] || ""));
@@ -24427,7 +24469,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
    ========================================================= */
 (function () {
 
-    const VAPID_PUBLIC_KEY = "BPRZVFVUINNiRjDxCP2kYH4z5EhbAILsyaxLRK1RuAfA14VybBYoSCP5_M1ZzMsGL80KvPKK9BHhDFClEsd82R8";
+    const VAPID_PUBLIC_KEY = "BDbhr7TE04VdCawW7LJKdykW2PpIOyy2tqnt3aK_aE6MRjqees3nD-VlXykGuX2w5ojvw1P-IaWG-IGUmRBqh98";
 
     const KEY = window.OQ_VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY;
     const T = window.OqTools;
@@ -24621,27 +24663,30 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         if (!u || !u.data || !u.data.user) return;
         synced = true;
         try {
-            const reg = await registration();
-            let sub = await reg.pushManager.getSubscription();
-            if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) });
-            await save(sub);
+            await turnOn();   // re-connects with the server's key if this phone was connected with an older one
         } catch (e) { /* try again next visit */ }
     }
 
     /* opening the app from a notification */
-    function openFromNotification() {
+    function openFromNotification(target) {
         const dash = document.getElementById("dashboard");
+        if (!dash || dash.classList.contains("hidden")) return false;
+        if (target === "alerts") {
+            if (window.OqTools && window.OqTools.open) { window.OqTools.open("notifications"); return true; }
+            return false;
+        }
         const btn = document.getElementById("openMessagesBtn");
-        if (btn && dash && !dash.classList.contains("hidden")) { btn.click(); return true; }
+        if (btn) { btn.click(); return true; }
         return false;
     }
 
-    let pendingOpen = /[?&]open=messages/.test(location.search);
+    let pendingOpen = ((location.search.match(/[?&]open=(messages|alerts)/) || [])[1]) || null;
     if (pendingOpen) { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* fine */ } }
 
     if ("serviceWorker" in navigator) {
         navigator.serviceWorker.addEventListener("message", function (event) {
-            if (event.data && event.data.oq === "open" && /open=messages/.test(String(event.data.url))) { if (!openFromNotification()) pendingOpen = true; }
+            const m = event.data && event.data.oq === "open" ? String(event.data.url).match(/open=(messages|alerts)/) : null;
+            if (m) { if (!openFromNotification(m[1])) pendingOpen = m[1]; }
         });
     }
 
@@ -24649,7 +24694,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         addCard();
         invite();
         keepFresh();
-        if (pendingOpen && openFromNotification()) pendingOpen = false;
+        if (pendingOpen && openFromNotification(pendingOpen)) pendingOpen = null;
     }, 2500);
 
     window.OqPush = { turnOn: turnOn, turnOff: turnOff, test: sendTest, enabled: !!KEY };
@@ -27107,7 +27152,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 if (!r.data || !r.data.length) throw new Error("not saved");
                 toast("Saved ✅");
                 closeBio();
-                checkAt = 0; paintChecklist();
+                checkAt = 0; paintChecklist(); refreshMyBio(true);
             } catch (e) {
                 msg.textContent = "Could not save. Please try again.";
                 save.disabled = false; save.textContent = "Save";
@@ -27115,13 +27160,50 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         });
     }
 
+    let bioAt = 0, bioBusy = false;
+    async function refreshMyBio(force) {
+        const pnl = document.getElementById("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || bioBusy) return;
+        if (!force && Date.now() - bioAt < 8000) return;
+        bioBusy = true;
+        try {
+            const user = await me();
+            if (!user) return;
+            const r = await sb.from("profiles").select("bio").eq("user_id", user.id).maybeSingle();
+            const text = (!r.error && r.data && r.data.bio) ? String(r.data.bio).trim() : "";
+            bioAt = Date.now();
+
+            // under the photo
+            let line = pnl.querySelector(".oq-mybio");
+            if (!line) {
+                const area = pnl.querySelector(".profile-picture-area");
+                if (!area) return;
+                line = mk("div", "oq-mybio");
+                area.after(line);
+            }
+            line.replaceChildren();
+            if (text) {
+                line.append(mk("strong", "", "About me"), mk("p", "", text));
+            } else {
+                const add = mk("button", "oq-start-hide", "✍️ Add a short bio"); add.type = "button";
+                add.addEventListener("click", openBio);
+                line.appendChild(add);
+            }
+            // in the About you card
+            const prev = pnl.querySelector(".oq-about-preview");
+            if (prev) { prev.textContent = text ? "“" + text + "”" : "You have not written a bio yet."; }
+        } catch (e) { /* fine */ } finally { bioBusy = false; }
+    }
+
     function addAboutCard() {
         const pnl = document.getElementById("profilePanel");
-        if (!pnl || pnl.classList.contains("hidden") || pnl.querySelector(".oq-about-box")) return;
+        if (!pnl || pnl.classList.contains("hidden")) return;
+        refreshMyBio(false);
+        if (pnl.querySelector(".oq-about-box")) return;
         const box = mk("div", "oq-privacy-box oq-about-box");
         const btn = mk("button", "btn btn-outline", "Write or edit my bio"); btn.type = "button";
         btn.addEventListener("click", openBio);
-        box.append(mk("h3", "", "✍️ About you"), mk("p", "", "A short description of who you are and what you do. It appears on your public profile."), btn);
+        box.append(mk("h3", "", "✍️ About you"), mk("p", "oq-about-preview", "Loading..."), mk("p", "", "A short description of who you are and what you do. It appears on your public profile."), btn);
         const anchor = pnl.querySelector(".oq-inv-box") || pnl.querySelector(".oq-2fa-box") || pnl.querySelector(".oq-push-box") || pnl.querySelector(".profile-blocked");
         if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else pnl.appendChild(box);
     }
@@ -27218,4 +27300,505 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     }, 2500);
 
     window.OqGrowth = { openInvite: open, openBio: openBio, refreshChecklist: paintChecklist };
+})();
+
+
+/* =====================================================
+   BOTTOM NAVIGATION BAR + NOTIFICATION SETTINGS  (OqNav)
+   What it is: a bar that stays at the bottom of the screen on
+   phones, with Home, Explore, Messages, Alerts and Me, and red
+   unread numbers. No more scrolling down to reach Messages.
+   Needs oqavira-alerts.sql only for the message count and the
+   settings card; the bar itself works without it.
+===================================================== */
+(function () {
+    "use strict";
+
+    const sb = supabaseClient;
+    function mk(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    }
+    function $(id) { return document.getElementById(id); }
+    function shown(id) { const e = $(id); return !!e && !e.classList.contains("hidden"); }
+    function toast(m) { if (window.OqTools && window.OqTools.toast) window.OqTools.toast(m); }
+    function missing(e) { return !!e && /PGRST202|42883|Could not find the function|does not exist/i.test(String(e.code || "") + " " + String(e.message || "")); }
+    const SVG = "http://www.w3.org/2000/svg";
+    function icon(paths) {
+        const s = document.createElementNS(SVG, "svg");
+        s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", "24"); s.setAttribute("height", "24");
+        s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.9");
+        s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+        paths.forEach(function (p) {
+            const el = document.createElementNS(SVG, p[0]);
+            Object.keys(p[1]).forEach(function (k) { el.setAttribute(k, p[1][k]); });
+            s.appendChild(el);
+        });
+        return s;
+    }
+    const ICONS = {
+        home: [["path", { d: "M3 11.5 12 4l9 7.5" }], ["path", { d: "M5.5 10v10h4.5v-6h4v6h4.5V10" }]],
+        explore: [["circle", { cx: 12, cy: 12, r: 9.5 }], ["polygon", { points: "15.8 8.2 13.6 13.6 8.2 15.8 10.4 10.4 15.8 8.2" }]],
+        messages: [["path", { d: "M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" }]],
+        alerts: [["path", { d: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" }], ["path", { d: "M13.7 21a2 2 0 0 1-3.4 0" }]],
+        me: [["path", { d: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" }], ["circle", { cx: 12, cy: 7, r: 4 }]]
+    };
+    const ITEMS = [
+        { id: "home", label: "Home" }, { id: "explore", label: "Explore" }, { id: "messages", label: "Messages" },
+        { id: "alerts", label: "Alerts" }, { id: "me", label: "Me" }
+    ];
+    const SECTIONS = ["servicesMarketplace", "jobsMarketplace", "businessMarketplace", "communityFeed", "profilePanel",
+        "providerDashboard", "providerVerificationSection", "employerApplicantsDashboard", "myApplicationsSection",
+        "helpCentrePage", "termsOfUsePage", "privacyPolicyPage", "messagesSection"];
+    const EXPLORE = ["servicesMarketplace", "jobsMarketplace", "businessMarketplace", "communityFeed"];
+
+    let nav = null, sheet = null, typing = false;
+    const counts = { messages: 0, alerts: 0 };
+    let msgMissing = false, notMissing = false;
+
+    function goHome() {
+        if (window.OqTools && window.OqTools.close) { try { window.OqTools.close(); } catch (e) { /* fine */ } }
+        closeSheet();
+        SECTIONS.forEach(function (id) {
+            if (!shown(id)) return;
+            const sec = $(id);
+            const btns = sec.querySelectorAll("button, a");
+            for (const b of btns) {
+                if (/backToDashboard/i.test(b.id || "") || /^\s*(←|‹)?\s*back/i.test(b.textContent || "")) { b.click(); return; }
+            }
+            sec.classList.add("hidden");
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    function after(fn) { goHome(); setTimeout(fn, 160); }
+
+    function closeSheet() { if (sheet) { sheet.remove(); sheet = null; } }
+    function openExplore() {
+        if (sheet) { closeSheet(); return; }
+        sheet = mk("div", "oq-nav-sheet");
+        const items = [
+            ["🛠️", "Find services", function () { const b = document.querySelector('[data-dashboard="services"]'); if (b) b.click(); }],
+            ["💼", "Find jobs", function () { const b = document.querySelector('[data-dashboard="jobs"]'); if (b) b.click(); }],
+            ["🏢", "Businesses", function () { const b = document.querySelector('[data-dashboard="business"]'); if (b) b.click(); }],
+            ["👥", "Community", function () { const b = $("openCommunityBtn"); if (b) b.click(); }]
+        ];
+        items.forEach(function (it) {
+            const b = mk("button", "oq-nav-sheet-item"); b.type = "button";
+            b.append(mk("span", "oq-nav-sheet-ico", it[0]), mk("span", "", it[1]));
+            b.addEventListener("click", function () { after(it[2]); });
+            sheet.appendChild(b);
+        });
+        document.body.appendChild(sheet);
+    }
+
+    function go(id) {
+        if (id === "home") { goHome(); return; }
+        if (id === "explore") { openExplore(); return; }
+        if (id === "messages") { after(function () { const b = $("openMessagesBtn"); if (b) b.click(); }); return; }
+        if (id === "alerts") { closeSheet(); if (window.OqTools && window.OqTools.open) window.OqTools.open("notifications"); return; }
+        if (id === "me") { after(function () { const b = $("openProfileBtn"); if (b) b.click(); }); }
+    }
+
+    function build() {
+        if (nav) return;
+        nav = mk("nav", "oq-nav hidden"); nav.id = "oqBottomNav"; nav.setAttribute("aria-label", "Main navigation");
+        ITEMS.forEach(function (it) {
+            const b = mk("button", "oq-nav-btn"); b.type = "button"; b.dataset.nav = it.id; b.setAttribute("aria-label", it.label);
+            const ico = mk("span", "oq-nav-ico"); ico.appendChild(icon(ICONS[it.id]));
+            ico.appendChild(mk("span", "oq-nav-badge hidden", ""));
+            b.append(ico, mk("span", "oq-nav-label", it.label));
+            b.addEventListener("click", function () { go(it.id); });
+            nav.appendChild(b);
+        });
+        document.body.appendChild(nav);
+        document.addEventListener("click", function (e) { if (sheet && !sheet.contains(e.target) && !nav.contains(e.target)) closeSheet(); });
+    }
+
+    function paintBadges() {
+        if (!nav) return;
+        [["messages", counts.messages], ["alerts", counts.alerts]].forEach(function (p) {
+            const el = nav.querySelector('[data-nav="' + p[0] + '"] .oq-nav-badge');
+            if (!el) return;
+            if (p[1] > 0) { el.textContent = p[1] > 99 ? "99+" : String(p[1]); el.classList.remove("hidden"); }
+            else el.classList.add("hidden");
+        });
+        try { if (navigator.setAppBadge) { const t = counts.messages + counts.alerts; if (t > 0) navigator.setAppBadge(t); else navigator.clearAppBadge(); } } catch (e) { /* not supported */ }
+    }
+
+    async function pollCounts() {
+        const dash = $("dashboard");
+        if (!dash || dash.classList.contains("hidden") || document.hidden) return;
+        try {
+            if (!msgMissing) {
+                const r = await sb.rpc("my_unread_messages");
+                if (r.error) { if (missing(r.error)) msgMissing = true; } else counts.messages = Number(r.data) || 0;
+            }
+            if (!notMissing) {
+                const r2 = await sb.rpc("notifications_unread_count");
+                if (r2.error) { if (missing(r2.error)) notMissing = true; } else counts.alerts = Number(r2.data) || 0;
+            }
+        } catch (e) { /* try again soon */ }
+        paintBadges();
+    }
+
+    function visibleNow() {
+        if (window.innerWidth > 900) return false;
+        if (!shown("dashboard")) return false;
+        if (shown("adminDashboard") || shown("messagesSection")) return false;
+        if (document.body.classList.contains("oq-2fa-lock") || document.body.classList.contains("oq-inv-lock")) return false;
+        if (document.querySelector(".ocm-story-viewer, .oq-viewer, .oq-call")) return false;
+        return !typing;
+    }
+    function activeNow() {
+        if (shown("profilePanel")) return "me";
+        if (EXPLORE.some(shown)) return "explore";
+        return "home";
+    }
+    function sync() {
+        build();
+        const on = visibleNow();
+        nav.classList.toggle("hidden", !on);
+        document.body.classList.toggle("oq-has-nav", on);
+        if (!on) closeSheet();
+        const a = activeNow();
+        nav.querySelectorAll(".oq-nav-btn").forEach(function (b) { b.classList.toggle("active", b.dataset.nav === a); });
+    }
+    setInterval(sync, 700);
+    setInterval(pollCounts, 40000);
+    setTimeout(pollCounts, 2500);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) pollCounts(); });
+    // coming back from a screen (messages, alerts) refreshes the numbers
+    setInterval(function () { if (!shown("messagesSection") && !document.hidden) pollCounts(); }, 15000);
+
+    document.addEventListener("focusin", function (e) {
+        const t = e.target;
+        if (!t) return;
+        const textLike = t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable ||
+            (t.tagName === "INPUT" && !/^(checkbox|radio|button|submit|range|file|color|image|reset)$/i.test(t.type || "text"));
+        if (textLike) { typing = true; sync(); }
+    });
+    document.addEventListener("focusout", function () { setTimeout(function () { typing = false; sync(); }, 250); });
+
+    /* ---------- notification settings card (My Profile) ---------- */
+    const CATS = [
+        ["messages", "💬 Messages", "New private messages"],
+        ["bookings", "📅 Bookings", "Requests and answers about services"],
+        ["jobs", "💼 Jobs", "New applications and application updates"],
+        ["community", "👥 Community", "Comments, replies and reviews"],
+        ["announcements", "📢 Announcements", "News from OQAVIRA"]
+    ];
+    let prefsMissing = false;
+
+    async function addSettingsCard() {
+        const pnl = $("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || prefsMissing || pnl.querySelector(".oq-nset-box")) return;
+        let prefs = null;
+        try {
+            const r = await sb.rpc("my_notification_prefs");
+            if (r.error) { if (missing(r.error)) prefsMissing = true; return; }
+            prefs = r.data;
+        } catch (e) { return; }
+        if (!prefs || pnl.querySelector(".oq-nset-box")) return;
+
+        const box = mk("div", "oq-privacy-box oq-nset-box");
+        box.append(mk("h3", "", "🔔 Notification settings"), mk("p", "", "Choose what OQAVIRA may alert you about. Important account and safety messages always arrive."));
+        CATS.forEach(function (c) {
+            const row = mk("label", "oq-nset-row");
+            const text = mk("span", "oq-nset-text"); text.append(mk("strong", "", c[1]), mk("small", "", c[2]));
+            const sw = mk("span", "adm-switch");
+            const input = mk("input"); input.type = "checkbox"; input.checked = prefs[c[0]] !== false;
+            sw.append(input, mk("span", "adm-knob"));
+            row.append(text, sw);
+            input.addEventListener("change", async function () {
+                prefs[c[0]] = input.checked;
+                const r = await sb.rpc("set_notification_prefs", { p: prefs });
+                if (r.error) { input.checked = !input.checked; prefs[c[0]] = input.checked; toast("Could not save. Try again."); }
+                else toast(input.checked ? "Turned on" : "Turned off");
+            });
+            box.appendChild(row);
+        });
+        const anchor = pnl.querySelector(".oq-push-box");
+        if (anchor && anchor.parentNode) anchor.after(box); else pnl.appendChild(box);
+    }
+    setInterval(addSettingsCard, 1800);
+
+    window.OqNav = { refresh: pollCounts, home: goHome };
+})();
+
+
+;
+/* =====================================================
+   OQAVIRA TRUST: footer links, shareable profile links,
+   and the "show my phone number" switch (off by default).
+===================================== */
+(function () {
+    const sb = supabaseClient;
+    const $ = function (id) { return document.getElementById(id); };
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
+    function toast(m) { try { if (window.OqTools && OqTools.toast) OqTools.toast(m); } catch (e) { /* ignore */ } }
+
+    /* ---------- footer links ---------- */
+    function openPage(id) {
+        ["termsOfUsePage", "privacyPolicyPage", "helpCentrePage"].forEach(function (x) { const n = $(x); if (n) n.classList.add("hidden"); });
+        const n = $(id);
+        if (n) { n.classList.remove("hidden"); window.scrollTo(0, 0); }
+    }
+    document.addEventListener("click", function (e) {
+        const b = e.target.closest && e.target.closest("[data-legal-open]");
+        if (!b) return;
+        e.preventDefault();
+        openPage(b.getAttribute("data-legal-open"));
+    });
+
+    /* ---------- shareable profile links (?u=<id>) ---------- */
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    try {
+        const u = new URLSearchParams(location.search).get("u");
+        if (u && UUID.test(u)) {
+            localStorage.setItem("oqOpenUser", u);
+            const clean = new URL(location.href);
+            clean.searchParams.delete("u");
+            history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
+        }
+    } catch (e) { /* ignore */ }
+
+    function profileLink(id) { return location.origin + location.pathname + "?u=" + id; }
+
+    async function shareProfile(id, name) {
+        const url = profileLink(id);
+        const text = (name ? name + " on OQAVIRA" : "OQAVIRA profile") + " - services, jobs and businesses you can trust.";
+        try { if (navigator.share) { await navigator.share({ title: "OQAVIRA", text: text, url: url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+        try { await navigator.clipboard.writeText(url); toast("Profile link copied"); }
+        catch (e) { window.prompt("Copy this link", url); }
+    }
+
+    function tryOpenShared() {
+        let u = null;
+        try { u = localStorage.getItem("oqOpenUser"); } catch (e) { return; }
+        if (!u) return;
+        const dash = $("dashboard");
+        if (!dash || dash.classList.contains("hidden") || typeof window.oqOpenProfile !== "function") return;
+        try { localStorage.removeItem("oqOpenUser"); } catch (e) { /* ignore */ }
+        window.oqOpenProfile(u, "");
+    }
+    setInterval(tryOpenShared, 1200);
+
+    /* ---------- profile screen extras: share link + call ---------- */
+    let phoneRpcMissing = false;
+    function digits(p) { return String(p || "").replace(/[^\d]/g, ""); }
+
+    function decorateProfile(head, id, name, myId) {
+        if (!id) return;
+        const share = mk("button", "oq-btn oq-btn-wide oq-prof-share", "🔗 Share this profile");
+        share.type = "button";
+        share.addEventListener("click", function () { shareProfile(id, name); });
+        head.appendChild(share);
+
+        if (id === myId || phoneRpcMissing) return;
+        sb.rpc("get_contact_phone", { p_user: id }).then(function (r) {
+            if (r.error) { if (/function|schema cache|does not exist/i.test(String(r.error.message))) phoneRpcMissing = true; return; }
+            const phone = digits(r.data);
+            if (!phone) return;
+            const call = mk("a", "oq-btn oq-btn-wide oq-prof-call", "📞 Call " + (String(name).split(" ")[0] || ""));
+            call.href = "tel:+" + phone;
+            share.before(call);
+        }, function () { /* ignore */ });
+    }
+
+    /* ---------- "show my phone number" switch in My Profile ---------- */
+    let sharingMissing = false;
+    async function addPhoneSwitch() {
+        const pnl = $("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || sharingMissing || pnl.querySelector(".oq-phone-box")) return;
+        let st = null;
+        try {
+            const r = await sb.rpc("my_contact_sharing");
+            if (r.error) { if (/function|schema cache|does not exist/i.test(String(r.error.message))) sharingMissing = true; return; }
+            st = r.data;
+        } catch (e) { return; }
+        if (!st || pnl.querySelector(".oq-phone-box")) return;
+
+        const box = mk("div", "oq-privacy-box oq-phone-box");
+        box.append(mk("h3", "", "📞 Phone privacy"));
+        const row = mk("label", "oq-nset-row");
+        const text = mk("span", "oq-nset-text");
+        text.append(mk("strong", "", "Show my phone number"),
+            mk("small", "", st.has_phone ? "Off by default. When on, people who open your profile see a Call button. Your number itself is never shown as text." : "Add a phone number first (it is saved when you sign up)."));
+        const sw = mk("span", "adm-switch");
+        const input = mk("input"); input.type = "checkbox"; input.checked = !!st.show_phone; input.disabled = !st.has_phone;
+        sw.append(input, mk("span", "adm-knob"));
+        row.append(text, sw);
+        input.addEventListener("change", async function () {
+            const r = await sb.rpc("set_contact_sharing", { p_show: input.checked });
+            if (r.error) { input.checked = !input.checked; toast("Could not save. Try again."); }
+            else toast(input.checked ? "People can now call you from your profile" : "Your phone is private again");
+        });
+        box.appendChild(row);
+        const anchor = pnl.querySelector(".oq-nset-box") || pnl.querySelector(".oq-push-box");
+        if (anchor && anchor.parentNode) anchor.after(box); else pnl.appendChild(box);
+    }
+    setInterval(addPhoneSwitch, 1900);
+
+    window.OqTrust = { decorateProfile: decorateProfile, shareProfile: shareProfile, openPage: openPage };
+})();
+
+
+;
+/* =====================================================
+   OQAVIRA TRUST BADGE
+   "ID verified": an admin approved the provider's ID and certificate.
+   "Approved business": an admin approved the business listing.
+   Shown on posts, service cards, profiles; status card in My Profile.
+===================================================== */
+(function () {
+    const sb = supabaseClient;
+    const cache = new Map();
+    let available = null;
+    let batch = null;
+
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
+    const NS = "http://www.w3.org/2000/svg";
+
+    function shield(kind) {
+        const svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("class", "oq-badge-ico");
+        svg.setAttribute("aria-hidden", "true");
+        const body = document.createElementNS(NS, "path");
+        body.setAttribute("d", "M12 1.8l8 3v6.2c0 5.1-3.3 9.2-8 11.2-4.7-2-8-6.100-8-11.200V4.800z");
+        body.setAttribute("class", "oq-badge-shield");
+        const tick = document.createElementNS(NS, "path");
+        tick.setAttribute("d", "M7.900 12.200l2.800 2.800 5.600-5.800");
+        tick.setAttribute("class", "oq-badge-tick");
+        svg.append(body, tick);
+        return svg;
+    }
+
+    function load(ids) {
+        const need = Array.from(new Set(ids)).filter(function (id) { return id && !cache.has(id); });
+        if (available === false) return Promise.resolve(false);
+        if (!need.length) return Promise.resolve(available === true);
+        if (!batch) {
+            batch = { ids: new Set(), promise: null };
+            batch.promise = new Promise(function (resolve) {
+                setTimeout(async function () {
+                    const mine = batch; batch = null;
+                    const list = Array.from(mine.ids);
+                    try {
+                        const r = await sb.rpc("verified_people", { p_ids: list });
+                        if (r.error) {
+                            if (/function|schema cache|does not exist/i.test(String(r.error.message))) available = false;
+                            resolve(false); return;
+                        }
+                        available = true;
+                        list.forEach(function (id) { cache.set(id, null); });
+                        (r.data || []).forEach(function (row) { cache.set(row.user_id, { kind: row.kind, since: row.since }); });
+                        resolve(true);
+                    } catch (e) { resolve(false); }
+                }, 60);
+            });
+        }
+        need.forEach(function (id) { batch.ids.add(id); });
+        return batch.promise;
+    }
+
+    function get(id) { return cache.get(id) || null; }
+
+    function label(info) { return info.kind === "business" ? "Approved business" : "ID verified"; }
+
+    function make(id, opts) {
+        const info = get(id);
+        if (!info) return null;
+        const b = mk("span", "oq-badge oq-badge-" + info.kind + (opts && opts.label ? " has-label" : ""));
+        b.title = info.kind === "business"
+            ? "Approved business: the OQAVIRA team reviewed this business"
+            : "ID verified: the OQAVIRA team reviewed this provider's ID and certificate";
+        b.appendChild(shield(info.kind));
+        if (opts && opts.label) b.appendChild(mk("span", "oq-badge-text", label(info)));
+        return b;
+    }
+
+    function slot(id, opts) {
+        const s = mk("span", "oq-badge-slot");
+        if (!id || available === false) return s;
+        load([id]).then(function () {
+            const b = make(id, opts);
+            if (b) s.replaceWith(b);
+        });
+        return s;
+    }
+
+    function monthYear(v) {
+        if (!v) return "";
+        const d = new Date(v);
+        return isNaN(d) ? "" : d.toLocaleDateString("en-NG", { month: "long", year: "numeric" });
+    }
+
+    function panel(id) {
+        const info = get(id);
+        const box = mk("div", "oq-trust oq-trust-" + info.kind);
+        const top = mk("div", "oq-trust-top");
+        const ic = shield(info.kind); ic.setAttribute("class", "oq-badge-ico oq-trust-ico");
+        const t = mk("div", "oq-trust-title");
+        t.append(mk("strong", "", info.kind === "business" ? "Approved business" : "ID verified provider"));
+        const since = monthYear(info.since);
+        if (since) t.append(mk("small", "", "Verified since " + since));
+        top.append(ic, t);
+        box.appendChild(top);
+        const list = mk("ul", "oq-trust-list");
+        (info.kind === "business"
+            ? ["Business details reviewed by the OQAVIRA team", "Listing approved before it went public"]
+            : ["Identity document reviewed by the OQAVIRA team", "Professional certificate reviewed", "Approved by an OQAVIRA admin"]
+        ).forEach(function (x) { list.appendChild(mk("li", "", x)); });
+        box.appendChild(list);
+        box.appendChild(mk("p", "oq-trust-note", "A badge shows OQAVIRA checked these documents. It is not a guarantee. Agree the price and the work in writing, and never pay in full before the job is done."));
+        return box;
+    }
+
+    window.OqBadge = { load: load, get: get, make: make, slot: slot, panel: panel };
+
+    /* ---------- "Get verified" card in My Profile ---------- */
+    let missing = false;
+    async function addStatusCard() {
+        const pnl = document.getElementById("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || missing || pnl.querySelector(".oq-vstat")) return;
+        let st = null;
+        try {
+            const r = await sb.rpc("my_verification");
+            if (r.error) { if (/function|schema cache|does not exist/i.test(String(r.error.message))) missing = true; return; }
+            st = r.data;
+        } catch (e) { return; }
+        if (!st || pnl.querySelector(".oq-vstat")) return;
+
+        const box = mk("div", "oq-privacy-box oq-vstat oq-vstat-" + st.status);
+        const status = st.status;
+        if (status === "approved") {
+            box.append(mk("h3", "", "🛡️ You are ID verified"));
+            box.append(mk("p", "", "Your badge shows on your posts, services and profile. Customers can see that the OQAVIRA team checked your documents."));
+        } else if (status === "pending") {
+            box.append(mk("h3", "", "⏳ Verification under review"));
+            box.append(mk("p", "", "The OQAVIRA team is checking your documents. You will get a notification when it is done."));
+        } else if (status === "rejected") {
+            box.append(mk("h3", "", "Verification was not approved"));
+            box.append(mk("p", "", st.reason ? "Reason: " + st.reason : "The team could not approve the documents you sent."));
+            box.append(mk("p", "oq-note", "Message OQAVIRA support from Help Centre to try again."));
+        } else {
+            box.append(mk("h3", "", "🛡️ Get your ID verified badge"));
+            box.append(mk("p", "", "Upload your ID and a certificate or proof of your work. After the OQAVIRA team approves them, a gold badge shows on your services, posts and profile. Verified providers get more trust and more messages."));
+            const go = mk("button", "oq-btn oq-btn-gold oq-btn-wide", "Start verification");
+            go.type = "button";
+            go.addEventListener("click", function () {
+                const sec = document.getElementById("providerVerificationSection");
+                if (!sec) return;
+                if (window.OqNav && window.OqNav.home) window.OqNav.home();
+                setTimeout(function () { sec.classList.remove("hidden"); sec.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150);
+            });
+            box.append(go);
+        }
+        const anchor = pnl.querySelector(".oq-mybio") || pnl.querySelector(".profile-picture-area");
+        if (anchor && anchor.parentNode) anchor.after(box); else pnl.appendChild(box);
+    }
+    setInterval(addStatusCard, 2100);
 })();
