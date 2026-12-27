@@ -8073,6 +8073,37 @@ async function reviewRoleApplication(request, newStatus) {
             }
         );
 
+        if (error && /cannot (approve|review|reject) your own/i.test(String(error.message || ""))) {
+
+            /* the platform owner may approve their own role; it is logged */
+            const mine = await supabaseClient.auth.getUser();
+            const myId = mine && mine.data && mine.data.user && mine.data.user.id;
+
+            if (myId && myId === request.user_id) {
+
+                if (!confirm("This is your own application. As the super admin you may approve it. The action is saved in the audit log. Continue?")) {
+                    return;
+                }
+
+                const own = await supabaseClient.rpc("admin_approve_own_role", {
+                    p_role_name: request.role_name,
+                    p_new_status: newStatus === "active" ? "active" : "rejected"
+                });
+
+                if (own.error) {
+                    throw new Error(/function|schema cache|does not exist/i.test(String(own.error.message))
+                        ? "Run oqavira-self-role.sql in Supabase first."
+                        : own.error.message);
+                }
+
+                if (own.data !== "ok") throw new Error("This application was not found or is already decided.");
+
+                showAdminMessage("Your own role was " + (newStatus === "active" ? "approved" : "rejected") + ".");
+                await loadPendingRoleRequests();
+                return;
+            }
+        }
+
         if (error) throw error;
 
         showAdminMessage(
@@ -8309,9 +8340,10 @@ providerBackToDashboard?.addEventListener("click", function() {
 async function updateProviderBookingStatus(bookingId, newStatus, button) {
 
     const confirmed = confirm(
-        newStatus === "accepted"
-            ? "Accept this booking request?"
-            : "Decline this booking request?"
+        newStatus === "accepted" ? "Accept this booking request?"
+        : newStatus === "completed" ? "Mark this job as completed? The customer can then review you."
+        : newStatus === "in_progress" ? "Mark this job as started?"
+        : "Decline this booking request?"
     );
 
     if (!confirmed) return;
@@ -8327,18 +8359,31 @@ async function updateProviderBookingStatus(bookingId, newStatus, button) {
             throw new Error("Please log in again.");
         }
 
-        const { data, error } = await supabaseClient
-            .from("service_bookings")
-            .update({ status: newStatus })
-            .eq("id", bookingId)
-            .eq("provider_id", user.id)
-            .eq("status", "pending")
-            .select("id");
+        /* preferred: database function (oqavira-manage.sql) */
+        const viaDb = await supabaseClient.rpc("provider_set_booking_status", {
+            p_id: bookingId, p_status: newStatus
+        });
 
-        if (error) throw error;
+        if (!viaDb.error) {
+            if (viaDb.data === "missing") throw new Error("This booking was not found.");
+            if (viaDb.data === "not_allowed") throw new Error("This booking can no longer be changed.");
+        } else if (/function|schema cache|does not exist/i.test(String(viaDb.error.message))) {
 
-        if (!data || data.length === 0) {
-            throw new Error("Booking could not be updated.");
+            const { data, error } = await supabaseClient
+                .from("service_bookings")
+                .update({ status: newStatus })
+                .eq("id", bookingId)
+                .eq("provider_id", user.id)
+                .eq("status", "pending")
+                .select("id");
+
+            if (error) throw error;
+
+            if (!data || data.length === 0) {
+                throw new Error("Booking could not be updated. Ask OQAVIRA support to switch on booking updates (oqavira-manage.sql).");
+            }
+        } else {
+            throw viaDb.error;
         }
 
         alert("Booking updated successfully!");
@@ -8977,6 +9022,29 @@ if (booking.status === "pending") {
     });
 
     card.append(acceptButton, declineButton);
+}
+else if (booking.status === "accepted" || booking.status === "in_progress") {
+
+    const doneButton = document.createElement("button");
+    doneButton.textContent = "Mark as completed";
+    doneButton.className = "btn btn-gold";
+    doneButton.type = "button";
+    doneButton.addEventListener("click", function() {
+        updateProviderBookingStatus(booking.id, "completed", doneButton);
+    });
+    card.appendChild(doneButton);
+}
+
+if (booking.status === "cancelled" || booking.status === "completed") {
+
+    const removeButton = document.createElement("button");
+    removeButton.textContent = "🗑 Remove from my list";
+    removeButton.className = "btn btn-outline oq-remove-btn";
+    removeButton.type = "button";
+    removeButton.addEventListener("click", function() {
+        if (window.OqManage) window.OqManage.removeBooking(booking.id, removeButton);
+    });
+    card.appendChild(removeButton);
 }
 
 bookingsList.appendChild(card);
@@ -24984,7 +25052,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
     // Switch this to true ONLY after email codes are set up (domain email + Supabase code template).
     // While it is false, sign-up keeps the normal "check your email" link message.
-    const EMAIL_CODES_ON = false;
+    const EMAIL_CODES_ON = true;
     if (EMAIL_CODES_ON) window.OqVerify = { open: open };
 
     /* save the phone number once the account is open */
@@ -27801,4 +27869,146 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         if (anchor && anchor.parentNode) anchor.after(box); else pnl.appendChild(box);
     }
     setInterval(addStatusCard, 2100);
+})();
+
+
+;
+/* =====================================================
+   OQAVIRA MANAGE LISTINGS
+   - Providers: "My services" with Remove, and Remove for finished bookings
+   - Admins: "All listings" screen to remove any service, job, business or booking
+   Needs oqavira-manage.sql.
+===================================================== */
+(function () {
+    const sb = supabaseClient;
+    const $ = function (id) { return document.getElementById(id); };
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null && text !== "") n.textContent = text; return n; }
+    function toast(m) { try { if (window.OqTools && OqTools.toast) { OqTools.toast(m); return; } } catch (e) { /* ignore */ } alert(m); }
+    function isMissing(e) { return !!e && /function|schema cache|does not exist/i.test(String(e.message || "")); }
+    const SETUP = "This needs oqavira-manage.sql to be run in Supabase first.";
+
+    /* ---------- providers ---------- */
+    async function removeBooking(id, button) {
+        if (!window.confirm("Remove this request from your list? This cannot be undone.")) return;
+        if (button) button.disabled = true;
+        const r = await sb.rpc("delete_my_booking", { p_id: id });
+        if (r.error) { toast(isMissing(r.error) ? SETUP : "Could not remove it. Try again."); if (button) button.disabled = false; return; }
+        if (r.data === "active") { toast("Finish or decline this job first."); if (button) button.disabled = false; return; }
+        if (r.data === "in_use") { toast("This request is linked to other records and cannot be removed."); if (button) button.disabled = false; return; }
+        toast("Removed");
+        if (typeof loadProviderBookings === "function") loadProviderBookings();
+    }
+
+    async function paintMyServices(box) {
+        const list = box.querySelector(".oq-ms-list");
+        const r = await sb.rpc("my_services");
+        if (r.error) {
+            list.replaceChildren(mk("p", "oq-note", isMissing(r.error) ? SETUP : "Could not load your services."));
+            return;
+        }
+        const rows = r.data || [];
+        if (!rows.length) { list.replaceChildren(mk("p", "oq-note", "You have no live services. Post one from the dashboard.")); return; }
+        list.replaceChildren();
+        rows.forEach(function (row) {
+            const line = mk("div", "oq-ms-row");
+            const text = mk("div", "oq-ms-text");
+            text.append(mk("strong", "", row.title || "Service"));
+            text.append(mk("small", "", [row.category, row.is_verified ? "Live" : "Waiting for approval"].filter(Boolean).join(" · ")));
+            const del = mk("button", "btn btn-outline oq-remove-btn", "🗑 Remove");
+            del.type = "button";
+            del.addEventListener("click", async function () {
+                if (!window.confirm("Remove \"" + (row.title || "this service") + "\"? It disappears from OQAVIRA. Your past bookings and reviews stay safe.")) return;
+                del.disabled = true;
+                const d = await sb.rpc("delete_my_service", { p_id: row.id });
+                if (d.error || d.data !== "ok") { toast(d.error && isMissing(d.error) ? SETUP : "Could not remove it."); del.disabled = false; return; }
+                toast("Service removed");
+                paintMyServices(box);
+            });
+            line.append(text, del);
+            list.appendChild(line);
+        });
+    }
+
+    function ensureMyServices() {
+        const dash = $("providerDashboard");
+        if (!dash || dash.classList.contains("hidden") || dash.querySelector(".oq-ms-box")) return;
+        const anchor = dash.querySelector(".provider-bookings");
+        if (!anchor) return;
+        const box = mk("div", "oq-ms-box");
+        box.append(mk("h3", "", "My services"), mk("div", "oq-ms-list"));
+        box.querySelector(".oq-ms-list").appendChild(mk("p", "oq-note", "Loading..."));
+        anchor.before(box);
+        paintMyServices(box);
+    }
+    setInterval(ensureMyServices, 1500);
+
+    window.OqManage = { removeBooking: removeBooking };
+
+    /* ---------- admins: all listings ---------- */
+    const KINDS = [["service", "🔧 Services"], ["job", "💼 Jobs"], ["business", "🏢 Businesses"], ["booking", "📅 Requests"]];
+    let kind = "service";
+    let timer = null;
+
+    async function adminLoad() {
+        const list = $("adminListingsList");
+        if (!list) return;
+        const tabs = $("adminListingsTabs");
+        if (tabs && !tabs.dataset.bound) {
+            tabs.dataset.bound = "1";
+            KINDS.forEach(function (k) {
+                const b = mk("button", "oq-chip", k[1]);
+                b.type = "button"; b.dataset.kind = k[0];
+                b.addEventListener("click", function () { kind = k[0]; adminLoad(); });
+                tabs.appendChild(b);
+            });
+            const search = $("adminListingsSearch");
+            if (search) search.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(adminLoad, 350); });
+        }
+        if (tabs) Array.from(tabs.children).forEach(function (b) { b.classList.toggle("active", b.dataset.kind === kind); });
+
+        list.replaceChildren(mk("p", "", "Loading..."));
+        const q = (($("adminListingsSearch") || {}).value || "").trim();
+        const r = await sb.rpc("admin_list_listings", { p_kind: kind, p_q: q || null, p_limit: 150 });
+        if (r.error) {
+            list.replaceChildren(mk("p", "", isMissing(r.error) ? SETUP : "Could not load: " + r.error.message));
+            return;
+        }
+        const rows = r.data || [];
+        const count = $("adminListingsCount");
+        if (count) count.textContent = rows.length + (rows.length === 1 ? " item" : " items");
+        if (!rows.length) { list.replaceChildren(mk("p", "", "Nothing here.")); return; }
+        list.replaceChildren();
+        rows.forEach(function (row) {
+            const card = mk("div", "pending-service-card oq-lst-card");
+            card.append(mk("h3", "", row.title || "Untitled"));
+            card.append(mk("p", "", "By " + (row.owner_name || "Member") + (row.extra ? " · " + row.extra : "")));
+            card.append(mk("p", "", "Status: " + (row.status || "-") + " · " + new Date(row.created_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })));
+            const del = mk("button", "btn btn-danger", kind === "booking" ? "Delete request" : "Remove");
+            del.type = "button";
+            del.addEventListener("click", async function () {
+                const reason = typeof askAdminReason === "function"
+                    ? await askAdminReason({ title: "Remove this " + kind + "?", message: "\"" + (row.title || "") + "\" will disappear for everyone. This is saved in the audit log.", confirmText: "Remove", danger: true, required: false, quick: ["Breaks the rules", "Duplicate", "Test entry", "Owner asked"] })
+                    : (window.confirm("Remove this " + kind + "?") ? "" : null);
+                if (reason === null) return;
+                del.disabled = true;
+                const d = await sb.rpc("admin_remove_listing", { p_kind: kind, p_id: row.id, p_reason: reason || null });
+                if (d.error || d.data !== "ok") {
+                    toast(d.data === "in_use" ? "It is linked to other records and cannot be removed." : (d.error ? d.error.message : "Could not remove it."));
+                    del.disabled = false; return;
+                }
+                toast("Removed");
+                adminLoad();
+                if (typeof loadAdminAudit === "function") { try { loadAdminAudit(); } catch (e) { /* fine */ } }
+            });
+            card.appendChild(del);
+            list.appendChild(card);
+        });
+    }
+
+    document.addEventListener("click", function (e) {
+        const a = e.target.closest && e.target.closest('a[href="#adminListings"]');
+        if (a) setTimeout(adminLoad, 50);
+    });
+    window.addEventListener("hashchange", function () { if (location.hash === "#adminListings") adminLoad(); });
+    window.OqManage.adminLoad = adminLoad;
 })();

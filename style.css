@@ -10116,6 +10116,22 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.98)
 .oq-vstat-approved { background: #fffaf0; border-color: #efdca6; }
 .oq-vstat-rejected h3 { color: #a02828; }
 
+
+
+/* ===== manage listings ===== */
+.oq-ms-box { margin: 16px 0; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid #e1e7ef; }
+.oq-ms-box h3 { margin: 0 0 8px; font-size: 17px; color: #0b1f3a; }
+.oq-ms-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid #eef0f4; }
+.oq-ms-text { min-width: 0; }
+.oq-ms-text strong { display: block; font-size: 15px; color: #0b1f3a; overflow-wrap: anywhere; }
+.oq-ms-text small { color: #65718a; font-size: 13px; }
+.oq-remove-btn { margin-top: 8px; color: #b42323; border-color: #e5b4b4; }
+.oq-ms-row .oq-remove-btn { margin-top: 0; flex: 0 0 auto; }
+.oq-lst-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.oq-lst-tabs .oq-chip { padding: 8px 14px; border-radius: 999px; border: 1px solid #cdd6e4; background: #fff; color: #0b1f3a; font-weight: 700; font-size: 13px; cursor: pointer; }
+.oq-lst-tabs .oq-chip.active { background: #0b1f3a; border-color: #0b1f3a; color: #fff; }
+.oq-lst-card .btn-danger { margin-top: 6px; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
@@ -10771,4 +10787,11 @@ html[data-theme="navy"] .oq-trust-list li{color:#e8eef7}
 html[data-theme="navy"] .oq-trust-note{color:#a9b9cf}
 html[data-theme="navy"] .oq-vstat-approved{background:#0c2342;border-color:rgba(255,255,255,.14)}
 html[data-theme="navy"] .oq-vstat-rejected h3{color:#ff8f8f}
+html[data-theme="navy"] .oq-ms-box{background:#10294a;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-ms-box h3{color:#e8eef7}
+html[data-theme="navy"] .oq-ms-row{border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-ms-text strong{color:#e8eef7}
+html[data-theme="navy"] .oq-ms-text small{color:#a9b9cf}
+html[data-theme="navy"] .oq-remove-btn{color:#ff8f8f}
+html[data-theme="navy"] .oq-lst-tabs .oq-chip{background:#10294a;color:#e8eef7}
 /* <<< OQ THEME NAVY <<< */

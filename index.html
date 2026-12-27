@@ -3,7 +3,7 @@
  <script>
 document.addEventListener("DOMContentLoaded", () => {
   const isHolidayActive = true; // Set to false to turn off
-  const icons = ["🎄", "🎅", "⛄", "🦌","🍗","🛷","❄️"];
+  const icons = ["🎄", "🎅", "⛄", "🦌","🛷","❄️"];
   const iconCount = 11;
 
   if (!isHolidayActive) return;
@@ -59,6 +59,8 @@ document.addEventListener("DOMContentLoaded", () => {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="canonical" href="https://oqavira.com.ng/" />
+    
 <script>try{if(localStorage.getItem("oqTheme")==="navy")document.documentElement.setAttribute("data-theme","navy")}catch(e){}</script>
 
     <meta charset="UTF-8">
@@ -1159,6 +1161,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <a href="#adminJobs" class="admin-nav-link">💼 Job Approvals</a>
             <a href="#adminBusinesses" class="admin-nav-link">🏢 Business Approvals</a>
             <a href="#adminProducts" class="admin-nav-link">🛍️ Products</a>
+            <a href="#adminListings" class="admin-nav-link">🗂️ All listings</a>
 
             <span class="admin-nav-group">Safety</span>
             <a href="#adminReports" class="admin-nav-link">🚩 Reports <span id="adminReportsNavCount" class="adm-nav-count hidden">0</span></a>
@@ -1199,6 +1202,7 @@ document.addEventListener("DOMContentLoaded", function () {
         "adminUsers",
         "adminSuspendedAccounts",
         "adminProducts",
+        "adminListings",
         "adminSettings",
         "adminSupport",
         "adminReports",
@@ -1613,6 +1617,36 @@ if (adminSidebar && mobileMenuBtn) {
     </div>
 </div>
 <!-- END PRODUCTS REVIEW -->
+
+<!-- ALL LISTINGS -->
+<div class="admin-section-heading" id="adminListings">
+    <div>
+        <h2>All listings</h2>
+        <p>Every service, job, business and service request. Remove anything that is wrong, old or a test.</p>
+    </div>
+    <span class="admin-section-label">MARKETPLACE</span>
+</div>
+
+<div class="admin-panel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Find and remove</h3>
+            <p>Pick a type, search by title or owner name, then remove. Removing is logged in the audit log.</p>
+        </div>
+        <span class="pending-badge" id="adminListingsCount">0 items</span>
+    </div>
+
+    <div id="adminListingsTabs" class="oq-lst-tabs"></div>
+
+    <div class="admin-user-search">
+        <input type="search" id="adminListingsSearch" placeholder="Title or owner name...">
+    </div>
+
+    <div id="adminListingsList" aria-live="polite">
+        <p>Open this page to load listings.</p>
+    </div>
+</div>
+<!-- END ALL LISTINGS -->
 
 <!-- SUPPORT INBOX -->
 <div class="admin-section-heading" id="adminSupport">
