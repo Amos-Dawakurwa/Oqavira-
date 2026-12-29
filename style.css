@@ -10132,6 +10132,43 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.98)
 .oq-lst-tabs .oq-chip.active { background: #0b1f3a; border-color: #0b1f3a; color: #fff; }
 .oq-lst-card .btn-danger { margin-top: 6px; }
 
+
+
+.oq-open-mail { display: block; text-align: center; text-decoration: none; margin-top: 12px; box-sizing: border-box; }
+.oq-open-mail[hidden] { display: none; }
+
+
+
+
+/* ===== WIDE SCREEN / DESKTOP-SITE FIT ===== */
+.dashboard-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)) !important; }
+.dashboard-card { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+.dashboard-card h3, .dashboard-card p { overflow-wrap: anywhere; hyphens: auto; }
+.dashboard-card .btn { white-space: normal; }
+@media (min-width: 1200px) { .dashboard-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important; } }
+.admin-nav-tool, .admin-tool-card, .adm-card, .adm-kpi { min-width: 0; overflow-wrap: anywhere; }
+
+
+
+/* auto username preview */
+.oq-username-box { padding: 12px 14px; border: 1px dashed #d4a017; background: #fffaf0; border-radius: 10px; color: #0b1f3a; font-size: 1rem; overflow-wrap: anywhere; }
+
+
+
+/* username card + invite a provider */
+.oq-uname-cur { font-size: 1.15rem; font-weight: 700; color: #0b1f3a; margin: 4px 0 6px; overflow-wrap: anywhere; }
+.oq-uname-note { display: block; color: #5b6b82; margin-bottom: 10px; }
+.oq-uname-form { display: grid; gap: 8px; margin-bottom: 8px; }
+.oq-uname-form input, .oq-fp-field .oq-inv-in { width: 100%; padding: 12px 14px; border: 1px solid #cfd8e6; border-radius: 10px; font-size: 1rem; box-sizing: border-box; background: #fff; color: #0b1f3a; }
+.oq-uname-status { color: #5b6b82; }
+.oq-uname-status.good { color: #1a7f3c; font-weight: 600; }
+.oq-uname-status.bad, .oq-fp-hint.bad { color: #c0392b; }
+.oq-fp-field { display: grid; gap: 4px; margin: 8px 0; }
+.oq-fp-field label { font-weight: 600; font-size: .92rem; }
+.oq-fp-hint { display: block; color: #5b6b82; margin: 2px 0 10px; }
+.oq-findpro { margin: 22px 0; padding: 16px; border: 1px dashed #d4a017; border-radius: 12px; background: #fffaf0; text-align: center; }
+.oq-findpro p { margin: 0 0 10px; font-weight: 600; color: #0b1f3a; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
@@ -10794,4 +10831,16 @@ html[data-theme="navy"] .oq-ms-text strong{color:#e8eef7}
 html[data-theme="navy"] .oq-ms-text small{color:#a9b9cf}
 html[data-theme="navy"] .oq-remove-btn{color:#ff8f8f}
 html[data-theme="navy"] .oq-lst-tabs .oq-chip{background:#10294a;color:#e8eef7}
+html[data-theme="navy"] .oq-username-box{background:#0c2342;color:#e8eef7}
+html[data-theme="navy"] .oq-uname-cur{color:#e8eef7}
+html[data-theme="navy"] .oq-uname-note{color:#a9b9cf}
+html[data-theme="navy"] .oq-uname-form input{background:#10294a;color:#e8eef7}
+html[data-theme="navy"] .oq-fp-field .oq-inv-in{background:#10294a;color:#e8eef7}
+html[data-theme="navy"] .oq-uname-status{color:#a9b9cf}
+html[data-theme="navy"] .oq-uname-status.good{color:#5fd29a}
+html[data-theme="navy"] .oq-uname-status.bad{color:#ff8f8f}
+html[data-theme="navy"] .oq-fp-hint.bad{color:#ff8f8f}
+html[data-theme="navy"] .oq-fp-hint{color:#a9b9cf}
+html[data-theme="navy"] .oq-findpro{background:#0c2342}
+html[data-theme="navy"] .oq-findpro p{color:#e8eef7}
 /* <<< OQ THEME NAVY <<< */

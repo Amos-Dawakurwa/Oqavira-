@@ -1056,7 +1056,7 @@ if (registerForm) {
 
             const firstName =
                 getElement("firstName")?.value.trim();
-                const username =
+                let username =
     getElement("registerUsername")?.value.trim().toLowerCase();
 
             const lastName =
@@ -1080,6 +1080,11 @@ if (registerForm) {
 
             const agreeTerms =
                 getElement("agreeTerms")?.checked;
+
+            // the username is made automatically from the name (see OqUsername)
+            if (!username && firstName && lastName && window.OqUsername) {
+                try { username = await window.OqUsername.make(firstName, lastName); } catch (e) { username = ""; }
+            }
 
             // VALIDATE REQUIRED FIELDS
             if (!firstName || !lastName || !username || !email || !password) {
@@ -1237,7 +1242,7 @@ if (existingUsername && existingUsername.length > 0) {
 
 
 options: {
-    emailRedirectTo: "https://oqavira.netlify.app",
+    emailRedirectTo: /^https?:$/.test(location.protocol) ? location.origin : "https://oqavira.com.ng",
 
     data: {
         first_name: firstName,
@@ -12271,7 +12276,7 @@ if (contactSupportBtn) {
         // in-app support inbox (needs oqavira-support.sql); email is the fallback
         if (window.OqSupport && window.OqSupport.open) { window.OqSupport.open(); return; }
 
-        const supportEmail = "oqavira.support@gmail.com";
+        const supportEmail = "support@oqavira.com.ng";
 
         const subject = encodeURIComponent(
             "OQAVIRA Customer Support Request"
@@ -25004,11 +25009,12 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         }
         email = address;
         shown.textContent = address;
+        paintMailLink();
         code.value = "";
         showAuthCard(verifyCard);
         if (justSent) {
             cooldown(60);
-            showMessage("Account created. Now enter the 6-digit code we emailed you.");
+            showMessage("Account created. Now enter the code we emailed you.");
         } else {
             showMessage("Please verify your email first. We are sending you a code.");
             sendCode();
@@ -25016,15 +25022,41 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         setTimeout(function () { code.focus(); }, 200);
     }
 
+    let idle = null;
     code.addEventListener("input", function () {
-        code.value = code.value.replace(/\D/g, "").slice(0, 6);
-        if (code.value.length === 6 && !submit.disabled) form.requestSubmit();
+        code.value = code.value.replace(/\D/g, "").slice(0, 8);
+        if (idle) { clearTimeout(idle); idle = null; }
+        if (submit.disabled) return;
+        if (code.value.length === 8) { form.requestSubmit(); return; }
+        /* a 6-digit code: wait a moment in case more digits are coming */
+        if (code.value.length === 6) {
+            idle = setTimeout(function () { if (code.value.length === 6 && !submit.disabled) form.requestSubmit(); }, 1200);
+        }
     });
+
+    /* "Open my email" goes to the right inbox for the address used */
+    function paintMailLink() {
+        const a = document.getElementById("verifyOpenMail");
+        if (!a) return;
+        const d = (email.split("@")[1] || "").toLowerCase();
+        const map = {
+            "gmail.com": ["https://mail.google.com/mail/u/0/#inbox", true],
+            "googlemail.com": ["https://mail.google.com/mail/u/0/#inbox", true],
+            "yahoo.com": ["https://mail.yahoo.com/", true],
+            "ymail.com": ["https://mail.yahoo.com/", true],
+            "outlook.com": ["https://outlook.live.com/mail/0/inbox", true],
+            "hotmail.com": ["https://outlook.live.com/mail/0/inbox", true],
+            "live.com": ["https://outlook.live.com/mail/0/inbox", true]
+        };
+        const hit = map[d];
+        a.hidden = !hit;
+        if (hit) a.href = hit[0];
+    }
 
     form.addEventListener("submit", async function (event) {
         event.preventDefault();
         const token = code.value.replace(/\D/g, "");
-        if (token.length !== 6) { showMessage("Enter the 6-digit code from your email.", "error"); return; }
+        if (token.length < 6 || token.length > 8) { showMessage("Enter the code from your email.", "error"); return; }
 
         submit.disabled = true;
         submit.textContent = "Checking...";
@@ -26365,7 +26397,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 ===================================================== */
 (function () {
 
-    const SUPPORT_EMAIL = "oqavira.support@gmail.com";
+    const SUPPORT_EMAIL = "support@oqavira.com.ng";
     const TOPICS = [
         ["account", "Account or login"], ["messages", "Messages and chats"], ["services", "Services"],
         ["jobs", "Jobs"], ["business", "Business or products"], ["payments", "Payments"],
@@ -27044,7 +27076,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     }
     function codeFor(user) { return String(user.id).replace(/-/g, "").slice(0, 8); }
     function siteBase() {
-        return /^https?:$/.test(location.protocol) ? location.origin + "/" : "https://oqavira.netlify.app/";
+        return /^https?:$/.test(location.protocol) ? location.origin + "/" : "https://oqavira.com.ng/";
     }
     function linkFor(user) { return siteBase() + "?ref=" + codeFor(user); }
     function messageFor(link) {
@@ -28011,4 +28043,251 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     });
     window.addEventListener("hashchange", function () { if (location.hash === "#adminListings") adminLoad(); });
     window.OqManage.adminLoad = adminLoad;
+})();
+
+
+/* =====================================================
+   OqUsername: every new account gets a unique username
+   made from the first and last name, for example
+   amos_dawakurwa (a number is added if it is taken).
+   ===================================================== */
+(function () {
+    const RESERVED = ["admin", "administrator", "support", "oqavira", "moderator", "mod", "staff", "help", "official", "system", "root", "superadmin", "security", "team", "null", "undefined"];
+
+    function clean(s) {
+        return String(s || "")
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+
+    function base(first, last) {
+        let f = clean(first), l = clean(last);
+        let b = f && l ? f + "_" + l : (f || l);
+        if (b.length > 20) {
+            // keep both names readable: shorten the last name first
+            const room = Math.max(3, 20 - f.length - 1);
+            b = f.length >= 19 ? f.slice(0, 20) : f + "_" + l.slice(0, room);
+        }
+        b = b.slice(0, 20).replace(/_+$/, "");
+        if (b.length < 3) b = (b + "member").slice(0, 10);
+        return b;
+    }
+
+    async function make(first, last) {
+        let b = base(first, last);
+        if (RESERVED.indexOf(b) !== -1) b = (b.slice(0, 16) + "_" + Math.floor(100 + Math.random() * 900)).slice(0, 20);
+        let taken = new Set();
+        try {
+            const r = await supabaseClient.from("profiles").select("username").ilike("username", b + "%").limit(200);
+            (r.data || []).forEach(function (x) { if (x.username) taken.add(String(x.username).toLowerCase()); });
+        } catch (e) { /* the signup check catches a clash later */ }
+        if (!taken.has(b)) return b;
+        for (let i = 2; i < 1000; i++) {
+            const suffix = String(i);
+            const cand = b.slice(0, 20 - suffix.length) + suffix;
+            if (!taken.has(cand)) return cand;
+        }
+        return (b.slice(0, 14) + Math.floor(Math.random() * 1e6)).slice(0, 20);
+    }
+
+    function wirePreview() {
+        const f = document.getElementById("firstName"), l = document.getElementById("lastName");
+        const out = document.getElementById("registerUsernamePreview");
+        if (!f || !l || !out) return;
+        const paint = function () {
+            const fv = f.value.trim(), lv = l.value.trim();
+            out.textContent = fv && lv ? "@" + base(fv, lv) : "Type your first and last name";
+        };
+        f.addEventListener("input", paint);
+        l.addEventListener("input", paint);
+        paint();
+    }
+
+    window.OqUsername = { make: make, base: base };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wirePreview);
+    else wirePreview();
+})();
+
+
+/* =====================================================
+   OqNames: change your username (once every 30 days)
+   Needs oqavira-username.sql. The card stays hidden without it.
+   OqFindPro: "Can't find a provider? Invite one"
+   The customer sends a WhatsApp message (straight to the
+   provider's number, or to any contact they pick).
+===================================================== */
+(function () {
+    "use strict";
+    const sb = supabaseClient;
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+    function toast(m) { if (window.OqTools && window.OqTools.toast) window.OqTools.toast(m); else alert(m); }
+    function $(id) { return document.getElementById(id); }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* fine */ } }
+    function cleanErr(e) { return String((e && e.message) || "Something went wrong.").replace(/^.*?exception:\s*/i, ""); }
+
+    /* ---------- username card in My Profile ---------- */
+    let unameMissing = false;
+    function fmtDate(iso) { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return ""; } }
+
+    async function addUsernameCard() {
+        const pnl = $("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || unameMissing || pnl.querySelector(".oq-uname-box")) return;
+        let info = null;
+        try {
+            const r = await sb.rpc("my_username_info");
+            if (r.error) { if (/function|schema cache|does not exist/i.test(String(r.error.message))) unameMissing = true; return; }
+            info = r.data;
+        } catch (e) { return; }
+        if (!info || !info.username || pnl.querySelector(".oq-uname-box")) return;
+
+        const box = mk("div", "oq-privacy-box oq-uname-box");
+        box.append(mk("h3", "", "🏷️ Your username"));
+        const cur = mk("p", "oq-uname-cur", "@" + info.username);
+        box.append(cur);
+        const note = mk("small", "oq-uname-note");
+        box.append(note);
+        const holder = mk("div", "oq-uname-form hidden");
+        box.append(holder);
+        const btn = mk("button", "btn btn-outline btn-full", "Change username"); btn.type = "button";
+
+        function paintNote(i) {
+            if (i.can_change) { note.textContent = "You can change it once every 30 days. Your profile link keeps working."; btn.classList.remove("hidden"); }
+            else { note.textContent = "You can change it again on " + fmtDate(i.next_change_at) + "."; btn.classList.add("hidden"); }
+        }
+        paintNote(info);
+
+        btn.addEventListener("click", function () {
+            btn.classList.add("hidden"); holder.classList.remove("hidden"); holder.replaceChildren();
+            const input = mk("input"); input.type = "text"; input.maxLength = 20; input.placeholder = "new_username";
+            input.autocapitalize = "none"; input.autocomplete = "off"; input.spellcheck = false;
+            const status = mk("small", "oq-uname-status", "3 to 20 letters, numbers or underscores.");
+            const save = mk("button", "btn btn-gold btn-full", "Save username"); save.type = "button"; save.disabled = true;
+            const cancel = mk("button", "btn btn-outline btn-full", "Cancel"); cancel.type = "button";
+            holder.append(mk("label", "", "New username"), input, status, save, cancel);
+            input.focus();
+            let timer = null, seq = 0;
+            input.addEventListener("input", function () {
+                input.value = input.value.toLowerCase().replace(/[^a-z0-9_]/g, "");
+                save.disabled = true; clearTimeout(timer);
+                const v = input.value;
+                if (v.length < 3) { status.className = "oq-uname-status"; status.textContent = "3 to 20 letters, numbers or underscores."; return; }
+                if (v === info.username) { status.className = "oq-uname-status bad"; status.textContent = "That is already your username."; return; }
+                status.className = "oq-uname-status"; status.textContent = "Checking…";
+                const my = ++seq;
+                timer = setTimeout(async function () {
+                    try {
+                        const r = await sb.rpc("username_available", { p_username: v });
+                        if (my !== seq) return;
+                        if (r.error) throw r.error;
+                        if (r.data) { status.className = "oq-uname-status good"; status.textContent = "✓ @" + v + " is available"; save.disabled = false; }
+                        else { status.className = "oq-uname-status bad"; status.textContent = "That name is taken or not allowed."; }
+                    } catch (e) { if (my === seq) { status.className = "oq-uname-status bad"; status.textContent = "Could not check. Try again."; } }
+                }, 350);
+            });
+            cancel.addEventListener("click", function () { holder.classList.add("hidden"); paintNote(info); });
+            save.addEventListener("click", async function () {
+                if (!confirm("Change your username to @" + input.value + "? You will not be able to change it again for 30 days.")) return;
+                save.disabled = true; save.textContent = "Saving…";
+                try {
+                    const r = await sb.rpc("change_my_username", { p_username: input.value });
+                    if (r.error) throw r.error;
+                    info = { username: (r.data && r.data.username) || input.value, can_change: false, next_change_at: new Date(Date.now() + 30 * 864e5).toISOString() };
+                    cur.textContent = "@" + info.username;
+                    holder.classList.add("hidden"); paintNote(info);
+                    toast("Username changed to @" + info.username);
+                } catch (e) {
+                    save.textContent = "Save username"; save.disabled = false;
+                    status.className = "oq-uname-status bad"; status.textContent = cleanErr(e);
+                }
+            });
+        });
+        box.append(btn);
+
+        const anchor = pnl.querySelector(".oq-phone-box") || pnl.querySelector(".oq-nset-box") || pnl.querySelector(".oq-push-box");
+        if (anchor && anchor.parentNode) anchor.before(box); else pnl.appendChild(box);
+    }
+    setInterval(addUsernameCard, 2100);
+
+    /* ---------- invite a provider ---------- */
+    async function me() {
+        try { const r = await sb.auth.getSession(); return (r.data && r.data.session && r.data.session.user) || null; } catch (e) { return null; }
+    }
+    function siteBase() { return /^https?:$/.test(location.protocol) ? location.origin + "/" : "https://oqavira.com.ng/"; }
+
+    let panel = null;
+    function closePanel() { if (panel) { panel.remove(); panel = null; document.body.classList.remove("oq-inv-lock"); } }
+
+    async function openFindPro() {
+        const user = await me();
+        const link = siteBase() + (user ? "?ref=" + String(user.id).replace(/-/g, "").slice(0, 8) : "");
+        closePanel();
+
+        const cat = $("serviceCategoryFilter") && $("serviceCategoryFilter").value;
+        const sv = ($("serviceSearch") && $("serviceSearch").value.trim()) || (cat && cat !== "Other" ? cat : "");
+        const st = $("locationState") && $("locationState").value;
+        const city = ($("locationArea") && $("locationArea").value.trim()) || st || "";
+
+        panel = mk("div", "oq-inv-ov");
+        const card = mk("div", "oq-inv-card");
+        const head = mk("div", "oq-inv-head");
+        const close = mk("button", "oq-inv-close", "✕"); close.type = "button"; close.setAttribute("aria-label", "Close");
+        close.addEventListener("click", closePanel);
+        head.append(mk("h2", "", "📨 Invite a provider"), close);
+        card.append(head, mk("p", "oq-inv-intro", "Know an electrician, plumber or other artisan who is not on OQAVIRA yet? Send them a WhatsApp message with your job. They get your request and a link to join free."));
+
+        function field(label, ph, val, type) {
+            const wrap = mk("div", "oq-fp-field");
+            const l = mk("label", "", label);
+            const i = mk("input", "oq-inv-in"); i.type = type || "text"; i.placeholder = ph; i.value = val || ""; i.maxLength = 60;
+            wrap.append(l, i); card.append(wrap); return i;
+        }
+        const fService = field("What service do you need?", "e.g. Electrician", sv);
+        const fCity = field("Where? (area or city)", "e.g. Jos, Barnawa", city);
+        const fName = field("Provider's name (optional)", "e.g. Mr Musa", "");
+        const fPhone = field("Provider's WhatsApp number (optional)", "e.g. 0803 123 4567", "", "tel");
+        fPhone.inputMode = "tel";
+        const phoneHint = mk("small", "oq-fp-hint", "With a number, the message goes straight to that provider. Without one, you pick the contact in WhatsApp.");
+        card.append(phoneHint);
+
+        const msg = mk("textarea", "oq-inv-msg"); msg.rows = 6; msg.maxLength = 500;
+        let dirty = false;
+        function build() {
+            const name = fName.value.trim(), what = fService.value.trim(), where = fCity.value.trim();
+            return "Hello" + (name ? " " + name : "") + "! I need this service: " + (what || "a service provider") +
+                (where ? ", in " + where : "") + ". I looked for you on OQAVIRA but could not find you. Please join free so customers like me can find and book you: " + link;
+        }
+        function sync() {
+            if (!dirty) msg.value = build();
+            const n = window.oqNormalizePhone ? window.oqNormalizePhone(fPhone.value) : null;
+            wa.href = "https://wa.me/" + (n ? n.replace(/\D/g, "") : "") + "?text=" + encodeURIComponent(msg.value);
+            wa.textContent = n ? "Send to " + (fName.value.trim() || "provider") + " on WhatsApp" : "Share on WhatsApp";
+            phoneHint.classList.toggle("bad", !!fPhone.value.trim() && !n);
+            if (fPhone.value.trim() && !n) phoneHint.textContent = "That number does not look right. Use a Nigerian mobile number, like 0803 123 4567.";
+            else phoneHint.textContent = "With a number, the message goes straight to that provider. Without one, you pick the contact in WhatsApp.";
+        }
+        const wa = mk("a", "btn btn-gold btn-full", "Share on WhatsApp"); wa.target = "_blank"; wa.rel = "noopener";
+        card.append(mk("strong", "", "Your message (you can edit it)"), msg);
+        [fService, fCity, fName, fPhone].forEach(function (i) { i.addEventListener("input", sync); });
+        msg.addEventListener("input", function () { dirty = true; sync(); });
+        wa.addEventListener("click", function (e) {
+            if (fPhone.value.trim() && !(window.oqNormalizePhone && window.oqNormalizePhone(fPhone.value))) { e.preventDefault(); toast("Check the provider's number first."); return; }
+            lsSet("oqInvited", "1");
+        });
+        const copy = mk("button", "btn btn-outline btn-full", "Copy message"); copy.type = "button";
+        copy.addEventListener("click", async function () {
+            try { await navigator.clipboard.writeText(msg.value); toast("Copied. Paste it anywhere."); } catch (e) { msg.select(); toast("Press and hold to copy."); }
+        });
+        const rows = mk("div", "oq-inv-actions"); rows.append(wa, copy);
+        card.append(rows, mk("p", "oq-inv-small", "Only message people you know or who offered their services. OQAVIRA never sends messages for you."));
+        panel.appendChild(card);
+        panel.addEventListener("click", function (e) { if (e.target === panel) closePanel(); });
+        document.body.appendChild(panel); document.body.classList.add("oq-inv-lock");
+        sync();
+    }
+
+    document.addEventListener("click", function (e) {
+        const t = e.target && e.target.closest && e.target.closest("[data-find-provider]");
+        if (t) { e.preventDefault(); openFindPro(); }
+    });
+    window.OqFindPro = { open: openFindPro };
 })();

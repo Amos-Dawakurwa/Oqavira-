@@ -1,66 +1,6 @@
-<! DOCTYPE html>
-<body>
- <script>
-document.addEventListener("DOMContentLoaded", () => {
-  const isHolidayActive = true; // Set to false to turn off
-  const icons = ["🎄", "🎅", "⛄", "🦌","🛷","❄️"];
-  const iconCount = 11;
-
-  if (!isHolidayActive) return;
-
-  const style = document.createElement("style");
-  style.textContent = `
-    .holiday-overlay {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      overflow: hidden;
-      z-index: 9999;
-    }
-    .holiday-icon {
-      position: absolute;
-      top: -40px;
-      opacity: 0.75;
-      animation: holidayFall linear infinite;
-    }
-    @keyframes holidayFall {
-      0% {
-        transform: translateY(-40px) rotate(0deg);
-        opacity: 0.8;
-      }
-      100% {
-        transform: translateY(105vh) rotate(25deg);
-        opacity: 0.2;
-      }
-    }
-  `;
-  document.head.appendChild(style);
-
-  const overlay = document.createElement("div");
-  overlay.className = "holiday-overlay";
-  document.body.appendChild(overlay);
-
-  for (let i = 0; i < iconCount; i++) {
-    const span = document.createElement("span");
-    span.className = "holiday-icon";
-    span.textContent = icons[Math.floor(Math.random() * icons.length)];
-    span.style.left = Math.random() * 100 + "vw";
-    span.style.fontSize = 14 + Math.random() * 10 + "px";
-    span.style.animationDuration = 7 + Math.random() * 6 + "s";
-    span.style.animationDelay = Math.random() * 5 + "s";
-    overlay.appendChild(span);
-  }
-});
-</script>
-</body>
-</html>
-
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="canonical" href="https://oqavira.com.ng/" />
-    
 <script>try{if(localStorage.getItem("oqTheme")==="navy")document.documentElement.setAttribute("data-theme","navy")}catch(e){}</script>
 
     <meta charset="UTF-8">
@@ -598,22 +538,23 @@ document.addEventListener("DOMContentLoaded", () => {
     <div class="auth-heading">
         <span class="eyebrow">VERIFY YOUR EMAIL</span>
         <h2>Enter Your Code</h2>
-        <p>We sent a 6-digit code to <strong id="verifyEmailShown">your email</strong>.
+        <p>We sent a code to <strong id="verifyEmailShown">your email</strong>.
            It can take a minute. Check your spam folder too.</p>
+        <a class="btn btn-outline btn-full oq-open-mail" id="verifyOpenMail" href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener">📬 Open my email</a>
     </div>
 
     <form id="verifyForm">
 
         <div class="form-group">
-            <label for="verifyCode">6-digit code</label>
+            <label for="verifyCode">Code from your email</label>
             <input
                 type="text"
                 id="verifyCode"
                 class="oq-otp-input"
                 inputmode="numeric"
                 autocomplete="one-time-code"
-                maxlength="6"
-                placeholder="000000"
+                maxlength="8"
+                placeholder="Enter the code"
                 required
             >
         </div>
@@ -3419,8 +3360,8 @@ if (adminSidebar && mobileMenuBtn) {
         <h2>15. Contact</h2>
         <p>
             For questions about these Terms, contact:
-            <a href="mailto:oqavira.support@gmail.com">
-                oqavira.support@gmail.com
+            <a href="mailto:support@oqavira.com.ng">
+                support@oqavira.com.ng
             </a>
         </p>
 
@@ -3563,8 +3504,8 @@ if (adminSidebar && mobileMenuBtn) {
         <h2>13. Complaints and Contact</h2>
         <p>
             For privacy questions or requests, contact:
-            <a href="mailto:oqavira.support@gmail.com">
-                oqavira.support@gmail.com
+            <a href="mailto:support@oqavira.com.ng">
+                support@oqavira.com.ng
             </a>
         </p>
         <p>
@@ -3599,7 +3540,7 @@ if (adminSidebar && mobileMenuBtn) {
             <button type="button" data-legal-open="termsOfUsePage">Terms of Use</button>
             <button type="button" data-legal-open="privacyPolicyPage">Privacy Policy</button>
             <button type="button" data-legal-open="helpCentrePage">Help Centre</button>
-            <a href="mailto:oqavira.support@gmail.com">Contact us</a>
+            <a href="mailto:support@oqavira.com.ng">Contact us</a>
         </nav>
 
         <p class="copyright">
