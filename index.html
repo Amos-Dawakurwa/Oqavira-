@@ -1,3 +1,60 @@
+<! DOCTYPE html>
+<body>
+ <script>
+document.addEventListener("DOMContentLoaded", () => {
+  const isHolidayActive = true; // Set to false to turn off
+  const icons = ["🎄", "🎅", "⛄", "🦌","🍗","🛷","❄️"];
+  const iconCount = 11;
+
+  if (!isHolidayActive) return;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    .holiday-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 9999;
+    }
+    .holiday-icon {
+      position: absolute;
+      top: -40px;
+      opacity: 0.75;
+      animation: holidayFall linear infinite;
+    }
+    @keyframes holidayFall {
+      0% {
+        transform: translateY(-40px) rotate(0deg);
+        opacity: 0.8;
+      }
+      100% {
+        transform: translateY(105vh) rotate(25deg);
+        opacity: 0.2;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+
+  const overlay = document.createElement("div");
+  overlay.className = "holiday-overlay";
+  document.body.appendChild(overlay);
+
+  for (let i = 0; i < iconCount; i++) {
+    const span = document.createElement("span");
+    span.className = "holiday-icon";
+    span.textContent = icons[Math.floor(Math.random() * icons.length)];
+    span.style.left = Math.random() * 100 + "vw";
+    span.style.fontSize = 14 + Math.random() * 10 + "px";
+    span.style.animationDuration = 7 + Math.random() * 6 + "s";
+    span.style.animationDelay = Math.random() * 5 + "s";
+    overlay.appendChild(span);
+  }
+});
+</script>
+</body>
+</html>
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -1906,14 +1963,66 @@ if (adminSidebar && mobileMenuBtn) {
         <label for="verificationCategory">Service Category</label>
         <select id="verificationCategory" required>
             <option value="">Choose your category</option>
-            <option value="Electrical">Electrical</option>
-            <option value="Plumbing">Plumbing</option>
-            <option value="Cleaning">Cleaning</option>
-            <option value="Carpentry">Carpentry</option>
-            <option value="Painting">Painting</option>
-            <option value="Mechanics">Mechanics</option>
-            <option value="Phone Repair">Phone Repair</option>
-            <option value="AC Technician">AC Technician</option>
+            <optgroup label="Home and repairs">
+                <option value="Electrical">Electrical</option>
+                <option value="Plumbing">Plumbing</option>
+                <option value="Carpentry">Carpentry</option>
+                <option value="Painting">Painting</option>
+                <option value="Tiling">Tiling</option>
+                <option value="Welding">Welding</option>
+                <option value="Roofing">Roofing</option>
+                <option value="Bricklaying and Masonry">Bricklaying and Masonry</option>
+                <option value="POP and Ceiling">POP and Ceiling</option>
+                <option value="Aluminium and Glass">Aluminium and Glass</option>
+                <option value="Solar and Inverter">Solar and Inverter</option>
+                <option value="Generator Repair">Generator Repair</option>
+                <option value="CCTV and Security">CCTV and Security</option>
+                <option value="Borehole and Water">Borehole and Water</option>
+                <option value="Fumigation and Pest Control">Fumigation and Pest Control</option>
+                <option value="Interior Decoration">Interior Decoration</option>
+                <option value="Cleaning">Cleaning</option>
+                <option value="Laundry">Laundry</option>
+                <option value="Gardening and Landscaping">Gardening and Landscaping</option>
+            </optgroup>
+            <optgroup label="Vehicles">
+                <option value="Mechanics">Mechanics</option>
+                <option value="Auto Electrician">Auto Electrician</option>
+                <option value="Vulcanizer and Tyres">Vulcanizer and Tyres</option>
+                <option value="Car Wash">Car Wash</option>
+                <option value="Driver">Driver</option>
+                <option value="Towing">Towing</option>
+            </optgroup>
+            <optgroup label="Tech and electronics">
+                <option value="Phone Repair">Phone Repair</option>
+                <option value="Computer Repair">Computer Repair</option>
+                <option value="AC Technician">AC Technician</option>
+                <option value="Fridge and Appliance Repair">Fridge and Appliance Repair</option>
+                <option value="TV and Electronics Repair">TV and Electronics Repair</option>
+                <option value="Web and Graphic Design">Web and Graphic Design</option>
+                <option value="Photography and Video">Photography and Video</option>
+                <option value="Printing">Printing</option>
+            </optgroup>
+            <optgroup label="Fashion and beauty">
+                <option value="Tailoring and Fashion">Tailoring and Fashion</option>
+                <option value="Hair and Barber">Hair and Barber</option>
+                <option value="Makeup Artist">Makeup Artist</option>
+                <option value="Nails and Spa">Nails and Spa</option>
+                <option value="Shoe and Bag Repair">Shoe and Bag Repair</option>
+            </optgroup>
+            <optgroup label="Events and food">
+                <option value="Catering and Chef">Catering and Chef</option>
+                <option value="Baking and Cakes">Baking and Cakes</option>
+                <option value="Event Planning">Event Planning</option>
+                <option value="Event Decoration">Event Decoration</option>
+                <option value="DJ and MC">DJ and MC</option>
+            </optgroup>
+            <optgroup label="People and delivery">
+                <option value="Tutor and Lessons">Tutor and Lessons</option>
+                <option value="Nanny and Caregiver">Nanny and Caregiver</option>
+                <option value="Moving and Delivery">Moving and Delivery</option>
+                <option value="Dispatch Rider">Dispatch Rider</option>
+                <option value="Home Nursing">Home Nursing</option>
+            </optgroup>
             <option value="Other">Other</option>
         </select>
 
@@ -2013,11 +2122,66 @@ if (adminSidebar && mobileMenuBtn) {
 
         <select id="serviceCategoryFilter">
             <option value="">All Categories</option>
-            <option value="Electrical">Electrical</option>
-            <option value="Plumbing">Plumbing</option>
-            <option value="Cleaning">Cleaning</option>
-            <option value="Carpentry">Carpentry</option>
-            <option value="Painting">Painting</option>
+            <optgroup label="Home and repairs">
+                <option value="Electrical">Electrical</option>
+                <option value="Plumbing">Plumbing</option>
+                <option value="Carpentry">Carpentry</option>
+                <option value="Painting">Painting</option>
+                <option value="Tiling">Tiling</option>
+                <option value="Welding">Welding</option>
+                <option value="Roofing">Roofing</option>
+                <option value="Bricklaying and Masonry">Bricklaying and Masonry</option>
+                <option value="POP and Ceiling">POP and Ceiling</option>
+                <option value="Aluminium and Glass">Aluminium and Glass</option>
+                <option value="Solar and Inverter">Solar and Inverter</option>
+                <option value="Generator Repair">Generator Repair</option>
+                <option value="CCTV and Security">CCTV and Security</option>
+                <option value="Borehole and Water">Borehole and Water</option>
+                <option value="Fumigation and Pest Control">Fumigation and Pest Control</option>
+                <option value="Interior Decoration">Interior Decoration</option>
+                <option value="Cleaning">Cleaning</option>
+                <option value="Laundry">Laundry</option>
+                <option value="Gardening and Landscaping">Gardening and Landscaping</option>
+            </optgroup>
+            <optgroup label="Vehicles">
+                <option value="Mechanics">Mechanics</option>
+                <option value="Auto Electrician">Auto Electrician</option>
+                <option value="Vulcanizer and Tyres">Vulcanizer and Tyres</option>
+                <option value="Car Wash">Car Wash</option>
+                <option value="Driver">Driver</option>
+                <option value="Towing">Towing</option>
+            </optgroup>
+            <optgroup label="Tech and electronics">
+                <option value="Phone Repair">Phone Repair</option>
+                <option value="Computer Repair">Computer Repair</option>
+                <option value="AC Technician">AC Technician</option>
+                <option value="Fridge and Appliance Repair">Fridge and Appliance Repair</option>
+                <option value="TV and Electronics Repair">TV and Electronics Repair</option>
+                <option value="Web and Graphic Design">Web and Graphic Design</option>
+                <option value="Photography and Video">Photography and Video</option>
+                <option value="Printing">Printing</option>
+            </optgroup>
+            <optgroup label="Fashion and beauty">
+                <option value="Tailoring and Fashion">Tailoring and Fashion</option>
+                <option value="Hair and Barber">Hair and Barber</option>
+                <option value="Makeup Artist">Makeup Artist</option>
+                <option value="Nails and Spa">Nails and Spa</option>
+                <option value="Shoe and Bag Repair">Shoe and Bag Repair</option>
+            </optgroup>
+            <optgroup label="Events and food">
+                <option value="Catering and Chef">Catering and Chef</option>
+                <option value="Baking and Cakes">Baking and Cakes</option>
+                <option value="Event Planning">Event Planning</option>
+                <option value="Event Decoration">Event Decoration</option>
+                <option value="DJ and MC">DJ and MC</option>
+            </optgroup>
+            <optgroup label="People and delivery">
+                <option value="Tutor and Lessons">Tutor and Lessons</option>
+                <option value="Nanny and Caregiver">Nanny and Caregiver</option>
+                <option value="Moving and Delivery">Moving and Delivery</option>
+                <option value="Dispatch Rider">Dispatch Rider</option>
+                <option value="Home Nursing">Home Nursing</option>
+            </optgroup>
             <option value="Other">Other</option>
         </select>
     </div>
@@ -2108,6 +2272,16 @@ if (adminSidebar && mobileMenuBtn) {
         <p>Loading services...</p>
     </div>
 
+    <div class="oq-reqbox">
+        <h3>📢 Need something done?</h3>
+        <p>Post a request. Providers near you get an alert and reply with a price. You choose who to chat with.</p>
+        <button type="button" class="btn btn-gold btn-full" data-open-requests="post">Post a request</button>
+        <div class="oq-reqbox-row">
+            <button type="button" class="btn btn-outline" data-open-requests="mine">My requests</button>
+            <button type="button" class="btn btn-outline" data-open-requests="board">Provider board</button>
+        </div>
+    </div>
+
     <div class="oq-findpro">
         <p>Can't find the provider you need?</p>
         <button type="button" class="btn btn-outline btn-full" data-find-provider>📨 Invite a provider to OQAVIRA</button>
@@ -2186,11 +2360,66 @@ if (adminSidebar && mobileMenuBtn) {
             <label for="serviceCategory">Category</label>
             <select id="serviceCategory" required>
                 <option value="">Choose category</option>
-                <option value="Electrical">Electrical</option>
-                <option value="Plumbing">Plumbing</option>
-                <option value="Cleaning">Cleaning</option>
-                <option value="Carpentry">Carpentry</option>
-                <option value="Painting">Painting</option>
+                <optgroup label="Home and repairs">
+                    <option value="Electrical">Electrical</option>
+                    <option value="Plumbing">Plumbing</option>
+                    <option value="Carpentry">Carpentry</option>
+                    <option value="Painting">Painting</option>
+                    <option value="Tiling">Tiling</option>
+                    <option value="Welding">Welding</option>
+                    <option value="Roofing">Roofing</option>
+                    <option value="Bricklaying and Masonry">Bricklaying and Masonry</option>
+                    <option value="POP and Ceiling">POP and Ceiling</option>
+                    <option value="Aluminium and Glass">Aluminium and Glass</option>
+                    <option value="Solar and Inverter">Solar and Inverter</option>
+                    <option value="Generator Repair">Generator Repair</option>
+                    <option value="CCTV and Security">CCTV and Security</option>
+                    <option value="Borehole and Water">Borehole and Water</option>
+                    <option value="Fumigation and Pest Control">Fumigation and Pest Control</option>
+                    <option value="Interior Decoration">Interior Decoration</option>
+                    <option value="Cleaning">Cleaning</option>
+                    <option value="Laundry">Laundry</option>
+                    <option value="Gardening and Landscaping">Gardening and Landscaping</option>
+                </optgroup>
+                <optgroup label="Vehicles">
+                    <option value="Mechanics">Mechanics</option>
+                    <option value="Auto Electrician">Auto Electrician</option>
+                    <option value="Vulcanizer and Tyres">Vulcanizer and Tyres</option>
+                    <option value="Car Wash">Car Wash</option>
+                    <option value="Driver">Driver</option>
+                    <option value="Towing">Towing</option>
+                </optgroup>
+                <optgroup label="Tech and electronics">
+                    <option value="Phone Repair">Phone Repair</option>
+                    <option value="Computer Repair">Computer Repair</option>
+                    <option value="AC Technician">AC Technician</option>
+                    <option value="Fridge and Appliance Repair">Fridge and Appliance Repair</option>
+                    <option value="TV and Electronics Repair">TV and Electronics Repair</option>
+                    <option value="Web and Graphic Design">Web and Graphic Design</option>
+                    <option value="Photography and Video">Photography and Video</option>
+                    <option value="Printing">Printing</option>
+                </optgroup>
+                <optgroup label="Fashion and beauty">
+                    <option value="Tailoring and Fashion">Tailoring and Fashion</option>
+                    <option value="Hair and Barber">Hair and Barber</option>
+                    <option value="Makeup Artist">Makeup Artist</option>
+                    <option value="Nails and Spa">Nails and Spa</option>
+                    <option value="Shoe and Bag Repair">Shoe and Bag Repair</option>
+                </optgroup>
+                <optgroup label="Events and food">
+                    <option value="Catering and Chef">Catering and Chef</option>
+                    <option value="Baking and Cakes">Baking and Cakes</option>
+                    <option value="Event Planning">Event Planning</option>
+                    <option value="Event Decoration">Event Decoration</option>
+                    <option value="DJ and MC">DJ and MC</option>
+                </optgroup>
+                <optgroup label="People and delivery">
+                    <option value="Tutor and Lessons">Tutor and Lessons</option>
+                    <option value="Nanny and Caregiver">Nanny and Caregiver</option>
+                    <option value="Moving and Delivery">Moving and Delivery</option>
+                    <option value="Dispatch Rider">Dispatch Rider</option>
+                    <option value="Home Nursing">Home Nursing</option>
+                </optgroup>
                 <option value="Other">Other</option>
             </select>
 

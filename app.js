@@ -14923,7 +14923,10 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
 
     const QH_CATEGORIES = [
         "Electrical", "Plumbing", "Cleaning", "Carpentry", "Painting",
-        "Mechanics", "Phone Repair", "AC Technician", "Other"
+        "Mechanics", "Phone Repair", "AC Technician", "Tiling", "Welding",
+        "Solar and Inverter", "Generator Repair", "Tailoring and Fashion",
+        "Hair and Barber", "Makeup Artist", "Catering and Chef", "Photography and Video",
+        "Moving and Delivery", "Tutor and Lessons", "Other"
     ];
 
     const NIGERIA_STATES = [
@@ -19461,7 +19464,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         review: "reviewed your service"
     };
 
-    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧", admin_alert: "🛡️", booking_new: "📅", booking_update: "✅", job_new_application: "📄", job_status: "💼", verification: "🛡️", reward: "💰" };
+    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧", admin_alert: "🛡️", booking_new: "📅", booking_update: "✅", job_new_application: "📄", job_status: "💼", verification: "🛡️", reward: "💰", request_new: "📢", request_reply: "💬", request_chosen: "🎉", request_removed: "🚫" };
 
     function openCommunity() {
 
@@ -19594,6 +19597,14 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                     return;
                 }
                 if (row.type === "booking_update") { T.close(); return; }
+
+                // request board alerts open the right tab
+                const RQ = { request_new: "board", request_reply: "mine", request_chosen: "replies", request_removed: "mine" };
+                if (RQ[row.type] && window.OqRequests) {
+                    T.close();
+                    setTimeout(function () { window.OqRequests.open(RQ[row.type]); }, 120);
+                    return;
+                }
 
                 if (row.type === "support" && window.OqSupport) {
                     T.close();
@@ -28706,4 +28717,391 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     }
     setInterval(addCard, 2500);
     window.OqDeleteSelf = { open: openPanel };
+})();
+
+
+/* =====================================================
+   OqRequests: the request board
+   A customer posts what they need. Providers with an approved service
+   in that category and state get an alert, reply with a message and a
+   price, and the customer chooses one and chats.
+   Needs oqavira-requests.sql. Without it the buttons explain what to run.
+===================================================== */
+(function () {
+    "use strict";
+    const sb = supabaseClient;
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+    function $(id) { return document.getElementById(id); }
+    function toast(m) { if (window.OqTools && window.OqTools.toast) window.OqTools.toast(m); else alert(m); }
+    function lsGet(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* fine */ } }
+    function isMissing(e) { return !!e && /PGRST202|42883|schema cache|Could not find|does not exist/i.test(String(e.code) + " " + String(e.message)); }
+    function nice(e, fallback) {
+        if (isMissing(e)) return "The request board is not switched on yet. Run oqavira-requests.sql in Supabase.";
+        const t = String((e && e.message) || "");
+        return /^OQAVIRA:/.test(t) ? t.replace(/^OQAVIRA:\s*/, "") : (fallback || "Something went wrong. Please try again.");
+    }
+    function ago(iso) {
+        const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+        if (s < 90) return "just now";
+        if (s < 3600) return Math.round(s / 60) + " min ago";
+        if (s < 86400) return Math.round(s / 3600) + " h ago";
+        return Math.round(s / 86400) + " d ago";
+    }
+    function left(iso) {
+        const s = (new Date(iso).getTime() - Date.now()) / 1000;
+        if (s <= 0) return "ended";
+        if (s < 3600) return "less than 1 hour left";
+        if (s < 86400) return Math.round(s / 3600) + " h left";
+        const d = Math.round(s / 86400);
+        return d + (d === 1 ? " day left" : " days left");
+    }
+    function place(r) { return (r.city ? r.city + ", " : "") + r.state; }
+    async function me() {
+        try { const r = await sb.auth.getSession(); return (r.data && r.data.session && r.data.session.user) || null; } catch (e) { return null; }
+    }
+
+    const TABS = [
+        { id: "post", label: "📢 Post" },
+        { id: "mine", label: "My requests" },
+        { id: "board", label: "Board" },
+        { id: "replies", label: "My replies" }
+    ];
+    const STATUS_TEXT = { open: "Open", closed: "Closed", expired: "Ended" };
+    const OUTCOME_TEXT = { open: "Waiting", chosen: "🎉 You were chosen", not_chosen: "Customer chose someone else", closed: "Closed", expired: "Ended", removed: "Removed" };
+
+    let panel = null, bodyEl = null, tabsEl = null, tab = "post", focusId = null, admin = null;
+
+    function close() { if (panel) { panel.remove(); panel = null; bodyEl = null; document.body.classList.remove("oq-inv-lock"); } }
+
+    async function isAdmin() {
+        if (admin !== null) return admin;
+        try { const r = await sb.rpc("is_admin"); admin = !r.error && r.data === true; } catch (e) { admin = false; }
+        return admin;
+    }
+
+    function optionsFrom(selectId, fallback) {
+        const src = $(selectId), out = [];
+        if (src) Array.prototype.forEach.call(src.options, function (o) { if (o.value) out.push({ value: o.value, label: o.textContent.trim() }); });
+        return out.length ? out : fallback.map(function (v) { return { value: v, label: v }; });
+    }
+
+    function setTab(t) {
+        tab = t;
+        Array.prototype.forEach.call(tabsEl.children, function (b) { b.classList.toggle("on", b.dataset.tab === t); });
+        render();
+    }
+
+    async function open(which, id) {
+        const user = await me();
+        if (!user) { toast("Please log in first to use requests."); return; }
+        close();
+        tab = TABS.some(function (t) { return t.id === which; }) ? which : "post";
+        focusId = id || null;
+
+        panel = mk("div", "oq-inv-ov oq-rq-ov");
+        const card = mk("div", "oq-inv-card oq-rq-card-wrap");
+        const head = mk("div", "oq-inv-head");
+        const x = mk("button", "oq-inv-close", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close");
+        x.addEventListener("click", close);
+        head.append(mk("h2", "", "📢 Requests"), x);
+        card.append(head);
+        card.append(mk("p", "oq-inv-intro", "Tell providers what you need and let them come to you. Providers: find customers who need your service."));
+
+        tabsEl = mk("div", "oq-rq-tabs");
+        TABS.forEach(function (t) {
+            const b = mk("button", "oq-rq-tab", t.label); b.type = "button"; b.dataset.tab = t.id;
+            b.addEventListener("click", function () { focusId = null; setTab(t.id); });
+            tabsEl.append(b);
+        });
+        bodyEl = mk("div", "oq-rq-body");
+        card.append(tabsEl, bodyEl);
+        panel.append(card);
+        panel.addEventListener("click", function (e) { if (e.target === panel) close(); });
+        document.body.append(panel);
+        document.body.classList.add("oq-inv-lock");
+        setTab(tab);
+    }
+
+    function render() {
+        if (!bodyEl) return;
+        bodyEl.replaceChildren(mk("p", "oq-rq-note", "Loading…"));
+        if (tab === "post") drawPost();
+        else if (tab === "mine") drawMine();
+        else if (tab === "board") drawBoard();
+        else drawReplies();
+    }
+
+    function empty(text) { return mk("p", "oq-rq-empty", text); }
+
+    /* ---------- 1) post a request ---------- */
+    function drawPost() {
+        const f = mk("div", "oq-rq-form");
+        function row(label, node) { const w = mk("div", "oq-fp-field"); w.append(mk("label", "", label), node); f.append(w); return node; }
+
+        const cat = mk("select", "oq-inv-in");
+        cat.append(new Option("Choose a category", ""));
+        const srcCat = $("serviceCategory");
+        if (srcCat && srcCat.children.length > 1) {
+            Array.prototype.forEach.call(srcCat.children, function (c) { if (c.tagName === "OPTGROUP" || (c.tagName === "OPTION" && c.value)) cat.append(c.cloneNode(true)); });
+        } else {
+            ["Electrical", "Plumbing", "Cleaning", "Carpentry", "Painting", "Other"].forEach(function (v) { cat.append(new Option(v, v)); });
+        }
+        const pre = $("serviceCategoryFilter") && $("serviceCategoryFilter").value;
+        if (pre) cat.value = pre;
+        row("What kind of service?", cat);
+
+        const title = mk("input", "oq-inv-in"); title.type = "text"; title.maxLength = 80; title.placeholder = "e.g. Need an electrician today";
+        const search = $("serviceSearch") && $("serviceSearch").value.trim();
+        if (search) title.value = search.slice(0, 80);
+        row("What do you need? (short)", title);
+
+        const det = mk("textarea", "oq-inv-in"); det.rows = 4; det.maxLength = 500; det.placeholder = "Tell providers more: what is wrong, when you need them, anything they should bring.";
+        row("Details (optional)", det);
+
+        const st = mk("select", "oq-inv-in");
+        st.append(new Option("Choose your state", ""));
+        optionsFrom("locationState", ["Kaduna", "Lagos", "Kano", "FCT"]).forEach(function (o) { st.append(new Option(o.label, o.value.replace(/^Federal Capital Territory \(FCT\)$/, "FCT"))); });
+        st.value = (($("locationState") && $("locationState").value) || lsGet("oqReqState") || "");
+        if (st.value === "" ) { const saved = lsGet("oqReqState"); if (saved) st.value = saved; }
+        row("State", st);
+
+        const city = mk("input", "oq-inv-in"); city.type = "text"; city.maxLength = 60; city.placeholder = "e.g. Barnawa, Kawo, Jos";
+        city.value = ($("locationArea") && $("locationArea").value.trim().slice(0, 60)) || lsGet("oqReqCity");
+        row("City or area", city);
+
+        const bud = mk("input", "oq-inv-in"); bud.type = "text"; bud.maxLength = 40; bud.placeholder = "e.g. ₦5,000 to ₦10,000";
+        row("Your budget (optional)", bud);
+
+        const msg = mk("small", "oq-fp-hint", "Providers with an approved service in this category and state get an alert. Your phone number is never shown. You choose who to chat with. You can post one request every 24 hours, and it stays open for 7 days.");
+        const go = mk("button", "btn btn-gold btn-full", "Post my request"); go.type = "button";
+        const err = mk("p", "oq-rq-err hidden");
+        f.append(msg, err, go);
+
+        go.addEventListener("click", async function () {
+            err.classList.add("hidden");
+            if (!cat.value) { err.textContent = "Please choose a category."; err.classList.remove("hidden"); return; }
+            if (title.value.trim().length < 5) { err.textContent = "Please say what you need in a few words."; err.classList.remove("hidden"); return; }
+            if (!st.value) { err.textContent = "Please choose your state."; err.classList.remove("hidden"); return; }
+            go.disabled = true; go.textContent = "Posting…";
+            try {
+                const r = await sb.rpc("post_request", {
+                    p_category: cat.value, p_title: title.value.trim(), p_details: det.value.trim(),
+                    p_state: st.value, p_city: city.value.trim(), p_budget: bud.value.trim()
+                });
+                if (r.error) throw r.error;
+                lsSet("oqReqState", st.value); lsSet("oqReqCity", city.value.trim());
+                toast("Request posted. Providers are being alerted.");
+                focusId = r.data;
+                setTab("mine");
+            } catch (e) {
+                go.disabled = false; go.textContent = "Post my request";
+                err.textContent = nice(e); err.classList.remove("hidden");
+            }
+        });
+        bodyEl.replaceChildren(f);
+    }
+
+    /* ---------- 2) my requests (customer) ---------- */
+    async function drawMine() {
+        const r = await sb.rpc("my_requests");
+        if (!bodyEl || tab !== "mine") return;
+        if (r.error) { bodyEl.replaceChildren(empty(nice(r.error, "Could not load your requests."))); return; }
+        const rows = r.data || [];
+        if (!rows.length) { bodyEl.replaceChildren(empty("You have not posted a request yet. Tap Post to ask for the service you need.")); return; }
+        const list = mk("div", "oq-rq-list");
+        rows.forEach(function (q) {
+            const card = mk("div", "oq-rq-card");
+            const top = mk("div", "oq-rq-top");
+            top.append(mk("span", "oq-rq-chip", q.category), mk("span", "oq-rq-st " + q.status, STATUS_TEXT[q.status] || q.status));
+            card.append(top, mk("h4", "oq-rq-title", q.title));
+            card.append(mk("p", "oq-rq-meta", "📍 " + place(q) + " · " + ago(q.created_at) + (q.status === "open" ? " · " + left(q.expires_at) : "")));
+            card.append(mk("p", "oq-rq-meta", "💬 " + q.reply_count + (Number(q.reply_count) === 1 ? " reply" : " replies") + (q.chosen_provider_name ? " · Chosen: " + q.chosen_provider_name : "")));
+            const more = mk("div", "oq-rq-more hidden");
+            const btn = mk("button", "btn btn-outline btn-full", Number(q.reply_count) ? "View replies" : "Details"); btn.type = "button";
+            let loaded = false;
+            btn.addEventListener("click", function () {
+                more.classList.toggle("hidden");
+                if (!loaded) { loaded = true; drawRequestDetail(more, q); }
+            });
+            card.append(btn, more);
+            list.append(card);
+            if (focusId && focusId === q.id) { setTimeout(function () { btn.click(); card.scrollIntoView({ block: "nearest" }); }, 30); }
+        });
+        bodyEl.replaceChildren(list);
+    }
+
+    async function drawRequestDetail(box, q) {
+        box.replaceChildren(mk("p", "oq-rq-note", "Loading…"));
+        const parts = [];
+        if (q.details) parts.push(mk("p", "oq-rq-details", q.details));
+        if (q.budget) parts.push(mk("p", "oq-rq-meta", "💰 Budget: " + q.budget));
+        const r = await sb.rpc("request_replies_for", { p_request: q.id });
+        if (r.error) { box.replaceChildren(...parts, empty(nice(r.error, "Could not load replies."))); return; }
+        const reps = r.data || [];
+        if (!reps.length) parts.push(empty(q.status === "open" ? "No replies yet. Providers have been alerted. Check back soon." : "There were no replies."));
+        reps.forEach(function (p) {
+            const row = mk("div", "oq-rq-reply" + (p.is_chosen ? " chosen" : ""));
+            const who = mk("div", "oq-rq-who");
+            const av = mk("div", "oq-rq-av");
+            if (p.avatar) { const im = mk("img"); im.src = p.avatar; im.alt = ""; im.loading = "lazy"; av.append(im); }
+            else av.textContent = (p.provider_name || "?").trim().charAt(0).toUpperCase();
+            const nm = mk("div", "oq-rq-nm");
+            nm.append(mk("strong", "", p.provider_name), mk("small", "", ago(p.created_at)));
+            who.append(av, nm);
+            if (p.price) who.append(mk("span", "oq-rq-price", p.price));
+            row.append(who, mk("p", "oq-rq-msg", p.message));
+            if (p.is_chosen) row.append(mk("p", "oq-rq-picked", "✅ You chose this provider"));
+
+            const acts = mk("div", "oq-rq-acts");
+            const view = mk("button", "btn btn-outline", "Profile"); view.type = "button";
+            view.addEventListener("click", function () { close(); if (typeof window.oqOpenProfile === "function") window.oqOpenProfile(p.provider_id, p.provider_name); });
+            const chat = mk("button", "btn btn-gold", "💬 Message"); chat.type = "button";
+            chat.addEventListener("click", function () { close(); if (typeof window.oqMessageUser === "function") window.oqMessageUser(p.provider_id, p.provider_name); });
+            acts.append(view, chat);
+            if (q.status === "open") {
+                const pick = mk("button", "btn btn-outline", "✅ Choose"); pick.type = "button";
+                pick.addEventListener("click", async function () {
+                    if (!confirm("Choose " + p.provider_name + "? This closes your request. You can message them next.")) return;
+                    pick.disabled = true;
+                    const c = await sb.rpc("choose_reply", { p_reply: p.reply_id });
+                    if (c.error) { pick.disabled = false; toast(nice(c.error)); return; }
+                    toast(p.provider_name + " was told you chose them.");
+                    focusId = q.id; render();
+                });
+                acts.append(pick);
+            }
+            row.append(acts);
+            if (typeof window.oqPersonTools === "function") {
+                const tg = mk("button", "oq-rq-linkbtn", "Block or report"); tg.type = "button";
+                const holder = mk("div", "hidden");
+                tg.addEventListener("click", function () {
+                    if (!holder.firstChild) holder.append(window.oqPersonTools(p.provider_id, p.provider_name));
+                    holder.classList.toggle("hidden");
+                });
+                row.append(tg, holder);
+            }
+            parts.push(row);
+        });
+        if (q.status === "open") {
+            const end = mk("button", "btn btn-outline btn-full", "Close this request"); end.type = "button";
+            end.addEventListener("click", async function () {
+                if (!confirm("Close this request? Providers will no longer be able to reply.")) return;
+                const c = await sb.rpc("close_request", { p_request: q.id });
+                if (c.error) { toast(nice(c.error)); return; }
+                toast("Request closed."); render();
+            });
+            parts.push(end);
+        }
+        box.replaceChildren(...parts);
+    }
+
+    /* ---------- 3) the board (providers) ---------- */
+    async function drawBoard() {
+        const r = await sb.rpc("request_board");
+        if (!bodyEl || tab !== "board") return;
+        if (r.error) { bodyEl.replaceChildren(empty(nice(r.error, "Could not load the board."))); return; }
+        const rows = r.data || [];
+        const adm = rows.some(function (q) { return !q.can_reply; }) ? await isAdmin() : false;
+        if (!rows.length) {
+            bodyEl.replaceChildren(empty("No open requests for your services right now. When a customer needs something you offer in your state, you get an alert and it shows here. Only providers with an approved service can see the board."));
+            return;
+        }
+        const list = mk("div", "oq-rq-list");
+        rows.forEach(function (q) {
+            const card = mk("div", "oq-rq-card");
+            const top = mk("div", "oq-rq-top");
+            top.append(mk("span", "oq-rq-chip", q.category));
+            if (q.near_me) top.append(mk("span", "oq-rq-near", "Near you"));
+            card.append(top, mk("h4", "oq-rq-title", q.title));
+            card.append(mk("p", "oq-rq-meta", "📍 " + place(q) + " · " + q.customer_name + " · " + ago(q.created_at) + " · " + left(q.expires_at)));
+            if (q.budget) card.append(mk("p", "oq-rq-meta", "💰 Budget: " + q.budget));
+            if (q.details) card.append(mk("p", "oq-rq-details", q.details));
+            card.append(mk("p", "oq-rq-meta", "💬 " + q.reply_count + (Number(q.reply_count) === 1 ? " reply so far" : " replies so far")));
+
+            const acts = mk("div", "oq-rq-acts");
+            if (q.i_replied) acts.append(mk("span", "oq-rq-done", "✓ You replied"));
+            else if (q.can_reply) {
+                const form = mk("div", "oq-rq-replyform hidden");
+                const m = mk("textarea", "oq-inv-in"); m.rows = 3; m.maxLength = 300; m.placeholder = "Hello! I can help. I can come today…";
+                const pr = mk("input", "oq-inv-in"); pr.type = "text"; pr.maxLength = 40; pr.placeholder = "Your price (optional), e.g. ₦6,000";
+                const err = mk("p", "oq-rq-err hidden");
+                const send = mk("button", "btn btn-gold btn-full", "Send reply"); send.type = "button";
+                form.append(m, pr, err, send);
+                const open = mk("button", "btn btn-gold", "Reply"); open.type = "button";
+                open.addEventListener("click", function () { form.classList.toggle("hidden"); if (!form.classList.contains("hidden")) m.focus(); });
+                send.addEventListener("click", async function () {
+                    err.classList.add("hidden");
+                    if (m.value.trim().length < 3) { err.textContent = "Please write a short message to the customer."; err.classList.remove("hidden"); return; }
+                    send.disabled = true; send.textContent = "Sending…";
+                    const s = await sb.rpc("reply_to_request", { p_request: q.id, p_message: m.value.trim(), p_price: pr.value.trim() });
+                    if (s.error) { send.disabled = false; send.textContent = "Send reply"; err.textContent = nice(s.error); err.classList.remove("hidden"); return; }
+                    toast("Reply sent. The customer was told.");
+                    render();
+                });
+                acts.append(open);
+                card.append(acts, form);
+            }
+            if (!card.contains(acts)) card.append(acts);
+
+            const rep = mk("button", "oq-rq-linkbtn", "Report this request"); rep.type = "button";
+            rep.addEventListener("click", async function () {
+                if (typeof askReportReason !== "function") return;
+                REPORT_TYPE_NAMES.request = "request";
+                const picked = await askReportReason("request");
+                if (!picked) return;
+                const x = await sb.rpc("report_request", { p_request: q.id, p_reason: picked.reason, p_details: picked.details || null });
+                toast(x.error ? nice(x.error, "Could not send the report.") : (x.data === false ? "You already reported this." : "Thanks. Our admins will review it."));
+            });
+            card.append(rep);
+
+            if (adm) {
+                const rm = mk("button", "oq-rq-linkbtn danger", "Admin: remove this request"); rm.type = "button";
+                rm.addEventListener("click", async function () {
+                    const why = typeof askAdminReason === "function"
+                        ? await askAdminReason({ title: "Remove this request", message: "The customer will be told it was removed.", confirmText: "Remove", danger: true, placeholder: "Reason", quick: ["Spam", "Not a real service", "Unsafe or offensive"] })
+                        : prompt("Reason for removing:");
+                    if (why === null || why === undefined) return;
+                    const x = await sb.rpc("admin_remove_request", { p_request: q.id, p_reason: why });
+                    if (x.error) { toast(nice(x.error)); return; }
+                    toast("Request removed."); render();
+                });
+                card.append(rm);
+            }
+            list.append(card);
+        });
+        bodyEl.replaceChildren(list);
+    }
+
+    /* ---------- 4) my replies (providers) ---------- */
+    async function drawReplies() {
+        const r = await sb.rpc("my_replies");
+        if (!bodyEl || tab !== "replies") return;
+        if (r.error) { bodyEl.replaceChildren(empty(nice(r.error, "Could not load your replies."))); return; }
+        const rows = r.data || [];
+        if (!rows.length) { bodyEl.replaceChildren(empty("You have not replied to any request yet. Open the Board to see customers who need your service.")); return; }
+        const list = mk("div", "oq-rq-list");
+        rows.forEach(function (x) {
+            const card = mk("div", "oq-rq-card");
+            const top = mk("div", "oq-rq-top");
+            top.append(mk("span", "oq-rq-chip", x.category), mk("span", "oq-rq-out " + x.outcome, OUTCOME_TEXT[x.outcome] || x.outcome));
+            card.append(top, mk("h4", "oq-rq-title", x.title));
+            card.append(mk("p", "oq-rq-meta", "📍 " + place(x) + " · you replied " + ago(x.created_at) + (x.price ? " · " + x.price : "")));
+            card.append(mk("p", "oq-rq-msg", "“" + x.message + "”"));
+            if (x.outcome === "chosen" && x.customer_id) {
+                const chat = mk("button", "btn btn-gold btn-full", "💬 Message " + x.customer_name); chat.type = "button";
+                chat.addEventListener("click", function () { close(); if (typeof window.oqMessageUser === "function") window.oqMessageUser(x.customer_id, x.customer_name); });
+                card.append(chat);
+            }
+            list.append(card);
+        });
+        bodyEl.replaceChildren(list);
+    }
+
+    document.addEventListener("click", function (e) {
+        const t = e.target && e.target.closest && e.target.closest("[data-open-requests]");
+        if (t) { e.preventDefault(); open(t.getAttribute("data-open-requests") || "post"); }
+    });
+
+    window.OqRequests = { open: open, close: close };
 })();

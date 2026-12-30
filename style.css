@@ -10216,6 +10216,54 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.98)
 
 .oq-rw-paused { background: #fff3cc; color: #7a5a00; border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-weight: 600; }
 
+
+
+
+/* request board */
+.oq-reqbox { margin: 22px 0 14px; padding: 16px; border: 1px solid #f0dca0; border-radius: 14px; background: #fffaf0; }
+.oq-reqbox h3 { margin: 0 0 6px; color: #0b1f3a; font-size: 1.1rem; }
+.oq-reqbox p { margin: 0 0 12px; color: #4a5565; font-size: .95rem; line-height: 1.45; }
+.oq-reqbox-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.oq-rq-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 4px 0 12px; background: #eef1f6; padding: 4px; border-radius: 12px; }
+.oq-rq-tab { border: 0; background: transparent; padding: 9px 2px; border-radius: 9px; font-size: .8rem; font-weight: 600; color: #34465f; cursor: pointer; }
+.oq-rq-tab.on { background: #0b1f3a; color: #fff; }
+.oq-rq-note, .oq-rq-empty { color: #5b6b82; font-size: .95rem; line-height: 1.5; margin: 12px 0; text-align: center; }
+.oq-rq-err { color: #c0392b; font-weight: 600; margin: 4px 0; }
+.oq-rq-form .oq-inv-in { margin: 0; }
+.oq-rq-list { display: grid; gap: 10px; }
+.oq-rq-card { border: 1px solid #e3e9f2; border-radius: 14px; padding: 12px; background: #fff; overflow-wrap: anywhere; }
+.oq-rq-top { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+.oq-rq-chip { font-size: .76rem; padding: 3px 9px; border-radius: 99px; background: #eef2f8; color: #34465f; font-weight: 600; }
+.oq-rq-near { font-size: .76rem; padding: 3px 9px; border-radius: 99px; background: #dff5e6; color: #1a7f3c; font-weight: 600; }
+.oq-rq-st, .oq-rq-out { font-size: .76rem; padding: 3px 9px; border-radius: 99px; background: #eef2f8; color: #34465f; margin-left: auto; }
+.oq-rq-st.open, .oq-rq-out.open { background: #fff3cc; color: #7a5a00; }
+.oq-rq-out.chosen { background: #dff5e6; color: #1a7f3c; font-weight: 700; }
+.oq-rq-out.removed { background: #fde4e1; color: #c0392b; }
+.oq-rq-title { margin: 2px 0 4px; font-size: 1.02rem; color: #0b1f3a; }
+.oq-rq-meta { margin: 2px 0; font-size: .85rem; color: #5b6b82; }
+.oq-rq-details { margin: 6px 0; font-size: .93rem; color: #2b3647; line-height: 1.45; white-space: pre-wrap; }
+.oq-rq-more { margin-top: 10px; display: grid; gap: 10px; }
+.oq-rq-more.hidden, .oq-rq-replyform.hidden { display: none; }
+.oq-rq-replyform { display: grid; gap: 8px; margin-top: 10px; }
+.oq-rq-replyform .oq-inv-in { margin: 0; }
+.oq-rq-reply { border: 1px solid #e3e9f2; border-radius: 12px; padding: 10px; background: #fafbfd; }
+.oq-rq-reply.chosen { border-color: #b7e4c3; background: #f1fbf4; }
+.oq-rq-who { display: flex; align-items: center; gap: 10px; }
+.oq-rq-av { width: 38px; height: 38px; border-radius: 50%; background: #0b1f3a; color: #d4a017; display: flex; align-items: center; justify-content: center; font-weight: 700; overflow: hidden; flex: none; }
+.oq-rq-av img { width: 100%; height: 100%; object-fit: cover; }
+.oq-rq-nm { display: grid; min-width: 0; }
+.oq-rq-nm small { color: #718096; }
+.oq-rq-price { margin-left: auto; font-weight: 700; color: #7a5a00; background: #fff3cc; padding: 3px 9px; border-radius: 99px; font-size: .85rem; }
+.oq-rq-msg { margin: 8px 0; font-size: .93rem; color: #2b3647; line-height: 1.45; }
+.oq-rq-picked { margin: 4px 0; font-weight: 700; color: #1a7f3c; }
+.oq-rq-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.oq-rq-acts .btn { flex: 1 1 auto; }
+.oq-rq-done { font-weight: 700; color: #1a7f3c; }
+.oq-rq-linkbtn { background: none; border: 0; padding: 8px 0 0; color: #5b6b82; font-size: .82rem; text-decoration: underline; cursor: pointer; text-align: left; }
+.oq-rq-linkbtn.danger { color: #c0392b; display: block; }
+.oq-rq-card .oq-rq-linkbtn { display: block; }
+.oq-rq-card-wrap { min-height: 60vh; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
@@ -10911,4 +10959,33 @@ html[data-theme="navy"] .oq-del-list{color:#e8eef7}
 html[data-theme="navy"] .oq-del-open{color:#ff8f8f}
 html[data-theme="navy"] .oq-inv-card .oq-inv-in{background:#10294a;color:#e8eef7}
 html[data-theme="navy"] .oq-rw-paused{background:rgba(212,160,23,.14);color:#edbd45}
+html[data-theme="navy"] .oq-reqbox{background:#0c2342;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-reqbox h3{color:#e8eef7}
+html[data-theme="navy"] .oq-reqbox p{color:#a9b9cf}
+html[data-theme="navy"] .oq-rq-tabs{background:#16365f}
+html[data-theme="navy"] .oq-rq-tab{color:#e8eef7}
+html[data-theme="navy"] .oq-rq-note{color:#a9b9cf}
+html[data-theme="navy"] .oq-rq-empty{color:#a9b9cf}
+html[data-theme="navy"] .oq-rq-err{color:#ff8f8f}
+html[data-theme="navy"] .oq-rq-card{background:#10294a;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-rq-chip{background:#16365f;color:#e8eef7}
+html[data-theme="navy"] .oq-rq-near{background:rgba(22,134,83,.2);color:#5fd29a}
+html[data-theme="navy"] .oq-rq-st{background:#16365f;color:#e8eef7}
+html[data-theme="navy"] .oq-rq-out{background:#16365f;color:#e8eef7}
+html[data-theme="navy"] .oq-rq-st.open{background:rgba(212,160,23,.14);color:#edbd45}
+html[data-theme="navy"] .oq-rq-out.open{background:rgba(212,160,23,.14);color:#edbd45}
+html[data-theme="navy"] .oq-rq-out.chosen{background:rgba(22,134,83,.2);color:#5fd29a}
+html[data-theme="navy"] .oq-rq-out.removed{background:rgba(216,59,59,.16);color:#ff8f8f}
+html[data-theme="navy"] .oq-rq-title{color:#e8eef7}
+html[data-theme="navy"] .oq-rq-meta{color:#a9b9cf}
+html[data-theme="navy"] .oq-rq-details{color:#e8eef7}
+html[data-theme="navy"] .oq-rq-reply{background:#0c2342;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-rq-reply.chosen{background:rgba(22,134,83,.2)}
+html[data-theme="navy"] .oq-rq-nm small{color:#a9b9cf}
+html[data-theme="navy"] .oq-rq-price{background:rgba(212,160,23,.14);color:#edbd45}
+html[data-theme="navy"] .oq-rq-msg{color:#e8eef7}
+html[data-theme="navy"] .oq-rq-picked{color:#5fd29a}
+html[data-theme="navy"] .oq-rq-done{color:#5fd29a}
+html[data-theme="navy"] .oq-rq-linkbtn{color:#a9b9cf}
+html[data-theme="navy"] .oq-rq-linkbtn.danger{color:#ff8f8f}
 /* <<< OQ THEME NAVY <<< */
