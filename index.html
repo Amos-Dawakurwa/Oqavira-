@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -10,6 +11,7 @@
 
     <meta name="theme-color" content="#0b1f3a">
     <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
     <title>OQAVIRA | Connecting People. Creating Opportunities.</title>
@@ -322,20 +324,11 @@
                                 >
                             </div>
                         </div>
-                        <div class="form-group">
-    <label for="registerUsername">Username</label>
-    <input
-        type="text"
-        id="registerUsername"
-        name="username"
-        placeholder="Choose a unique username"
-        minlength="3"
-        maxlength="20"
-        pattern="[A-Za-z0-9_]+"
-        autocomplete="username"
-        required
-    >
-    <small>3–20 characters. Letters, numbers and underscores only.</small>
+                        <div class="form-group oq-username-auto">
+    <label>Your username</label>
+    <input type="hidden" id="registerUsername" name="username" autocomplete="username">
+    <div class="oq-username-box"><strong id="registerUsernamePreview">Type your first and last name</strong></div>
+    <small>We make it from your name. If someone already has it, we add a number.</small>
 </div>
 
                         <div class="form-group">
@@ -1118,6 +1111,7 @@
 
             <span class="admin-nav-group adm-super-only hidden">Platform</span>
             <a href="#adminSettings" class="admin-nav-link adm-super-only hidden">⚙️ Platform Settings</a>
+            <a href="#adminRewards" class="admin-nav-link adm-super-only hidden">💰 Invite rewards</a>
             <button type="button" class="admin-nav-tool adm-super-only hidden" data-admin-tool="activity">🕑 Admin activity</button>
             <button type="button" class="admin-nav-tool adm-super-only hidden" data-admin-tool="export">⬇️ Export data</button>
         </nav>
@@ -1145,6 +1139,7 @@ document.addEventListener("DOMContentLoaded", function () {
         "adminProducts",
         "adminListings",
         "adminSettings",
+        "adminRewards",
         "adminSupport",
         "adminReports",
         "adminAudit",
@@ -1792,6 +1787,26 @@ if (adminSidebar && mobileMenuBtn) {
 </div>
 <!-- END PLATFORM SETTINGS -->
 
+<!-- INVITE REWARDS (super admin only) -->
+<div class="admin-section-heading adm-super-only hidden" id="adminRewards">
+    <div>
+        <h2>Invite rewards</h2>
+        <p>Pay people who bring real, finished sign-ups. Approve each reward, send the money from your bank, then mark it paid.</p>
+    </div>
+    <span class="admin-section-label">SUPER ADMIN</span>
+</div>
+
+<div class="admin-panel adm-super-only adm-super-panel hidden" id="adminRewardsPanel">
+    <div class="admin-panel-header">
+        <div>
+            <h3>Rewards and payouts</h3>
+            <p>Money steps need the super admin. Every approval and payment is recorded in the Audit Log.</p>
+        </div>
+    </div>
+    <div id="adminRewardsBody"><p>Open this page to load.</p></div>
+</div>
+<!-- END INVITE REWARDS -->
+
         <footer class="admin-footer">
             <p>© 2026 OQAVIRA. Admin Control Center.</p>
             <p>Connecting People. Creating Opportunities.</p>
@@ -2091,6 +2106,11 @@ if (adminSidebar && mobileMenuBtn) {
     <!-- SERVICE LISTINGS -->
     <div id="servicesList" class="services-list">
         <p>Loading services...</p>
+    </div>
+
+    <div class="oq-findpro">
+        <p>Can't find the provider you need?</p>
+        <button type="button" class="btn btn-outline btn-full" data-find-provider>📨 Invite a provider to OQAVIRA</button>
     </div>
     
     
@@ -3255,7 +3275,7 @@ if (adminSidebar && mobileMenuBtn) {
 
     <div class="help-centre-content legal-content">
 
-        <p><strong>Effective date:</strong> [Insert date before publication]</p>
+        <p><strong>Effective date:</strong> 30 December 2026</p>
 
         <h2>1. About OQAVIRA</h2>
         <p>
@@ -3271,6 +3291,7 @@ if (adminSidebar && mobileMenuBtn) {
 
         <h2>3. User Accounts</h2>
         <ul>
+            <li>You must be at least 18 years old to create an account.</li>
             <li>Provide accurate and current registration information.</li>
             <li>Keep your login details and recovery phrase secure.</li>
             <li>Do not impersonate another person or organisation.</li>
@@ -3307,7 +3328,46 @@ if (adminSidebar && mobileMenuBtn) {
             payment providers under their own terms and policies.
         </p>
 
-        <h2>8. Prohibited Activities</h2>
+        <h2>8. Invite Rewards</h2>
+        <p>
+            OQAVIRA may offer a rewards programme that pays people who invite
+            friends to the platform. These rules apply to it.
+        </p>
+        <ul>
+            <li><strong>Optional and changeable.</strong> The programme can be
+                changed, paused or ended at any time. The reward amount, minimum
+                payout, monthly budget and limits are shown in the app and may
+                change for future invites.</li>
+            <li><strong>What earns a reward.</strong> A reward is possible only
+                when a new, real person joins with your invite link and
+                completes ALL of these: confirms their email, adds a profile
+                photo, writes a bio, saves a phone number and has at least one
+                service approved by OQAVIRA.</li>
+            <li><strong>Review.</strong> Each reward is reviewed by OQAVIRA after
+                a waiting period. Approval is not guaranteed, and OQAVIRA's
+                decision is final.</li>
+            <li><strong>One level only.</strong> Rewards are for friends you
+                invited yourself. There are no rewards for people invited by
+                your friends.</li>
+            <li><strong>Limits.</strong> Rewards are limited by a monthly budget
+                and a monthly limit per person. When a limit is reached, new
+                rewards may wait until the next month or may not be given.</li>
+            <li><strong>Payment.</strong> Approved rewards are paid by bank
+                transfer once your approved total reaches the minimum payout.
+                Pay-outs go only to a bank account in your own name. You are
+                responsible for giving correct bank details, and OQAVIRA is
+                not responsible for a transfer sent to details you provided.</li>
+            <li><strong>Not allowed.</strong> Creating fake or duplicate
+                accounts, inviting yourself, paying or pressuring people to join,
+                spamming, or making false claims about earnings. Rewards linked
+                to this behaviour will be cancelled, and the accounts involved
+                may be restricted or removed.</li>
+            <li><strong>No guarantee of income.</strong> Rewards are not a
+                salary, a job or a promise of earnings. You are responsible for
+                any tax that applies to money you receive.</li>
+        </ul>
+
+        <h2>9. Prohibited Activities</h2>
         <ul>
             <li>Fraud, scams and misleading advertisements.</li>
             <li>Fake job vacancies or fraudulent service listings.</li>
@@ -3316,48 +3376,58 @@ if (adminSidebar && mobileMenuBtn) {
             <li>Misusing another person's personal information.</li>
         </ul>
 
-        <h2>9. Account Restrictions</h2>
+        <h2>10. Account Restrictions</h2>
         <p>
             OQAVIRA may restrict, suspend or terminate access where there
             are reasonable grounds to believe that an account violates
             these Terms or creates a safety, security or legal risk.
         </p>
 
-        <h2>10. Platform Availability</h2>
+        <h2>11. Platform Availability</h2>
         <p>
             We aim to keep OQAVIRA available and functioning, but uninterrupted
             access cannot be guaranteed. Features may be updated, changed
             or temporarily unavailable.
         </p>
 
-        <h2>11. Third-Party Services</h2>
+        <h2>12. Third-Party Services</h2>
         <p>
             OQAVIRA may connect with third-party services. Their services
             are subject to their own terms and privacy policies.
         </p>
 
-        <h2>12. Limitation of Responsibility</h2>
+        <h2>13. Limitation of Responsibility</h2>
         <p>
             Nothing in these Terms excludes or limits any responsibility
             that cannot lawfully be excluded under applicable law.
-            The platform's specific responsibilities and limitations
-            must be reviewed before publication.
+            OQAVIRA is a platform that helps people find each other. We are
+            not a party to any agreement, booking, job or payment between
+            users, and we do not guarantee the quality, safety or legality
+            of any service, job or business listed. A verification badge
+            means an administrator checked certain documents. It is not a
+            guarantee. To the extent the law allows, OQAVIRA is not
+            responsible for losses that result from dealings between users.
+            Please take sensible care, and never send money to someone you
+            have not checked.
+        </p>
+        <p>
+            You can delete your own account at any time from My Profile.
         </p>
 
-        <h2>13. Changes to These Terms</h2>
+        <h2>14. Changes to These Terms</h2>
         <p>
             Updated Terms may be published on this page. Where required,
             users will be notified of significant changes.
         </p>
 
-        <h2>14. Applicable Law</h2>
+        <h2>15. Applicable Law</h2>
         <p>
             These Terms are intended to operate under the laws of the
             Federal Republic of Nigeria, subject to applicable legal
             requirements.
         </p>
 
-        <h2>15. Contact</h2>
+        <h2>16. Contact</h2>
         <p>
             For questions about these Terms, contact:
             <a href="mailto:support@oqavira.com.ng">
@@ -3365,7 +3435,7 @@ if (adminSidebar && mobileMenuBtn) {
             </a>
         </p>
 
-        <p><strong>Draft status:</strong> This document requires legal review before publication.</p>
+        <p><strong>Last updated:</strong> 30 December 2026</p>
 
     </div>
 </section>
@@ -3391,14 +3461,16 @@ if (adminSidebar && mobileMenuBtn) {
 
     <div class="help-centre-content legal-content">
 
-        <p><strong>Effective date:</strong> [Insert date before publication]</p>
+        <p><strong>Effective date:</strong> 30 December 2026</p>
 
         <h2>1. Who Operates OQAVIRA?</h2>
         <p>
-            OQAVIRA is currently operated under the Gaskiya-Logic Tech
-            brand. The legal identity and contact address of the
-            responsible data controller must be confirmed and inserted
-            before this policy is published.
+            OQAVIRA is currently run by its founder, Amos Dawakurwa, from
+            Kaduna, Nigeria, and is responsible for the personal information
+            described here. A company, Gaskiya Logic Tech, is being set up
+            to run OQAVIRA. When that registration is complete, this page
+            will be updated to name it. Contact:
+            <a href="mailto:support@oqavira.com.ng">support@oqavira.com.ng</a>.
         </p>
 
         <h2>2. Information We May Collect</h2>
@@ -3409,6 +3481,9 @@ if (adminSidebar && mobileMenuBtn) {
             <li>Service listings, booking details and related communications.</li>
             <li>Messages and information users choose to share.</li>
             <li>Payment references and subscription-related information.</li>
+            <li>Your phone number, given when you sign up. It is private unless you choose to show a Call button on your profile.</li>
+            <li>Invite information, such as who invited whom, to run the invite programme.</li>
+            <li>If you take part in invite rewards: your bank name, account number and account name. These are used only to pay you, and only you and the OQAVIRA super admin can see them.</li>
             <li>Technical information needed to operate and secure the platform.</li>
         </ul>
 
@@ -3438,16 +3513,21 @@ if (adminSidebar && mobileMenuBtn) {
             database operations, payments, communications and security.
         </p>
         <p>
-            The actual providers, information shared and purposes must
-            be confirmed before this policy is finalised.
+            The services we use include Supabase (database, sign-in and file
+            storage), Netlify (website hosting), Resend (sending emails such
+            as sign-up codes), ImprovMX (receiving emails sent to our support
+            address) and your phone or browser's own push-notification service
+            (to deliver alerts you turn on). We do not sell personal
+            information.
         </p>
 
         <h2>6. Payments</h2>
         <p>
-            Payments may be handled by an external payment provider.
-            The information OQAVIRA receives and retains depends on
-            the payment integration and must be accurately described
-            before publication.
+            OQAVIRA does not currently take card payments inside the app.
+            If paid features are added, payments will be handled by an
+            external payment provider such as Paystack, and OQAVIRA will not
+            store your card details. Invite rewards are paid by bank transfer
+            to the account details you give us.
         </p>
 
         <h2>7. Data Storage and Security</h2>
@@ -3457,18 +3537,23 @@ if (adminSidebar && mobileMenuBtn) {
             guaranteed completely secure.
         </p>
         <p>
-            The specific security measures, access controls, backup
-            arrangements and encryption practices must be verified
-            before this policy makes detailed security claims.
+            Access to administrator tools is limited to authorised staff and
+            can be protected with two-step verification. Private messages
+            are designed to be encrypted so that others cannot read them.
+            Your bank details for invite rewards can be seen only by you
+            and the super admin.
         </p>
 
         <h2>8. How Long We Keep Information</h2>
         <p>
             Information should be retained only for as long as necessary
             for its stated purpose, legal obligations, dispute resolution
-            and legitimate operational requirements. Specific retention
-            periods for accounts, messages, CVs, bookings and payment
-            records must be confirmed before publication.
+            and legitimate operational requirements. We keep your account
+            information while your account is open. If you delete your
+            account from My Profile, we remove your profile, posts, services
+            and messages. Records of reward payments we have made may be kept
+            for as long as the law requires, and deleted data can remain in
+            secure backups for a limited time.
         </p>
 
         <h2>9. Your Privacy Rights</h2>
@@ -3477,28 +3562,32 @@ if (adminSidebar && mobileMenuBtn) {
             access to your personal information, correction, deletion,
             restriction of processing, data portability, or to object
             to certain processing. You may also withdraw consent where
-            consent is the lawful basis.
+            consent is the lawful basis. You can delete your account yourself
+            in My Profile, or write to us and we will help.
         </p>
 
         <h2>10. International Processing</h2>
         <p>
             Some service providers may process information outside Nigeria.
-            Any international transfer arrangements and applicable
-            safeguards must be confirmed and explained here.
+            Our hosting, database and email providers may store or process
+            information in other countries. We choose providers that protect
+            information appropriately, and we share only what is needed to
+            run OQAVIRA.
         </p>
 
         <h2>11. Automated Decisions</h2>
         <p>
-            Any automated decision-making or profiling used by OQAVIRA,
-            including its purpose and possible effects on users, must
-            be disclosed here before publication.
+            OQAVIRA does not use automated profiling to make decisions that
+            significantly affect you. Some security checks are automatic, for
+            example limiting repeated failed sign-ins and spam. Invite
+            rewards are reviewed by a person.
         </p>
 
         <h2>12. Children's Information</h2>
         <p>
-            OQAVIRA's age requirements and procedures for handling
-            children's personal information must be clearly established
-            before launch.
+            OQAVIRA is for people aged 18 and over. We do not knowingly
+            collect information from anyone under 18. If you believe a child
+            has an account, contact us and we will remove it.
         </p>
 
         <h2>13. Complaints and Contact</h2>
@@ -3519,7 +3608,7 @@ if (adminSidebar && mobileMenuBtn) {
             where required by law.
         </p>
 
-        <p><strong>Draft status:</strong> This document contains items that must be confirmed before publication and requires legal review.</p>
+        <p><strong>Last updated:</strong> 30 December 2026</p>
 
     </div>
 </section>

@@ -10169,6 +10169,53 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.98)
 .oq-findpro { margin: 22px 0; padding: 16px; border: 1px dashed #d4a017; border-radius: 12px; background: #fffaf0; text-align: center; }
 .oq-findpro p { margin: 0 0 10px; font-weight: 600; color: #0b1f3a; }
 
+
+
+/* invite rewards */
+.oq-rw-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.oq-rw-tile { background: #fffaf0; border: 1px solid #f0dca0; border-radius: 12px; padding: 10px 6px; text-align: center; }
+.oq-rw-tile strong { display: block; font-size: 1.05rem; color: #0b1f3a; overflow-wrap: anywhere; }
+.oq-rw-tile span { font-size: .8rem; color: #5b6b82; }
+.oq-rw-h { margin: 18px 0 8px; font-size: 1rem; color: #0b1f3a; }
+.oq-rw-friend { border: 1px solid #e3e9f2; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+.oq-rw-ftop { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.oq-rw-st { font-size: .78rem; padding: 2px 8px; border-radius: 99px; background: #eef2f8; color: #34465f; }
+.oq-rw-st.qualified, .oq-rw-st.approved { background: #fff3cc; color: #7a5a00; }
+.oq-rw-st.paid { background: #dff5e6; color: #1a7f3c; }
+.oq-rw-st.rejected { background: #fde4e1; color: #c0392b; }
+.oq-rw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.oq-rw-chip { font-size: .76rem; padding: 3px 8px; border-radius: 99px; border: 1px solid #d9e1ee; color: #6b7a92; }
+.oq-rw-chip.on { background: #dff5e6; border-color: #b7e4c3; color: #1a7f3c; }
+.oq-rw-pay { display: grid; gap: 8px; }
+.oq-rw-pay .oq-inv-in, .oq-rwa-settings .oq-inv-in { width: 100%; padding: 12px 14px; border: 1px solid #cfd8e6; border-radius: 10px; font-size: 1rem; box-sizing: border-box; background: #fff; color: #0b1f3a; }
+.oq-rw-saved { font-weight: 600; color: #0b1f3a; overflow-wrap: anywhere; margin: 0; }
+.oq-rwa-person { border: 1px solid #e3e9f2; border-radius: 12px; padding: 12px; margin: 10px 0; background: #fff; }
+.oq-rwa-sums, .oq-rwa-bank { margin: 4px 0 8px; overflow-wrap: anywhere; }
+.oq-rwa-item { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid #eef2f8; }
+.oq-rwa-detail.hidden { display: none; }
+
+
+
+/* invite picture */
+.oq-pic-box { margin-top: 10px; display: grid; gap: 8px; }
+.oq-pic-img { width: 100%; max-width: 260px; margin: 0 auto; display: block; border-radius: 14px; box-shadow: 0 6px 18px rgba(11,31,58,.25); }
+
+
+
+/* delete my account */
+.oq-del-list { margin: 8px 0 14px; padding-left: 20px; color: #34465f; font-size: .95rem; }
+.oq-del-list li { margin-bottom: 4px; }
+.oq-del-go { background: #c0392b; color: #fff; border: 0; }
+.oq-del-go:disabled { opacity: .45; }
+.oq-del-open { color: #c0392b; border-color: #e2b4ae; }
+.oq-del-box { margin-bottom: 90px; }
+
+
+.oq-inv-card .oq-inv-in { width: 100%; padding: 12px 14px; border: 1px solid #cfd8e6; border-radius: 10px; font-size: 1rem; box-sizing: border-box; background: #fff; color: #0b1f3a; margin: 4px 0 8px; }
+
+
+.oq-rw-paused { background: #fff3cc; color: #7a5a00; border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-weight: 600; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
@@ -10843,4 +10890,25 @@ html[data-theme="navy"] .oq-fp-hint.bad{color:#ff8f8f}
 html[data-theme="navy"] .oq-fp-hint{color:#a9b9cf}
 html[data-theme="navy"] .oq-findpro{background:#0c2342}
 html[data-theme="navy"] .oq-findpro p{color:#e8eef7}
+html[data-theme="navy"] .oq-rw-tile{background:#0c2342;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-rw-tile strong{color:#e8eef7}
+html[data-theme="navy"] .oq-rw-tile span{color:#a9b9cf}
+html[data-theme="navy"] .oq-rw-h{color:#e8eef7}
+html[data-theme="navy"] .oq-rw-friend{background:#10294a;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-rw-st{background:#16365f;color:#e8eef7}
+html[data-theme="navy"] .oq-rw-st.qualified{background:rgba(212,160,23,.14);color:#edbd45}
+html[data-theme="navy"] .oq-rw-st.approved{background:rgba(212,160,23,.14);color:#edbd45}
+html[data-theme="navy"] .oq-rw-st.paid{background:rgba(22,134,83,.2);color:#5fd29a}
+html[data-theme="navy"] .oq-rw-st.rejected{background:rgba(216,59,59,.16);color:#ff8f8f}
+html[data-theme="navy"] .oq-rw-chip{color:#a9b9cf;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-rw-chip.on{background:rgba(22,134,83,.2);color:#5fd29a}
+html[data-theme="navy"] .oq-rw-pay .oq-inv-in{background:#10294a;color:#e8eef7}
+html[data-theme="navy"] .oq-rwa-settings .oq-inv-in{background:#10294a;color:#e8eef7}
+html[data-theme="navy"] .oq-rw-saved{color:#e8eef7}
+html[data-theme="navy"] .oq-rwa-person{background:#10294a;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-rwa-item{border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-del-list{color:#e8eef7}
+html[data-theme="navy"] .oq-del-open{color:#ff8f8f}
+html[data-theme="navy"] .oq-inv-card .oq-inv-in{background:#10294a;color:#e8eef7}
+html[data-theme="navy"] .oq-rw-paused{background:rgba(212,160,23,.14);color:#edbd45}
 /* <<< OQ THEME NAVY <<< */

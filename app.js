@@ -19461,7 +19461,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         review: "reviewed your service"
     };
 
-    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧", admin_alert: "🛡️", booking_new: "📅", booking_update: "✅", job_new_application: "📄", job_status: "💼", verification: "🛡️" };
+    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧", admin_alert: "🛡️", booking_new: "📅", booking_update: "✅", job_new_application: "📄", job_status: "💼", verification: "🛡️", reward: "💰" };
 
     function openCommunity() {
 
@@ -19587,7 +19587,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 if (row.type === "broadcast" || row.type === "decision") { render(body); return; }
 
                 // alerts that take you straight to the right screen
-                const GO = { admin_alert: "openAdminDashboard", booking_new: "openProviderDashboardBtn", job_new_application: "openEmployerApplicantsBtn", job_status: "openMyApplicationsBtn", verification: "openProfileBtn" };
+                const GO = { admin_alert: "openAdminDashboard", booking_new: "openProviderDashboardBtn", job_new_application: "openEmployerApplicantsBtn", job_status: "openMyApplicationsBtn", verification: "openProfileBtn", reward: "openProfileBtn" };
                 if (GO[row.type]) {
                     T.close();
                     setTimeout(function () { const b = document.getElementById(GO[row.type]); if (b) b.click(); }, 120);
@@ -27131,6 +27131,53 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         return out;
     };
 
+
+    /* draws a 1080x1920 picture (WhatsApp Status size) and returns a PNG blob */
+    function makeInviteCard(firstName, link) {
+        return new Promise(function (resolve, reject) {
+            try {
+                const W = 1080, H = 1920;
+                const c = document.createElement("canvas"); c.width = W; c.height = H;
+                const g = c.getContext("2d");
+                const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#0b1f3a"); bg.addColorStop(1, "#13335f");
+                g.fillStyle = bg; g.fillRect(0, 0, W, H);
+                // soft gold circles
+                g.globalAlpha = 0.12; g.fillStyle = "#d4a017";
+                g.beginPath(); g.arc(950, 220, 330, 0, 7); g.fill();
+                g.beginPath(); g.arc(80, 1700, 420, 0, 7); g.fill();
+                g.globalAlpha = 1;
+                // logo
+                g.fillStyle = "#d4a017"; g.beginPath(); g.arc(W / 2, 360, 120, 0, 7); g.fill();
+                g.fillStyle = "#0b1f3a"; g.font = "bold 150px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+                g.fillText("O", W / 2, 366);
+                g.fillStyle = "#ffffff"; g.font = "bold 84px Arial, sans-serif"; g.fillText("OQAVIRA", W / 2, 560);
+                g.fillStyle = "#d4a017"; g.font = "36px Arial, sans-serif"; g.fillText("Connecting People. Creating Opportunities.", W / 2, 630);
+                function wrap(text, y, size, color, weight, lh) {
+                    g.fillStyle = color; g.font = weight + " " + size + "px Arial, sans-serif";
+                    const words = text.split(" "); let line = ""; let yy = y;
+                    words.forEach(function (w) {
+                        const t = line ? line + " " + w : w;
+                        if (g.measureText(t).width > 880 && line) { g.fillText(line, W / 2, yy); line = w; yy += lh; } else line = t;
+                    });
+                    g.fillText(line, W / 2, yy); return yy;
+                }
+                let y = wrap("Find trusted artisans, jobs and businesses near you", 820, 84, "#ffffff", "bold", 104);
+                y = wrap("Plumbers, electricians, cleaners, drivers and more. Free to join.", y + 130, 46, "#dbe4f2", "normal", 62);
+                // invite box
+                const bx = 90, by = 1350, bw = W - 180, bh = 340, r = 40;
+                g.fillStyle = "#ffffff"; g.beginPath();
+                g.moveTo(bx + r, by); g.arcTo(bx + bw, by, bx + bw, by + bh, r); g.arcTo(bx + bw, by + bh, bx, by + bh, r);
+                g.arcTo(bx, by + bh, bx, by, r); g.arcTo(bx, by, bx + bw, by, r); g.closePath(); g.fill();
+                g.fillStyle = "#0b1f3a"; g.font = "bold 56px Arial, sans-serif";
+                const who = String(firstName || "").trim();
+                g.fillText(who ? who + " invites you to join" : "You are invited to join", W / 2, by + 90);
+                g.fillStyle = "#d4a017"; g.font = "bold 66px Arial, sans-serif"; g.fillText("oqavira.com.ng", W / 2, by + 190);
+                g.fillStyle = "#5b6b82"; g.font = "36px Arial, sans-serif"; g.fillText("Open the link in my caption to sign up", W / 2, by + 270);
+                c.toBlob(function (b) { b ? resolve(b) : reject(new Error("no image")); }, "image/png");
+            } catch (e) { reject(e); }
+        });
+    }
+
     /* ---------- 3. the invite screen ---------- */
     let panel = null;
     function closePanel() { if (panel) { panel.remove(); panel = null; document.body.classList.remove("oq-inv-lock"); } }
@@ -27175,6 +27222,37 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
             rows.appendChild(more);
         }
         card.append(rows);
+
+        /* picture for WhatsApp Status */
+        const picBtn = mk("button", "btn btn-outline btn-full", "🖼️ Make a picture for WhatsApp Status"); picBtn.type = "button";
+        const picBox = mk("div", "oq-pic-box");
+        picBtn.addEventListener("click", async function () {
+            picBtn.disabled = true; picBtn.textContent = "Making your picture…";
+            try {
+                const first = (user.user_metadata && (user.user_metadata.first_name || user.user_metadata.firstName)) || "";
+                const blob = await makeInviteCard(first, link);
+                const url = URL.createObjectURL(blob);
+                picBox.replaceChildren();
+                const img = mk("img", "oq-pic-img"); img.src = url; img.alt = "Your OQAVIRA invite picture";
+                const file = new File([blob], "OQAVIRA-invite.png", { type: "image/png" });
+                const share = mk("button", "btn btn-gold btn-full", "Share picture"); share.type = "button";
+                share.addEventListener("click", async function () {
+                    try {
+                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                            await navigator.share({ files: [file], text: msg.value });
+                            lsSet("oqInvited", "1"); return;
+                        }
+                    } catch (e) { if (e && e.name === "AbortError") return; }
+                    const a2 = document.createElement("a"); a2.href = url; a2.download = "OQAVIRA-invite.png";
+                    document.body.appendChild(a2); a2.click(); a2.remove();
+                    toast("Picture saved. Open WhatsApp Status and add it. Paste your link in the caption.");
+                    lsSet("oqInvited", "1");
+                });
+                picBox.append(img, share, mk("p", "oq-inv-small", "Tip: a link inside a picture cannot be tapped. Paste your link in the Status caption."));
+            } catch (e) { toast("Could not make the picture. Try again."); }
+            picBtn.disabled = false; picBtn.textContent = "🖼️ Make a picture for WhatsApp Status";
+        });
+        card.append(picBtn, picBox);
 
         const stat = mk("p", "oq-inv-stat", "");
         card.append(stat);
@@ -28290,4 +28368,342 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         if (t) { e.preventDefault(); openFindPro(); }
     });
     window.OqFindPro = { open: openFindPro };
+})();
+
+
+/* =====================================================
+   OqRewards: invite rewards (real money for finished sign-ups)
+   Needs oqavira-rewards.sql. Everything is hidden until the
+   super admin turns rewards on (Admin -> Invite rewards).
+   People: "Invite & earn" panel in My Profile.
+   Super admin: review, approve, reject and mark paid.
+===================================================== */
+(function () {
+    "use strict";
+    const sb = supabaseClient;
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+    function $(id) { return document.getElementById(id); }
+    function toast(m) { if (window.OqTools && window.OqTools.toast) window.OqTools.toast(m); else alert(m); }
+    function naira(n) { return "\u20A6" + Number(n || 0).toLocaleString("en-NG"); }
+    function missing(e) { return !!e && /PGRST202|42883|Could not find the function|does not exist|schema cache/i.test(String(e.code || "") + " " + String(e.message || "")); }
+    function cleanErr(e) { return String((e && e.message) || "Something went wrong.").replace(/^OQAVIRA:\s*/i, ""); }
+    function fdate(iso) { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return ""; } }
+
+    /* ---------- person: Invite & earn panel ---------- */
+    let panel = null, rewardsMissing = false;
+    function closePanel() { if (panel) { panel.remove(); panel = null; document.body.classList.remove("oq-inv-lock"); } }
+
+    const STEPS = [["email", "✉️ Email"], ["photo", "📷 Photo"], ["bio", "📝 Bio"], ["phone", "📞 Phone"], ["service", "🔧 Service"]];
+    const RW = { qualified: "Waiting for review", approved: "Approved", paid: "Paid", rejected: "Not accepted" };
+
+    async function openPanel() {
+        closePanel();
+        let d = null;
+        try {
+            const r = await sb.rpc("my_rewards");
+            if (r.error) throw r.error;
+            d = r.data;
+        } catch (e) { toast(missing(e) ? "Rewards are not set up yet." : cleanErr(e)); return; }
+        const earned = d ? Number(d.waiting || 0) + Number(d.approved || 0) + Number(d.paid || 0) : 0;
+        if (!d || (!d.enabled && !earned)) { toast("Invite rewards are not open yet."); return; }
+
+        panel = mk("div", "oq-inv-ov");
+        const card = mk("div", "oq-inv-card");
+        const head = mk("div", "oq-inv-head");
+        const x = mk("button", "oq-inv-close", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", closePanel);
+        head.append(mk("h2", "", "💰 Invite & earn"), x);
+        card.append(head);
+        if (!d.enabled) card.append(mk("p", "oq-rw-paused", "⏸️ Rewards are paused for now. Rewards that were already approved will still be paid."));
+        card.append(mk("p", "oq-inv-intro", "Earn " + naira(d.amount) + " for every friend you invite who finishes their profile and gets a service approved. We pay by bank transfer once your approved total reaches " + naira(d.min_payout) + "."));
+
+        const tiles = mk("div", "oq-rw-tiles");
+        [["Waiting", d.waiting], ["Approved", d.approved], ["Paid", d.paid]].forEach(function (t) {
+            const b = mk("div", "oq-rw-tile"); b.append(mk("strong", "", naira(t[1])), mk("span", "", t[0])); tiles.appendChild(b);
+        });
+        card.append(tiles);
+
+        if (d.enabled) {
+            const share = mk("button", "btn btn-gold btn-full", "Invite a friend"); share.type = "button";
+            share.addEventListener("click", function () { closePanel(); if (window.OqGrowth && window.OqGrowth.openInvite) window.OqGrowth.openInvite(); });
+            card.append(share);
+        }
+
+        card.append(mk("h3", "oq-rw-h", "Your friends"));
+        const fl = mk("div", "oq-rw-friends");
+        if (!d.friends || !d.friends.length) fl.append(mk("p", "oq-inv-small", "Nobody has joined with your link yet. Share it to start earning."));
+        (d.friends || []).forEach(function (f) {
+            const row = mk("div", "oq-rw-friend");
+            const top = mk("div", "oq-rw-ftop");
+            top.append(mk("strong", "", f.name), mk("span", "oq-rw-st " + (f.reward || (f.steps && f.steps.done ? "qualified" : "open")), f.reward ? RW[f.reward] : (f.steps && f.steps.done ? "Waiting for review" : "Not finished yet")));
+            const chips = mk("div", "oq-rw-chips");
+            STEPS.forEach(function (s) { chips.append(mk("span", "oq-rw-chip" + (f.steps && f.steps[s[0]] ? " on" : ""), (f.steps && f.steps[s[0]] ? "✓ " : "○ ") + s[1])); });
+            row.append(top, chips); fl.appendChild(row);
+        });
+        card.append(fl);
+        card.append(mk("p", "oq-inv-small", "Your friend needs all five: email confirmed, photo, bio, phone number and one approved service. Each one is reviewed after " + d.hold_days + " days. Fake or duplicate accounts are rejected and can lead to a ban."));
+
+        card.append(mk("h3", "oq-rw-h", "Where to send your money"));
+        const payBox = mk("div", "oq-rw-pay"); card.append(payBox);
+        async function paintPay() {
+            payBox.replaceChildren();
+            let det = null;
+            try { const r = await sb.rpc("my_payout_details"); if (!r.error) det = r.data; } catch (e) { /* ignore */ }
+            if (det) {
+                payBox.append(mk("p", "oq-rw-saved", det.bank_name + " · ···· " + det.account_last4 + " · " + det.account_name));
+                const ch = mk("button", "btn btn-outline btn-full", "Change bank details"); ch.type = "button";
+                ch.addEventListener("click", function () { form(); }); payBox.append(ch);
+            } else form();
+        }
+        function form() {
+            payBox.replaceChildren();
+            const bank = mk("input", "oq-inv-in"); bank.placeholder = "Bank name, e.g. GTBank"; bank.maxLength = 60;
+            const num = mk("input", "oq-inv-in"); num.placeholder = "10-digit account number"; num.inputMode = "numeric"; num.maxLength = 10;
+            const nm = mk("input", "oq-inv-in"); nm.placeholder = "Name on the account"; nm.maxLength = 80;
+            const msg = mk("small", "oq-uname-status");
+            const save = mk("button", "btn btn-gold btn-full", "Save bank details"); save.type = "button";
+            num.addEventListener("input", function () { num.value = num.value.replace(/\D/g, "").slice(0, 10); });
+            save.addEventListener("click", async function () {
+                save.disabled = true;
+                try {
+                    const r = await sb.rpc("save_payout_details", { p_bank: bank.value, p_number: num.value, p_name: nm.value });
+                    if (r.error) throw r.error;
+                    toast("Bank details saved"); paintPay();
+                } catch (e) { msg.className = "oq-uname-status bad"; msg.textContent = cleanErr(e); save.disabled = false; }
+            });
+            payBox.append(bank, num, nm, msg, save, mk("p", "oq-inv-small", "Only you and the OQAVIRA super admin can see these details. Use your own account."));
+        }
+        paintPay();
+
+        panel.appendChild(card);
+        panel.addEventListener("click", function (e) { if (e.target === panel) closePanel(); });
+        document.body.appendChild(panel); document.body.classList.add("oq-inv-lock");
+    }
+
+    async function addCard() {
+        const pnl = $("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || rewardsMissing || pnl.querySelector(".oq-rw-box")) return;
+        let d = null;
+        try {
+            const r = await sb.rpc("my_rewards");
+            if (r.error) { if (missing(r.error)) rewardsMissing = true; return; }
+            d = r.data;
+        } catch (e) { return; }
+        const earned = d ? Number(d.waiting || 0) + Number(d.approved || 0) + Number(d.paid || 0) : 0;
+        if (!d || (!d.enabled && !earned) || pnl.querySelector(".oq-rw-box")) return;
+        const box = mk("div", "oq-privacy-box oq-rw-box");
+        box.append(mk("h3", "", "💰 Invite & earn"));
+        box.append(mk("p", "oq-inv-intro", d.enabled
+            ? "Earn " + naira(d.amount) + " for each friend who finishes their profile and gets a service approved." + (earned ? " So far: " + naira(earned) + "." : "")
+            : "⏸️ Rewards are paused for now. Rewards already approved will still be paid. So far: " + naira(earned) + "."));
+        const b = mk("button", "btn btn-gold btn-full", "See my rewards"); b.type = "button"; b.addEventListener("click", openPanel);
+        box.append(b);
+        const anchor = pnl.querySelector(".oq-inv-box");
+        if (anchor && anchor.parentNode) anchor.after(box); else pnl.appendChild(box);
+    }
+    setInterval(addCard, 2300);
+
+    /* ---------- super admin: Invite rewards screen ---------- */
+    let loading = false;
+    async function adminLoad() {
+        const body = $("adminRewardsBody");
+        if (!body || loading) return;
+        loading = true;
+        try {
+            const r = await sb.rpc("admin_rewards_overview");
+            if (r.error) throw r.error;
+            paint(body, r.data);
+        } catch (e) {
+            body.replaceChildren(mk("p", "", missing(e) ? "Run oqavira-rewards.sql in Supabase first." : cleanErr(e)));
+        }
+        loading = false;
+    }
+
+    function paint(body, d) {
+        body.replaceChildren();
+        const st = d.settings || {};
+        const sec = mk("div", "oq-rwa-settings");
+        sec.append(mk("h4", "", "Settings"));
+        const on = mk("label", "oq-nset-row");
+        const t = mk("span", "oq-nset-text"); t.append(mk("strong", "", "Invite rewards are " + (st.enabled ? "ON" : "OFF")), mk("small", "", "When off, nobody earns anything new."));
+        const sw = mk("span", "adm-switch"); const cb = mk("input"); cb.type = "checkbox"; cb.checked = !!st.enabled; sw.append(cb, mk("span", "adm-knob"));
+        on.append(t, sw); sec.append(on);
+        function num(label, val, step) {
+            const w = mk("div", "oq-fp-field"); const i = mk("input", "oq-inv-in"); i.type = "number"; i.min = "0"; i.step = step || "1"; i.value = val;
+            w.append(mk("label", "", label), i); sec.append(w); return i;
+        }
+        const iAmt = num("Reward per qualified invite (naira)", st.amount, "50");
+        const iMin = num("Minimum payout (naira)", st.min_payout, "100");
+        const iBud = num("Monthly budget (naira)", st.monthly_budget, "1000");
+        const iCap = num("Most rewards per person per month", st.per_person_monthly);
+        const iHold = num("Days to wait before approving", st.hold_days);
+        sec.append(mk("p", "oq-inv-small", "Spent this month: " + naira(d.spent_this_month) + " of " + naira(st.monthly_budget) + "."));
+        const save = mk("button", "btn btn-gold btn-full", "Save settings"); save.type = "button";
+        save.addEventListener("click", async function () {
+            if (!confirm("Save these reward settings?")) return;
+            try {
+                const r = await sb.rpc("admin_set_reward_settings", { p_enabled: cb.checked, p_amount: +iAmt.value, p_min: +iMin.value, p_budget: +iBud.value, p_cap: +iCap.value, p_hold: +iHold.value });
+                if (r.error) throw r.error;
+                toast("Settings saved"); adminLoad();
+            } catch (e) { toast(cleanErr(e)); }
+        });
+        sec.append(save); body.append(sec);
+
+        body.append(mk("h4", "oq-rw-h", "People with rewards"));
+        const people = d.people || [];
+        if (!people.length) body.append(mk("p", "", "No rewards yet. They appear here when an invited friend finishes their profile."));
+        people.forEach(function (p) {
+            const c = mk("div", "oq-rwa-person");
+            c.append(mk("strong", "", p.name));
+            c.append(mk("p", "oq-rwa-sums", "Waiting " + naira(p.waiting) + " · Approved " + naira(p.approved) + " · Paid " + naira(p.paid)));
+            if (p.bank_name) {
+                const bk = mk("p", "oq-rwa-bank", p.bank_name + " · " + p.account_number + " · " + p.account_name);
+                const cp = mk("button", "oq-chip", "Copy number"); cp.type = "button";
+                cp.addEventListener("click", async function () { try { await navigator.clipboard.writeText(p.account_number); toast("Account number copied"); } catch (e) { toast(p.account_number); } });
+                c.append(bk, cp);
+            } else c.append(mk("p", "oq-inv-small", "No bank details added yet."));
+            const row = mk("div", "oq-inv-actions");
+            const rev = mk("button", "btn btn-outline btn-full", "Review invites"); rev.type = "button";
+            const detail = mk("div", "oq-rwa-detail hidden");
+            rev.addEventListener("click", function () { detail.classList.toggle("hidden"); if (!detail.classList.contains("hidden")) loadDetail(p.user_id, detail); });
+            row.append(rev);
+            if (p.approved > 0) {
+                const pay = mk("button", "btn btn-gold btn-full", "Mark " + naira(p.approved) + " as paid"); pay.type = "button";
+                pay.addEventListener("click", async function () {
+                    if (!p.bank_name) { toast("They have not added bank details yet."); return; }
+                    if (p.approved < st.min_payout) { toast("Below the minimum payout of " + naira(st.min_payout) + "."); return; }
+                    const ref = prompt("Send " + naira(p.approved) + " to " + p.account_name + " (" + p.bank_name + " " + p.account_number + ") first. Then type the bank transfer reference:");
+                    if (!ref) return;
+                    try {
+                        const r = await sb.rpc("admin_reward_pay", { p_user: p.user_id, p_ref: ref });
+                        if (r.error) throw r.error;
+                        toast(r.data === "ok" ? "Marked as paid" : (r.data === "below_minimum" ? "Below the minimum payout" : "Nothing to pay")); adminLoad();
+                    } catch (e) { toast(cleanErr(e)); }
+                });
+                row.append(pay);
+            }
+            c.append(row, detail); body.append(c);
+        });
+    }
+
+    async function loadDetail(uid, box) {
+        box.replaceChildren(mk("p", "", "Loading…"));
+        try {
+            const r = await sb.rpc("admin_rewards_for", { p_user: uid });
+            if (r.error) throw r.error;
+            box.replaceChildren();
+            (r.data || []).forEach(function (x) {
+                const row = mk("div", "oq-rwa-item");
+                row.append(mk("span", "", x.friend + " · " + naira(x.amount) + " · " + (RW[x.status] || x.status) + " · " + fdate(x.qualified_at)));
+                if (x.status === "qualified") {
+                    if (x.can_decide) {
+                        const ok = mk("button", "oq-chip", "Approve"); ok.type = "button";
+                        const no = mk("button", "oq-chip", "Reject"); no.type = "button";
+                        ok.addEventListener("click", function () { decide(x.id, true, null); });
+                        no.addEventListener("click", function () { const n = prompt("Why is this not accepted? (short note)"); if (n) decide(x.id, false, n); });
+                        row.append(ok, no);
+                    } else row.append(mk("small", "", " Waiting period not over yet."));
+                }
+                box.appendChild(row);
+            });
+        } catch (e) { box.replaceChildren(mk("p", "", cleanErr(e))); }
+    }
+    async function decide(id, approve, note) {
+        if (approve && !confirm("Approve this reward? Check that the friend's profile and service look real.")) return;
+        try {
+            const r = await sb.rpc("admin_reward_decide", { p_id: id, p_approve: approve, p_note: note });
+            if (r.error) throw r.error;
+            toast(r.data === "ok" ? (approve ? "Approved" : "Rejected") : r.data === "too_early" ? "Waiting period not over yet" : "Already decided");
+            adminLoad();
+        } catch (e) { toast(cleanErr(e)); }
+    }
+
+    document.addEventListener("click", function (e) {
+        const a = e.target.closest && e.target.closest('a[href="#adminRewards"]');
+        if (a) setTimeout(adminLoad, 50);
+    });
+    window.addEventListener("hashchange", function () { if (location.hash === "#adminRewards") adminLoad(); });
+    window.OqRewards = { open: openPanel, adminLoad: adminLoad };
+})();
+
+
+/* =====================================================
+   OqDeleteSelf: "Delete my account" in My Profile.
+   Needs oqavira-delete-self.sql. The person must enter their
+   password and type DELETE. Admins/moderators and people with
+   unpaid invite rewards are stopped by the database.
+===================================================== */
+(function () {
+    "use strict";
+    const sb = supabaseClient;
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+    function $(id) { return document.getElementById(id); }
+    function missing(e) { return !!e && /PGRST202|42883|Could not find the function|does not exist|schema cache/i.test(String(e.code || "") + " " + String(e.message || "")); }
+    function cleanErr(e) { return String((e && e.message) || "Something went wrong.").replace(/^OQAVIRA:\s*/i, ""); }
+
+    let panel = null;
+    function closePanel() { if (panel) { panel.remove(); panel = null; document.body.classList.remove("oq-inv-lock"); } }
+
+    async function openPanel() {
+        closePanel();
+        let user = null;
+        try { const r = await sb.auth.getSession(); user = r.data && r.data.session && r.data.session.user; } catch (e) { /* ignore */ }
+        if (!user) return;
+
+        panel = mk("div", "oq-inv-ov");
+        const card = mk("div", "oq-inv-card");
+        const head = mk("div", "oq-inv-head");
+        const x = mk("button", "oq-inv-close", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", closePanel);
+        head.append(mk("h2", "", "Delete my account"), x);
+        card.append(head);
+        card.append(mk("p", "oq-inv-intro", "This permanently deletes your OQAVIRA account. It cannot be undone."));
+        const ul = mk("ul", "oq-del-list");
+        ["Your profile, photo and bio are removed.", "Your posts, messages and saved items are removed.", "Your services, jobs and businesses are removed.", "Your bank details for invite rewards are removed.", "You cannot get this account back. You can sign up again later with a new account."].forEach(function (t) { ul.append(mk("li", "", t)); });
+        card.append(ul);
+
+        const pw = mk("input", "oq-inv-in"); pw.type = "password"; pw.placeholder = "Your password"; pw.autocomplete = "current-password";
+        const word = mk("input", "oq-inv-in"); word.type = "text"; word.placeholder = "Type DELETE to confirm"; word.autocapitalize = "characters"; word.autocomplete = "off";
+        const msg = mk("small", "oq-uname-status");
+        const go = mk("button", "btn btn-full oq-del-go", "Delete my account forever"); go.type = "button"; go.disabled = true;
+        const cancel = mk("button", "btn btn-outline btn-full", "Keep my account"); cancel.type = "button"; cancel.addEventListener("click", closePanel);
+        function ready() { go.disabled = !(pw.value && word.value.trim().toUpperCase() === "DELETE"); }
+        pw.addEventListener("input", ready); word.addEventListener("input", ready);
+
+        go.addEventListener("click", async function () {
+            go.disabled = true; go.textContent = "Deleting…"; msg.className = "oq-uname-status"; msg.textContent = "";
+            try {
+                const chk = await sb.auth.signInWithPassword({ email: user.email, password: pw.value });
+                if (chk.error) { msg.className = "oq-uname-status bad"; msg.textContent = "That password is not right."; go.textContent = "Delete my account forever"; ready(); return; }
+                const r = await sb.rpc("delete_my_account", { p_confirm: "DELETE" });
+                if (r.error) throw r.error;
+                try { await sb.auth.signOut(); } catch (e) { /* the account is gone anyway */ }
+                try { localStorage.clear(); } catch (e) { /* fine */ }
+                closePanel();
+                alert("Your account has been deleted. Thank you for using OQAVIRA.");
+                location.href = location.origin + location.pathname;
+            } catch (e) {
+                msg.className = "oq-uname-status bad";
+                msg.textContent = missing(e) ? "Account deletion is not set up yet. Please email support@oqavira.com.ng." : cleanErr(e);
+                go.textContent = "Delete my account forever"; ready();
+            }
+        });
+        card.append(pw, word, msg, go, cancel);
+        panel.appendChild(card);
+        panel.addEventListener("click", function (e) { if (e.target === panel) closePanel(); });
+        document.body.appendChild(panel); document.body.classList.add("oq-inv-lock");
+    }
+
+    function addCard() {
+        const pnl = $("profilePanel");
+        if (!pnl || pnl.classList.contains("hidden") || pnl.querySelector(".oq-del-box")) return;
+        // wait until the other profile cards are there, so this one sits at the bottom
+        if (!pnl.querySelector(".oq-inv-box")) return;
+        const box = mk("div", "oq-privacy-box oq-del-box");
+        box.append(mk("h3", "", "Delete my account"));
+        box.append(mk("p", "oq-inv-small", "Permanently remove your account and data."));
+        const b = mk("button", "btn btn-outline btn-full oq-del-open", "Delete my account…"); b.type = "button"; b.addEventListener("click", openPanel);
+        box.append(b);
+        pnl.appendChild(box);
+    }
+    setInterval(addCard, 2500);
+    window.OqDeleteSelf = { open: openPanel };
 })();
