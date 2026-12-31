@@ -3,7 +3,7 @@
    newest version after an update. The saved copy is used only when the phone
    is offline. Supabase and other websites are never stored. */
 
-const CACHE = "oqavira-shell-v5";
+const CACHE = "oqavira-shell-v6";
 
 const SHELL = [
     "./",
@@ -60,19 +60,22 @@ self.addEventListener("fetch", function (event) {
         return;
     }
 
+    /* Network first, but on a slow connection use the saved copy after 2.5 seconds
+       (the fresh copy still downloads in the background and is saved for next time) */
     event.respondWith(
-        fetch(request).then(function (response) {
-            if (response && response.ok) {
-                const copy = response.clone();
-                caches.open(CACHE).then(function (cache) {
-                    cache.put(request.mode === "navigate" ? "index.html" : request, copy);
-                });
-            }
-            return response;
-        }).catch(function () {
-            return caches.match(request).then(function (cached) {
-                return cached || caches.match("index.html");
+        caches.match(request.mode === "navigate" ? "index.html" : request).then(function (cached) {
+            const network = fetch(request).then(function (response) {
+                if (response && response.ok) {
+                    const copy = response.clone();
+                    caches.open(CACHE).then(function (cache) {
+                        cache.put(request.mode === "navigate" ? "index.html" : request, copy);
+                    });
+                }
+                return response;
             });
+            if (!cached) return network.catch(function () { return caches.match("index.html"); });
+            const slow = new Promise(function (resolve) { setTimeout(function () { resolve(cached); }, 2500); });
+            return Promise.race([network.catch(function () { return cached; }), slow]);
         })
     );
 });

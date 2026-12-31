@@ -1,0 +1,15 @@
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; font-src 'self' data:; connect-src 'self' https://lvkgnblykwgibfxaumip.supabase.co wss://lvkgnblykwgibfxaumip.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://cdnjs.cloudflare.com https://*.tile.openstreetmap.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; child-src 'self' blob: https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), interest-cohort=()
+
+/sw.js
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/icon-*.png
+  Cache-Control: public, max-age=2592000
