@@ -10264,6 +10264,58 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.98)
 .oq-rq-card .oq-rq-linkbtn { display: block; }
 .oq-rq-card-wrap { min-height: 60vh; }
 
+
+
+
+/* Cloudflare Turnstile check */
+.oq-cf { margin: 12px 0; display: flex; justify-content: center; min-height: 0; }
+.oq-cf:empty { margin: 0; }
+
+
+/* job review step */
+.oq-rq-job { border: 1px dashed #d4a017; border-radius: 12px; padding: 12px; background: #fffaf0; display: grid; gap: 8px; }
+.oq-rq-sheet-ov { position: fixed; inset: 0; z-index: 100100; background: rgba(11, 31, 58, .55); display: flex; align-items: flex-end; justify-content: center; }
+.oq-rq-sheet { width: 100%; max-width: 520px; background: #fff; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; max-height: 90vh; overflow: auto; }
+.oq-rq-sheet h3 { margin: 0; color: #0b1f3a; font-size: 1.15rem; }
+.oq-rq-stars { display: flex; gap: 6px; justify-content: center; margin: 4px 0; }
+.oq-rq-star { border: 0; background: transparent; font-size: 2.2rem; line-height: 1; color: #b9c2d0; cursor: pointer; padding: 2px 4px; }
+.oq-rq-star.on { color: #d4a017; }
+.oq-review-verified { display: inline-block; margin: 2px 0 4px; font-size: .75rem; font-weight: 700; color: #1a7f3c; background: #dff5e6; padding: 2px 8px; border-radius: 99px; }
+.oq-prof-jobs { margin: 6px 0; font-weight: 700; color: #1a7f3c; font-size: .9rem; }
+
+
+
+/* profile progress */
+.oq-prog-box { margin: 14px 16px; padding: 14px; border: 1px solid #f0dca0; border-radius: 14px; background: #fffaf0; }
+.oq-prog-box.complete { border-color: #b7e4c3; background: #f1fbf4; }
+.oq-prog-head { display: flex; justify-content: space-between; align-items: center; color: #0b1f3a; }
+.oq-prog-pct { font-weight: 800; color: #7a5a00; }
+.oq-prog-box.complete .oq-prog-pct { color: #1a7f3c; }
+.oq-prog-bar { height: 10px; border-radius: 99px; background: #eadfbd; margin: 8px 0; overflow: hidden; }
+.oq-prog-fill { display: block; height: 100%; background: #d4a017; border-radius: 99px; transition: width .4s; }
+.oq-prog-box.complete .oq-prog-fill { background: #1a7f3c; }
+.oq-prog-note { margin: 4px 0 8px; color: #4a5565; font-size: .9rem; }
+.oq-prog-list { display: grid; gap: 8px; }
+.oq-prog-row { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #eee3c0; border-radius: 12px; padding: 8px 10px; }
+.oq-prog-row.done { opacity: .65; }
+.oq-prog-tick { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #eef1f6; color: #5b6b82; font-weight: 800; flex: none; }
+.oq-prog-row.done .oq-prog-tick { background: #1a7f3c; color: #fff; }
+.oq-prog-text { display: grid; min-width: 0; flex: 1; }
+.oq-prog-text small { color: #5b6b82; }
+.oq-prog-row .btn { flex: none; padding: 6px 10px; font-size: .82rem; }
+.oq-prog-phone { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 0 4px 4px 34px; }
+.oq-prog-phone .oq-inv-in { flex: 1 1 160px; margin: 0; }
+
+
+
+
+/* welcome goals: an odd last goal spans both columns */
+.oq-welcome-goals .oq-welcome-goal:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* compact Home profile card */
+.oq-start-sum { margin: 8px 0; color: #4a5565; font-size: .9rem; }
+.oq-start-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.oq-start-acts .btn { flex: 1 1 auto; }
+
 /* >>> OQ THEME NAVY (generated) >>> */
 
 html[data-theme="navy"]{color-scheme:dark;background:#071a31;--background:#071a31;--text:#e8eef7;--muted:#a9b9cf;--border:rgba(255,255,255,.14);--jobs-bg:#071a31;--jobs-text:#e8eef7;--jobs-muted:#a9b9cf;--jobs-border:rgba(255,255,255,.14)}
@@ -10988,4 +11040,20 @@ html[data-theme="navy"] .oq-rq-picked{color:#5fd29a}
 html[data-theme="navy"] .oq-rq-done{color:#5fd29a}
 html[data-theme="navy"] .oq-rq-linkbtn{color:#a9b9cf}
 html[data-theme="navy"] .oq-rq-linkbtn.danger{color:#ff8f8f}
+html[data-theme="navy"] .oq-rq-job{background:#0c2342}
+html[data-theme="navy"] .oq-rq-sheet{background:#10294a}
+html[data-theme="navy"] .oq-rq-sheet h3{color:#e8eef7}
+html[data-theme="navy"] .oq-review-verified{background:rgba(22,134,83,.2);color:#5fd29a}
+html[data-theme="navy"] .oq-prof-jobs{color:#5fd29a}
+html[data-theme="navy"] .oq-prog-box{background:#0c2342;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-prog-box.complete{background:rgba(22,134,83,.2)}
+html[data-theme="navy"] .oq-prog-head{color:#e8eef7}
+html[data-theme="navy"] .oq-prog-pct{color:#edbd45}
+html[data-theme="navy"] .oq-prog-box.complete .oq-prog-pct{color:#5fd29a}
+html[data-theme="navy"] .oq-prog-bar{background:rgba(212,160,23,.14)}
+html[data-theme="navy"] .oq-prog-note{color:#a9b9cf}
+html[data-theme="navy"] .oq-prog-row{background:#10294a;border-color:rgba(255,255,255,.14)}
+html[data-theme="navy"] .oq-prog-tick{background:#16365f;color:#a9b9cf}
+html[data-theme="navy"] .oq-prog-text small{color:#a9b9cf}
+html[data-theme="navy"] .oq-start-sum{color:#a9b9cf}
 /* <<< OQ THEME NAVY <<< */

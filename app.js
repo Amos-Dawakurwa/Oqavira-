@@ -1232,6 +1232,7 @@ if (existingUsername && existingUsername.length > 0) {
                 }
 
                 // CREATE SUPABASE ACCOUNT
+                const cfToken = window.OqCaptcha ? await window.OqCaptcha.token(registerForm) : "";
                 const { data, error } =
                     await supabaseClient.auth.signUp({
 
@@ -1242,6 +1243,7 @@ if (existingUsername && existingUsername.length > 0) {
 
 
 options: {
+    captchaToken: cfToken || undefined,
     emailRedirectTo: /^https?:$/.test(location.protocol) ? location.origin : "https://oqavira.com.ng",
 
     data: {
@@ -1257,6 +1259,8 @@ options: {
                         
 
                     });
+
+                if (window.OqCaptcha) window.OqCaptcha.reset(registerForm);
 
                 if (error) throw error;
 
@@ -1329,6 +1333,7 @@ options: {
                 );
 
                 showMessage(
+                    (window.OqCaptcha && window.OqCaptcha.friendly(error.message)) ||
                     error.message ||
                     "Unable to create your account.",
                     "error"
@@ -1385,13 +1390,16 @@ if (loginForm) {
 
             try {
 
+                const cfToken = window.OqCaptcha ? await window.OqCaptcha.token(loginForm) : "";
                 const { data, error } =
                     await supabaseClient.auth.signInWithPassword({
 
                         email: email,
-                        password: password
+                        password: password,
+                        options: { captchaToken: cfToken || undefined }
 
                     });
+                if (window.OqCaptcha) window.OqCaptcha.reset(loginForm);
 
                 if (error) throw error;
 
@@ -1409,6 +1417,7 @@ if (loginForm) {
                 }
 
                 showMessage(
+                    (window.OqCaptcha && window.OqCaptcha.friendly(error.message)) ||
                     error.message ||
                     "Login failed. Check your email and password.",
                     "error"
@@ -1462,13 +1471,16 @@ if (forgotForm) {
                     throw new Error("Enter your email address.");
                 }
 
+                const cfToken = window.OqCaptcha ? await window.OqCaptcha.token(forgotForm) : "";
                 const { error } =
                     await supabaseClient.auth.resetPasswordForEmail(
                         email,
                         {
-                            redirectTo: window.location.origin
+                            redirectTo: window.location.origin,
+                            captchaToken: cfToken || undefined
                         }
                     );
+                if (window.OqCaptcha) window.OqCaptcha.reset(forgotForm);
 
                 if (error) throw error;
 
@@ -1483,6 +1495,7 @@ if (forgotForm) {
                 console.error("Password recovery error:", error);
 
                 showMessage(
+                    (window.OqCaptcha && window.OqCaptcha.friendly(error.message)) ||
                     error.message ||
                     "Unable to send password reset email.",
                     "error"
@@ -12183,7 +12196,7 @@ const helpArticles = {
         },
         {
             question: "How does OQAVIRA handle my personal information?",
-            answer: "Please refer to the published OQAVIRA Privacy Policy for details about personal information and how it is handled."
+            answer: "Read the Privacy Policy (link at the bottom of the page) to see what we collect, who can see it and how to delete your account."
         }
     ]
 
@@ -19464,7 +19477,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         review: "reviewed your service"
     };
 
-    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧", admin_alert: "🛡️", booking_new: "📅", booking_update: "✅", job_new_application: "📄", job_status: "💼", verification: "🛡️", reward: "💰", request_new: "📢", request_reply: "💬", request_chosen: "🎉", request_removed: "🚫" };
+    const ICON = { like: "❤️", comment: "💬", reply: "↩️", review: "⭐", broadcast: "📢", decision: "📋", support: "🎧", admin_alert: "🛡️", booking_new: "📅", booking_update: "✅", job_new_application: "📄", job_status: "💼", verification: "🛡️", reward: "💰", request_new: "📢", request_reply: "💬", request_chosen: "🎉", request_removed: "🚫", job_check: "✅", job_review: "⭐" };
 
     function openCommunity() {
 
@@ -19599,10 +19612,18 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 if (row.type === "booking_update") { T.close(); return; }
 
                 // request board alerts open the right tab
-                const RQ = { request_new: "board", request_reply: "mine", request_chosen: "replies", request_removed: "mine" };
+                const RQ = { request_new: "board", request_reply: "mine", request_chosen: "replies", request_removed: "mine", job_check: "mine" };
                 if (RQ[row.type] && window.OqRequests) {
                     T.close();
-                    setTimeout(function () { window.OqRequests.open(RQ[row.type]); }, 120);
+                    setTimeout(function () {
+                        window.OqRequests.open(RQ[row.type]);
+                        if (row.type === "job_check") window.OqRequests.checkJobs(true);
+                    }, 120);
+                    return;
+                }
+                if (row.type === "job_review" && window.OqRequests) {
+                    T.close();
+                    setTimeout(function () { window.OqRequests.openMyProfile(); }, 120);
                     return;
                 }
 
@@ -20042,6 +20063,17 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         out.rating = rate && Number(rate.review_count) > 0 ? rate : null;
         out.reviews = jobs[6].data || [];
 
+        // reviews from real jobs carry a "Verified job" tag (needs oqavira-job-reviews.sql)
+        out.jobsDone = 0;
+        try {
+            const extra = await Promise.all([
+                supabaseClient.rpc("provider_reviews_v2", { p_provider_id: userId, p_limit: 10 }),
+                supabaseClient.rpc("provider_jobs_done", { p_provider: userId })
+            ]);
+            if (!extra[0].error && Array.isArray(extra[0].data)) out.reviews = extra[0].data;
+            if (!extra[1].error && extra[1].data != null) out.jobsDone = Number(extra[1].data) || 0;
+        } catch (e) { /* the old reviews list is used */ }
+
         return out;
     }
 
@@ -20097,6 +20129,9 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                         "★ " + Number(data.rating.avg_rating).toFixed(1) + " · " +
                         data.rating.review_count + (Number(data.rating.review_count) === 1 ? " review" : " reviews")));
                 }
+                if (data.jobsDone > 0) {
+                    head.appendChild(el("div", "oq-prof-jobs", "✔ " + data.jobsDone + (data.jobsDone === 1 ? " job" : " jobs") + " completed through OQAVIRA"));
+                }
                 if (data.bio) head.appendChild(el("p", "oq-prof-bio", data.bio));
 
                 if (data.joined) {
@@ -20138,6 +20173,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                     data.reviews.forEach(function (review) {
                         const card = el("div", "oq-review-card", "");
                         card.appendChild(el("div", "oq-review-stars", "★".repeat(review.rating) + "☆".repeat(5 - review.rating)));
+                        if (review.verified) card.appendChild(el("span", "oq-review-verified", "✔ Verified job"));
                         if (review.comment) card.appendChild(el("p", "", review.comment));
                         card.appendChild(el("small", "", (review.reviewer_name || "Customer") +
                             (review.service_title ? " · " + review.service_title : "")));
@@ -22519,6 +22555,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     const el = T.el;
     const GOALS = [
         ["service", "🔧", "Find a service", "Plumbers, tailors, cleaners and more"],
+        ["request", "📢", "Post a request", "Tell providers what you need. They come to you"],
         ["job",     "💼", "Find a job", "Jobs near you"],
         ["offer",   "🏪", "Offer my services", "Get customers and requests"],
         ["community", "💬", "Meet people", "Posts, groups and stories"]
@@ -22537,6 +22574,8 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     function go(goal) {
         if (goal === "service" || goal === "job") {
             if (T.open) T.open("search");
+        } else if (goal === "request") {
+            if (window.OqRequests) window.OqRequests.open("post");
         } else if (goal === "offer") {
             const b = document.getElementById("openProfileBtn");
             if (b) b.click();
@@ -24999,9 +25038,12 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     async function sendCode() {
         if (!email || left > 0) return;
         cooldown(60);
-        const r = await supabaseClient.auth.resend({ type: "signup", email: email });
+        const cfToken = window.OqCaptcha ? await window.OqCaptcha.token(form, resend) : "";
+        const r = await supabaseClient.auth.resend({ type: "signup", email: email, options: { captchaToken: cfToken || undefined } });
+        if (window.OqCaptcha) window.OqCaptcha.reset(form);
         if (r.error) {
             showMessage(
+                (window.OqCaptcha && window.OqCaptcha.friendly(r.error.message)) ||
                 /rate|seconds|too many/i.test(r.error.message || "")
                     ? "Please wait a moment before asking for another code."
                     : (r.error.message || "Could not send a new code."),
@@ -25020,6 +25062,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         }
         email = address;
         shown.textContent = address;
+        if (window.OqCaptcha) setTimeout(function () { window.OqCaptcha.mount(window.OqCaptcha.hostFor(form, resend)); }, 200);
         paintMailLink();
         code.value = "";
         showAuthCard(verifyCard);
@@ -27452,6 +27495,26 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
             const user = await me();
             if (!user) { if (existing) existing.remove(); return; }
             if (lsGet("oqStartHide_" + user.id) === "1") { if (existing) existing.remove(); return; }
+            const sm = window.OqProgress && window.OqProgress.summary ? await window.OqProgress.summary() : null;
+            if (sm) {
+                if (sm.pct === 100) { if (existing) existing.remove(); lsSet("oqStartHide_" + user.id, "1"); return; }
+                const sec2 = mk("section", "oq-start"); sec2.id = "oqStart";
+                const head2 = mk("div", "oq-start-head");
+                head2.append(mk("strong", "", "✅ Complete your profile: " + sm.pct + "%"));
+                const hide2 = mk("button", "oq-start-hide", "Hide"); hide2.type = "button";
+                hide2.addEventListener("click", function () { lsSet("oqStartHide_" + user.id, "1"); sec2.remove(); });
+                head2.appendChild(hide2);
+                const bar2 = mk("div", "oq-start-bar"); const fill2 = mk("span"); fill2.style.width = sm.pct + "%"; bar2.appendChild(fill2);
+                sec2.append(head2, bar2, mk("p", "oq-start-sum", sm.done + " of " + sm.total + " steps done. A complete profile gets more trust and more requests."));
+                const row2 = mk("div", "oq-start-acts");
+                if (sm.next) { const nb = mk("button", "btn btn-gold", sm.next.act); nb.type = "button"; nb.addEventListener("click", sm.next.run); row2.appendChild(nb); }
+                const pb = mk("button", "btn btn-outline", "See all steps"); pb.type = "button"; pb.addEventListener("click", goProfile);
+                const ib = mk("button", "btn btn-outline", "Invite a friend"); ib.type = "button"; ib.addEventListener("click", open);
+                row2.append(pb, ib);
+                sec2.appendChild(row2);
+                if (existing) existing.replaceWith(sec2); else welcome.after(sec2);
+                return;
+            }
             const st = await stateFor(user);
             const steps = buildSteps(st);
             const done = steps.filter(function (s) { return s.done; }).length;
@@ -28682,7 +28745,9 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         go.addEventListener("click", async function () {
             go.disabled = true; go.textContent = "Deleting…"; msg.className = "oq-uname-status"; msg.textContent = "";
             try {
-                const chk = await sb.auth.signInWithPassword({ email: user.email, password: pw.value });
+                const cfTok = window.OqCaptcha ? await window.OqCaptcha.token(cfHost) : "";
+                const chk = await sb.auth.signInWithPassword({ email: user.email, password: pw.value, options: { captchaToken: cfTok || undefined } });
+                if (window.OqCaptcha) window.OqCaptcha.reset(cfHost);
                 if (chk.error) { msg.className = "oq-uname-status bad"; msg.textContent = "That password is not right."; go.textContent = "Delete my account forever"; ready(); return; }
                 const r = await sb.rpc("delete_my_account", { p_confirm: "DELETE" });
                 if (r.error) throw r.error;
@@ -28697,7 +28762,9 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
                 go.textContent = "Delete my account forever"; ready();
             }
         });
-        card.append(pw, word, msg, go, cancel);
+        const cfHost = mk("div", "oq-cf");
+        card.append(pw, word, cfHost, msg, go, cancel);
+        if (window.OqCaptcha) window.OqCaptcha.mount(cfHost);
         panel.appendChild(card);
         panel.addEventListener("click", function (e) { if (e.target === panel) closePanel(); });
         document.body.appendChild(panel); document.body.classList.add("oq-inv-lock");
@@ -28771,6 +28838,7 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
     const OUTCOME_TEXT = { open: "Waiting", chosen: "🎉 You were chosen", not_chosen: "Customer chose someone else", closed: "Closed", expired: "Ended", removed: "Removed" };
 
     let panel = null, bodyEl = null, tabsEl = null, tab = "post", focusId = null, admin = null;
+    let jobState = {};
 
     function close() { if (panel) { panel.remove(); panel = null; bodyEl = null; document.body.classList.remove("oq-inv-lock"); } }
 
@@ -28909,6 +28977,15 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         if (r.error) { bodyEl.replaceChildren(empty(nice(r.error, "Could not load your requests."))); return; }
         const rows = r.data || [];
         if (!rows.length) { bodyEl.replaceChildren(empty("You have not posted a request yet. Tap Post to ask for the service you need.")); return; }
+        jobState = {};
+        const chosenIds = rows.filter(function (q) { return q.status === "closed" && q.chosen_provider_id; }).map(function (q) { return q.id; });
+        if (chosenIds.length) {
+            try {
+                const js = await sb.rpc("request_job_state", { p_ids: chosenIds });
+                if (!js.error) (js.data || []).forEach(function (j) { jobState[j.request_id] = j; });
+            } catch (e) { /* oqavira-job-reviews.sql not installed yet: no review step */ }
+        }
+        if (!bodyEl || tab !== "mine") return;
         const list = mk("div", "oq-rq-list");
         rows.forEach(function (q) {
             const card = mk("div", "oq-rq-card");
@@ -28983,6 +29060,31 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
             }
             parts.push(row);
         });
+        if (q.status === "closed" && q.chosen_provider_id) {
+            const js = jobState[q.id];
+            if (js) {
+                const jb = mk("div", "oq-rq-job");
+                if (js.reviewed) {
+                    jb.append(mk("p", "oq-rq-picked", "⭐ You reviewed this job: " + "★".repeat(js.my_rating || 0) + "☆".repeat(5 - (js.my_rating || 0))));
+                } else {
+                    jb.append(mk("h4", "oq-rq-title", "Did " + q.chosen_provider_name + " do the job?"));
+                    if (js.job_outcome === "not_done") jb.append(mk("p", "oq-rq-meta", "You said it is not done yet. You can review it any time."));
+                    const yes = mk("button", "btn btn-gold btn-full", "✅ Yes, leave a review"); yes.type = "button";
+                    yes.addEventListener("click", function () { reviewJob(q.id, q.chosen_provider_name, true, function () { focusId = q.id; render(); }); });
+                    jb.append(yes);
+                    if (!js.job_outcome) {
+                        const no = mk("button", "btn btn-outline btn-full", "Not yet"); no.type = "button";
+                        no.addEventListener("click", async function () {
+                            const a = await sb.rpc("answer_job_check", { p_request: q.id, p_done: false });
+                            if (a.error) { toast(nice(a.error)); return; }
+                            toast("Okay. You can review it later from here."); focusId = q.id; render();
+                        });
+                        jb.append(no);
+                    }
+                }
+                parts.push(jb);
+            }
+        }
         if (q.status === "open") {
             const end = mk("button", "btn btn-outline btn-full", "Close this request"); end.type = "button";
             end.addEventListener("click", async function () {
@@ -29098,10 +29200,350 @@ document.querySelector('#adminDashboard .admin-nav-link[href="#adminReports"]')
         bodyEl.replaceChildren(list);
     }
 
+    /* ---------- 5) "Did they do the job?" and the review ---------- */
+    function sheet(inner) {
+        const ov = mk("div", "oq-rq-sheet-ov");
+        const box = mk("div", "oq-rq-sheet");
+        inner(box, function () { ov.remove(); });
+        ov.append(box);
+        ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+        document.body.append(ov);
+        return ov;
+    }
+
+    // stars + comment. markDone: the person just said "yes, they did it"
+    function reviewJob(requestId, providerName, markDone, done) {
+        sheet(function (box, close) {
+            box.append(mk("h3", "", "Review " + providerName));
+            box.append(mk("p", "oq-rq-meta", "Your review is shown on their profile as a verified job."));
+            let rating = 0;
+            const row = mk("div", "oq-rq-stars");
+            const stars = [];
+            function paint() { stars.forEach(function (s, i) { s.textContent = i < rating ? "★" : "☆"; s.classList.toggle("on", i < rating); }); }
+            for (let i = 1; i <= 5; i++) {
+                const b = mk("button", "oq-rq-star", "☆"); b.type = "button"; b.setAttribute("aria-label", i + (i === 1 ? " star" : " stars"));
+                b.addEventListener("click", function () { rating = i; err.classList.add("hidden"); paint(); });
+                stars.push(b); row.append(b);
+            }
+            const cm = mk("textarea", "oq-inv-in"); cm.rows = 3; cm.maxLength = 400; cm.placeholder = "How did it go? (optional)";
+            const err = mk("p", "oq-rq-err hidden");
+            const send = mk("button", "btn btn-gold btn-full", "Submit review"); send.type = "button";
+            const cancel = mk("button", "btn btn-outline btn-full", "Not now"); cancel.type = "button";
+            cancel.addEventListener("click", close);
+            send.addEventListener("click", async function () {
+                if (!rating) { err.textContent = "Please choose 1 to 5 stars."; err.classList.remove("hidden"); return; }
+                send.disabled = true; send.textContent = "Saving…";
+                try {
+                    if (markDone) { const a = await sb.rpc("answer_job_check", { p_request: requestId, p_done: true }); if (a.error && !/could not be updated/i.test(a.error.message || "")) throw a.error; }
+                    const r = await sb.rpc("review_request_job", { p_request: requestId, p_rating: rating, p_comment: cm.value.trim() });
+                    if (r.error) throw r.error;
+                    close(); toast("Thanks! Your review is now on " + providerName + "'s profile.");
+                    if (done) done();
+                } catch (e) {
+                    send.disabled = false; send.textContent = "Submit review";
+                    err.textContent = nice(e); err.classList.remove("hidden");
+                }
+            });
+            box.append(row, cm, err, send, cancel);
+            paint();
+        });
+    }
+
+    // asked once the app is open: "Did {name} do the job?"
+    async function checkJobs(force) {
+        const user = await me();
+        if (!user) return;
+        let r;
+        try { r = await sb.rpc("request_job_checks"); } catch (e) { return; }
+        if (!r || r.error || !(r.data || []).length) return;
+        const job = r.data.find(function (j) { return force || !lsGetSession("oqJobAsk:" + j.request_id); });
+        if (!job) return;
+        try { sessionStorage.setItem("oqJobAsk:" + job.request_id, "1"); } catch (e) { /* fine */ }
+        sheet(function (box, close) {
+            box.append(mk("h3", "", "Did " + job.provider_name + " do the job?"));
+            box.append(mk("p", "oq-rq-meta", job.title));
+            const yes = mk("button", "btn btn-gold btn-full", "✅ Yes, leave a review"); yes.type = "button";
+            const no = mk("button", "btn btn-outline btn-full", "Not yet"); no.type = "button";
+            const later = mk("button", "oq-rq-linkbtn", "Ask me later"); later.type = "button";
+            yes.addEventListener("click", function () { close(); reviewJob(job.request_id, job.provider_name, true, null); });
+            no.addEventListener("click", async function () {
+                close();
+                const a = await sb.rpc("answer_job_check", { p_request: job.request_id, p_done: false });
+                toast(a.error ? nice(a.error) : "Okay. You can review it later from My requests.");
+            });
+            later.addEventListener("click", close);
+            box.append(yes, no, later);
+        });
+    }
+    function lsGetSession(k) { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } }
+
+    let jobCheckedFor = "";
+    function scheduleJobCheck(session) {
+        const id = session && session.user && session.user.id;
+        if (!id || id === jobCheckedFor) return;
+        jobCheckedFor = id;
+        setTimeout(function () { checkJobs(false); }, 7000);
+    }
+    try {
+        sb.auth.getSession().then(function (r) { scheduleJobCheck(r && r.data && r.data.session); });
+        sb.auth.onAuthStateChange(function (ev, session) { if (ev === "SIGNED_IN") scheduleJobCheck(session); });
+    } catch (e) { /* fine */ }
+
+    async function openMyProfile() {
+        const user = await me();
+        if (user && typeof window.oqOpenProfile === "function") window.oqOpenProfile(user.id, "");
+    }
+
     document.addEventListener("click", function (e) {
         const t = e.target && e.target.closest && e.target.closest("[data-open-requests]");
         if (t) { e.preventDefault(); open(t.getAttribute("data-open-requests") || "post"); }
     });
 
-    window.OqRequests = { open: open, close: close };
+    window.OqRequests = { open: open, close: close, checkJobs: checkJobs, openMyProfile: openMyProfile };
+})();
+
+
+/* =====================================================
+   OqCaptcha: Cloudflare Turnstile (bot protection)
+   The Site key below is PUBLIC and safe to keep in this file.
+   The Secret key lives only in Supabase (Authentication > Attack Protection).
+   Until CAPTCHA is switched on in Supabase, the token is simply ignored.
+===================================================== */
+(function () {
+    "use strict";
+    const SITE_KEY = "0x4AAAAAAHKt19qGRDK_ZlC2";
+    let loading = null;
+    const states = new WeakMap();
+
+    function load() {
+        if (window.turnstile) return Promise.resolve(true);
+        if (loading) return loading;
+        loading = new Promise(function (resolve) {
+            const s = document.createElement("script");
+            s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+            s.async = true; s.defer = true;
+            s.onload = function () { resolve(!!window.turnstile); };
+            s.onerror = function () { loading = null; resolve(false); };
+            document.head.appendChild(s);
+        });
+        return loading;
+    }
+
+    function hostFor(form, anchor) {
+        let h = form.querySelector(".oq-cf");
+        if (!h) {
+            h = document.createElement("div");
+            h.className = "oq-cf";
+            const b = anchor || form.querySelector('button[type="submit"]') || form.querySelector("button");
+            if (b && b.parentNode) b.parentNode.insertBefore(h, b); else form.appendChild(h);
+        }
+        return h;
+    }
+
+    function mount(host) {
+        let st = states.get(host);
+        if (st) return st;
+        st = { id: null, token: "", failed: false, ready: null };
+        states.set(host, st);
+        st.ready = load().then(function (ok) {
+            if (!ok) { st.failed = true; return; }
+            try {
+                st.id = window.turnstile.render(host, {
+                    sitekey: SITE_KEY,
+                    theme: "auto",
+                    size: "flexible",
+                    callback: function (t) { st.token = t; },
+                    "expired-callback": function () { st.token = ""; },
+                    "timeout-callback": function () { st.token = ""; },
+                    "error-callback": function () { st.token = ""; }
+                });
+            } catch (e) { st.failed = true; }
+        });
+        return st;
+    }
+
+    // wait (up to 15 s) for the person's token; "" if the check could not load
+    async function token(form, anchor) {
+        const host = form.classList && form.classList.contains("oq-cf") ? form : hostFor(form, anchor);
+        const st = mount(host);
+        await st.ready;
+        if (st.failed) return "";
+        for (let i = 0; i < 100 && !st.token; i++) await new Promise(function (r) { setTimeout(r, 150); });
+        return st.token || "";
+    }
+
+    function reset(form) {
+        const host = form.classList && form.classList.contains("oq-cf") ? form : form.querySelector(".oq-cf");
+        const st = host && states.get(host);
+        if (!st) return;
+        st.token = "";
+        try { if (st.id !== null && window.turnstile) window.turnstile.reset(st.id); } catch (e) { /* fine */ }
+    }
+
+    function friendly(msg) {
+        return /captcha/i.test(String(msg || "")) ? "The security check did not pass. Please wait a moment, make sure it shows a green tick, and try again." : "";
+    }
+
+    // draw each form's check once the person starts using the form
+    function arm(formId, anchorId) {
+        const f = document.getElementById(formId);
+        if (!f) return;
+        f.addEventListener("focusin", function () { mount(hostFor(f, anchorId && document.getElementById(anchorId))); }, { once: true });
+    }
+    arm("registerForm"); arm("loginForm"); arm("forgotForm");
+
+    window.OqCaptcha = { token: token, reset: reset, mount: mount, friendly: friendly, hostFor: hostFor };
+})();
+
+
+/* =====================================================
+   OqProgress: "complete your profile" bar in My Profile
+   Steps: email confirmed, photo, bio, phone, and (for providers)
+   a service added and approved. Each unfinished step is a button.
+===================================================== */
+(function () {
+    "use strict";
+    const sb = supabaseClient;
+    function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+    function $(id) { return document.getElementById(id); }
+    function toast(m) { if (window.OqTools && window.OqTools.toast) window.OqTools.toast(m); else alert(m); }
+
+    let building = false;
+
+    function goTo(buttonId) {
+        const back = $("backToDashboardFromProfile");
+        if (back) back.click();
+        setTimeout(function () { const b = $(buttonId); if (b) b.click(); }, 250);
+    }
+
+    async function load() {
+        const ses = await sb.auth.getSession();
+        const user = ses && ses.data && ses.data.session && ses.data.session.user;
+        if (!user) return null;
+
+        const out = { user: user, photo: false, bio: false, phone: null, hasService: false, approved: false, provider: false };
+
+        const prof = await sb.from("profiles").select("avatar_url, profile_photo_url, bio").eq("user_id", user.id).maybeSingle();
+        if (!prof.error && prof.data) {
+            out.photo = !!(prof.data.avatar_url || prof.data.profile_photo_url);
+            out.bio = String(prof.data.bio || "").trim().length >= 10;
+        }
+        try {
+            const c = await sb.rpc("my_contact_sharing");
+            if (!c.error && c.data) out.phone = !!c.data.has_phone;
+        } catch (e) { /* phone step is skipped */ }
+
+        const sv = await sb.from("services").select("id, is_verified, is_active").eq("provider_id", user.id).limit(20);
+        const rows = (!sv.error && sv.data) || [];
+        out.hasService = rows.length > 0;
+        out.approved = rows.some(function (s) { return s.is_verified && s.is_active !== false; });
+
+        try {
+            const rl = await sb.from("user_roles").select("roles ( name )").eq("user_id", user.id);
+            const names = ((!rl.error && rl.data) || []).map(function (r) { return r.roles && r.roles.name; });
+            out.provider = names.indexOf("service_provider") >= 0;
+        } catch (e) { /* fine */ }
+        if (out.hasService) out.provider = true;
+        return out;
+    }
+
+    function steps(d) {
+        const list = [
+            { done: !!d.user.email_confirmed_at, label: "Confirm your email", hint: "Done when you enter the code we email you." },
+            { done: d.photo, label: "Add a profile photo", hint: "People trust profiles with a real photo.", act: "Add photo", run: function () { const l = document.querySelector('label[for="profilePictureInput"]'); if (l) { l.scrollIntoView({ block: "center" }); l.click(); } } },
+            { done: d.bio, label: "Write a short bio", hint: "A few words about you or your work (10 letters or more).", act: "Write bio", run: function () { if (window.OqGrowth && window.OqGrowth.openBio) window.OqGrowth.openBio(); else toast("Scroll down to “About me” and add your bio."); } }
+        ];
+        if (d.phone !== null) list.push({ done: d.phone, label: "Add your phone number", hint: "Private. Used so your account is unique and, if you choose, a Call button.", form: "phone" });
+        if (d.provider) {
+            list.push({ done: d.hasService, label: "Add your service", hint: "Say what you offer, your price and your area.", act: "Add service", run: function () { goTo("openProviderDashboardBtn"); } });
+            list.push({ done: d.approved, label: "Get your service approved", hint: "Send your ID so an admin can approve you. Approved services appear in search.", act: d.hasService ? "Get approved" : "", run: function () { goTo("openProviderVerificationBtn"); }, locked: !d.hasService });
+        }
+        return list;
+    }
+
+    function phoneForm(refresh) {
+        const f = mk("div", "oq-prog-phone");
+        const inp = mk("input", "oq-inv-in"); inp.type = "tel"; inp.placeholder = "e.g. 0803 123 4567"; inp.autocomplete = "tel";
+        const go = mk("button", "btn btn-gold", "Save"); go.type = "button";
+        const msg = mk("small", "oq-uname-status");
+        go.addEventListener("click", async function () {
+            const phone = typeof window.oqNormalizePhone === "function" ? window.oqNormalizePhone(inp.value) : null;
+            if (!phone) { msg.className = "oq-uname-status bad"; msg.textContent = "Enter a Nigerian number like 0803 123 4567."; return; }
+            go.disabled = true;
+            const r = await sb.rpc("oq_save_my_phone", { p_phone: phone });
+            go.disabled = false;
+            if (r.error) { msg.className = "oq-uname-status bad"; msg.textContent = "Could not save. Try again."; return; }
+            if (r.data === "taken") { msg.className = "oq-uname-status bad"; msg.textContent = "That number is used by another account."; return; }
+            if (r.data === "ok" || r.data === "exists") { toast("Phone number saved"); refresh(); return; }
+            msg.className = "oq-uname-status bad"; msg.textContent = "That number could not be saved.";
+        });
+        f.append(inp, go, msg);
+        return f;
+    }
+
+    async function build() {
+        const pnl = $("profilePanel");
+        if (!pnl) return;
+        const existing = pnl.querySelector(".oq-prog-box");
+        if (pnl.classList.contains("hidden")) { if (existing) existing.remove(); return; }
+        if (existing || building) return;
+        building = true;
+        try {
+            const d = await load();
+            if (!d || pnl.classList.contains("hidden") || pnl.querySelector(".oq-prog-box")) return;
+            const list = steps(d);
+            const done = list.filter(function (s) { return s.done; }).length;
+            const pct = Math.round((done / list.length) * 100);
+
+            const box = mk("div", "oq-prog-box" + (pct === 100 ? " complete" : ""));
+            const head = mk("div", "oq-prog-head");
+            head.append(mk("strong", "", pct === 100 ? "✅ Your profile is complete" : "Complete your profile"), mk("span", "oq-prog-pct", pct + "%"));
+            const bar = mk("div", "oq-prog-bar"); const fill = mk("span", "oq-prog-fill"); fill.style.width = pct + "%"; bar.append(fill);
+            box.append(head, bar);
+
+            if (pct === 100) {
+                box.append(mk("p", "oq-prog-note", "Nice work. A complete profile gets more trust and more requests."));
+            } else {
+                box.append(mk("p", "oq-prog-note", done + " of " + list.length + " steps done. Finish the rest to look trusted and show up in search."));
+                const ul = mk("div", "oq-prog-list");
+                list.forEach(function (s) {
+                    const row = mk("div", "oq-prog-row" + (s.done ? " done" : ""));
+                    row.append(mk("span", "oq-prog-tick", s.done ? "✓" : "○"));
+                    const t = mk("div", "oq-prog-text");
+                    t.append(mk("strong", "", s.label));
+                    if (!s.done) t.append(mk("small", "", s.locked ? "Add your service first." : s.hint));
+                    row.append(t);
+                    if (!s.done && s.act && !s.locked) {
+                        const b = mk("button", "btn btn-outline", s.act); b.type = "button"; b.addEventListener("click", s.run); row.append(b);
+                    }
+                    ul.append(row);
+                    if (!s.done && s.form === "phone") ul.append(phoneForm(function () { box.remove(); }));
+                });
+                box.append(ul);
+            }
+            const anchor = pnl.querySelector(".profile-picture-area");
+            const fallback = pnl.querySelector("#profileForm");
+            if (anchor) anchor.after(box); else if (fallback) fallback.before(box); else pnl.append(box);
+        } catch (e) { /* the bar is a bonus; never block the profile */ }
+        finally { building = false; }
+    }
+
+    // used by the Home card: percentage and the next thing to do
+    async function summary() {
+        try {
+            const d = await load();
+            if (!d) return null;
+            const list = steps(d);
+            const done = list.filter(function (s) { return s.done; }).length;
+            const next = list.find(function (s) { return !s.done && !s.locked && (s.run || s.form); });
+            const openProfile = function () { const b = $("openProfileBtn"); if (b) b.click(); };
+            return {
+                done: done, total: list.length, pct: Math.round((done / list.length) * 100),
+                next: next ? { label: next.label, act: next.act || (next.form === "phone" ? "Add phone" : "Open"), run: (next.form === "phone" || /photo/i.test(next.label)) ? openProfile : next.run } : null
+            };
+        } catch (e) { return null; }
+    }
+
+    setInterval(build, 1500);
+    window.OqProgress = { summary: summary, refresh: function () { const b = document.querySelector("#profilePanel .oq-prog-box"); if (b) b.remove(); build(); } };
 })();
